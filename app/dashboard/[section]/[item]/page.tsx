@@ -15,6 +15,7 @@ import { requireDashboardUser } from "../../session"
 const modulePages: Record<DashboardSectionId, ComponentType<{
   itemId: string
   profile: DashboardProfile
+  filters?: Record<string, string | string[] | undefined>
 }>> = {
   "tong-quan": OverviewModule,
   personal: PersonalModule,
@@ -34,17 +35,19 @@ export function generateStaticParams() {
 
 export default function DashboardSectionPage({
   params,
+  searchParams,
 }: PageProps<"/dashboard/[section]/[item]">) {
   return (
     <Suspense>
-      <DashboardSection params={params} />
+      <DashboardSection params={params} searchParams={searchParams} />
     </Suspense>
   )
 }
 
 async function DashboardSection({
   params,
-}: Pick<PageProps<"/dashboard/[section]/[item]">, "params">) {
+  searchParams,
+}: PageProps<"/dashboard/[section]/[item]">) {
   const profile = await requireDashboardUser()
   const { section: sectionId, item: itemId } = await params
   if (sectionId === "personal" && itemId === "task") {
@@ -55,5 +58,6 @@ async function DashboardSection({
   if (!section) notFound()
 
   const ModulePage = modulePages[section.id]
-  return <ModulePage itemId={itemId} profile={profile} />
+  const filters = section.id === "task" ? await searchParams : undefined
+  return <ModulePage itemId={itemId} profile={profile} filters={filters} />
 }

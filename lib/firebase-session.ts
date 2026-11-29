@@ -32,6 +32,7 @@ export async function getFirebaseUserProfile(token: string | undefined) {
     if (typeof account?.localId !== "string" || account.disabled) return null
 
     return {
+      uid: account.localId,
       name: account.displayName?.trim() || null,
       email: account.email?.trim() || null,
       avatar: account.photoUrl?.trim() || null,

@@ -1,3 +1,4 @@
+import { connection } from "next/server"
 import { Suspense, type CSSProperties, type ReactNode } from "react"
 
 import { AppSidebar } from "@/components/app-sidebar"
@@ -14,14 +15,15 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
 }
 
 async function DashboardShell({ children }: { children: ReactNode }) {
-  const user = await requireDashboardUser()
+  await connection()
+  const { name, email, avatar } = await requireDashboardUser()
 
   return (
     <SidebarProvider
       lang="vi"
       style={{ "--sidebar-width": "20rem", "--header-height": "3rem" } as CSSProperties}
     >
-      <AppSidebar variant="inset" user={user} />
+      <AppSidebar variant="inset" user={{ name, email, avatar }} />
       <SidebarInset className="@container/main min-w-0">{children}</SidebarInset>
     </SidebarProvider>
   )

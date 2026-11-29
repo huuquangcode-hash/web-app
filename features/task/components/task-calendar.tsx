@@ -1,0 +1,106 @@
+"use client"
+
+import { ChevronLeftIcon, ChevronRightIcon, PlusIcon } from "lucide-react"
+import { useState } from "react"
+
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import { Card, CardContent } from "@/components/ui/card"
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { cn } from "@/lib/utils"
+
+import { addDays, dateFromDay, formatDay, monthShift } from "../data/task-dates"
+import type { TaskView, TaskWorkspace } from "../data/task-schema"
+import type { ScheduleAnchor } from "./task-editor"
+
+const weekdays = ["T2", "T3", "T4", "T5", "T6", "T7", "CN"]
+type CalendarMode = "day" | "week" | "month"
+
+export function TaskCalendar({ workspace, onOpen, onCreate }: {
+  workspace: TaskWorkspace
+  onOpen: (task: TaskView, anchor: ScheduleAnchor) => void
+  onCreate: (day: string) => void
+}) {
+  const [mode, setMode] = useState<CalendarMode>("month")
+  const [day, setDay] = useState(workspace.today)
+  const [category, setCategory] = useState("")
+  const tasks = workspace.tasks.filter((task) => !category || task.categoryId === category)
+  const first = mode === "month" ? `${day.slice(0, 7)}-01` : day
+  const weekStart = addDays(first, -(dateFromDay(first).getUTCDay() + 6) % 7)
+  const dates = Array.from({ length: mode === "month" ? 42 : mode === "week" ? 7 : 1 }, (_, index) => addDays(mode === "day" ? day : weekStart, index))
+  const label = mode === "month"
+    ? new Intl.DateTimeFormat("vi-VN", { timeZone: "UTC", month: "long", year: "numeric" }).format(dateFromDay(day))
+    : mode === "week" ? `${formatDay(weekStart)} – ${formatDay(dates[6])}` : formatDay(day)
+  const highlighted = tasks.filter((task) => task.startDate === day || task.deadline === day || (
+    task.startDate && task.deadline && task.startDate < day && task.deadline > day
+  ))
+
+  function navigate(direction: number) {
+    setDay((current) => mode === "month" ? monthShift(current, direction) : addDays(current, mode === "week" ? direction * 7 : direction))
+  }
+
+  return (
+    <section className="space-y-4" aria-label="Lịch công việc theo giờ Việt Nam">
+      <div className="flex flex-wrap items-center gap-2">
+        <Button variant="outline" size="icon" aria-label="Kỳ trước" onClick={() => navigate(-1)}><ChevronLeftIcon /></Button>
+        <Button variant="outline" size="icon" aria-label="Kỳ sau" onClick={() => navigate(1)}><ChevronRightIcon /></Button>
+        <Button variant="outline" onClick={() => setDay(workspace.today)}>Hôm nay</Button>
+        <h2 className="mr-auto text-sm font-semibold capitalize">{label}</h2>
+        <ToggleGroup type="single" variant="outline" aria-label="Kiểu lịch" value={mode} onValueChange={(value) => {
+          if (value === "day" || value === "week" || value === "month") setMode(value)
+        }}>
+          <ToggleGroupItem value="day">Ngày</ToggleGroupItem>
+          <ToggleGroupItem value="week">Tuần</ToggleGroupItem>
+          <ToggleGroupItem value="month">Tháng</ToggleGroupItem>
+        </ToggleGroup>
+        <NativeSelect aria-label="Danh mục trên lịch" value={category} onChange={(event) => setCategory(event.target.value)}>
+          <NativeSelectOption value="">Mọi danh mục</NativeSelectOption>
+          {workspace.categories.map((item) => <NativeSelectOption key={item.id} value={item.id}>{item.name}</NativeSelectOption>)}
+        </NativeSelect>
+      </div>
+
+      {mode !== "day" && (
+        <div className="overflow-hidden rounded-xl border bg-card">
+          <div className="grid grid-cols-7 border-b bg-muted/60 p-1 text-center text-xs font-medium text-muted-foreground">
+            {weekdays.map((weekday) => <span key={weekday}>{weekday}</span>)}
+          </div>
+          <div className="grid grid-cols-7 divide-border">
+            {dates.map((date) => {
+              const due = tasks.filter((task) => task.deadline === date)
+              const starts = tasks.filter((task) => task.startDate === date && task.deadline !== date)
+              const selected = date === day
+              return (
+                <button type="button" key={date} aria-pressed={selected} onClick={() => setDay(date)}
+                  aria-label={`${formatDay(date)}, ${due.length} deadline, ${starts.length} ngày bắt đầu`}
+                  className={cn("flex min-h-13 min-w-0 flex-col items-start gap-1 overflow-hidden border-r border-b px-1.5 py-1 text-left text-xs hover:bg-muted sm:min-h-18 sm:p-2", selected && "bg-muted ring-1 ring-inset ring-primary", date.slice(0, 7) !== day.slice(0, 7) && "text-muted-foreground")}>
+                  <span className={cn("rounded-full px-1 font-medium", date === workspace.today && "bg-primary text-primary-foreground")}>
+                    {Number(date.slice(-2))}
+                  </span>
+                  {due.length > 0 && <span className="w-full truncate text-destructive">{due.length} hạn</span>}
+                  {starts.length > 0 && <span className="w-full truncate text-muted-foreground">{starts.length} bắt đầu</span>}
+                </button>
+              )
+            })}
+          </div>
+        </div>
+      )}
+
+      <Card>
+        <CardContent>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="font-semibold">Công việc ngày {formatDay(day)}</h3>
+            <Button size="sm" variant="outline" onClick={() => onCreate(day)}><PlusIcon /> Thêm công việc</Button>
+          </div>
+          {highlighted.length ? <ul className="mt-3 divide-y">
+            {highlighted.map((task) => <li key={task.id} className="flex flex-wrap items-center gap-2 py-2">
+              <Button variant="link" title={task.title} className="h-auto min-w-0 max-w-full flex-1 justify-start overflow-hidden px-0 text-left whitespace-normal [display:-webkit-box] [-webkit-box-orient:vertical] [-webkit-line-clamp:2]" onClick={() => onOpen(task, task.deadline === day && task.startDate !== day ? "deadline" : "startDate")}>{task.title}</Button>
+              {task.deadline === day && <Badge variant={task.status === "done" ? "outline" : "destructive"}>Deadline</Badge>}
+              {task.startDate === day && <Badge variant="secondary">Bắt đầu</Badge>}
+            </li>)}
+          </ul> : <p className="mt-2 text-muted-foreground">Chưa có công việc trong ngày này.</p>}
+        </CardContent>
+      </Card>
+    </section>
+  )
+}

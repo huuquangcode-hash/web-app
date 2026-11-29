@@ -31,6 +31,14 @@ Mỗi nhóm có `data/` cho cấu hình và dữ liệu, `components/` cho giao 
 
 `app/dashboard/` khai báo tuyến và kiểm tra phiên đăng nhập. `lib/dashboard-navigation.ts` tập hợp các nhóm theo thứ tự hiển thị trong sidebar. `features/shared/components/` chứa giao diện dùng chung.
 
+## Nhiệm vụ và nhắc việc
+
+Module TASK cần Node.js 22.13 trở lên. Dữ liệu và tệp đính kèm được lưu ở `.task-data/tasks.sqlite` theo UID Firebase. Khi triển khai, đặt `TASK_DB_PATH` tới ổ đĩa lưu dữ liệu bền vững. Thành viên gia đình là người được phân công trong không gian của chủ tài khoản. Chủ tài khoản có quyền tạo, sửa và mở lại công việc.
+
+Máy chủ phân loại deadline theo ngày Việt Nam. Deadline có hiệu lực hết ngày đã chọn. Nhắc trước hạn theo ngày được đặt lúc 08:00 giờ Việt Nam. Nhắc tùy chỉnh và nhắc lặp dùng giờ đã chọn trong biểu mẫu. Trang TASK làm mới dữ liệu từ máy chủ khi mở và mỗi phút khi đang hiển thị.
+
+Khi máy chủ Node.js chạy liên tục, tiến trình của ứng dụng tự quét nhắc việc lúc khởi động và mỗi phút, kể cả khi không có trình duyệt mở. Để chạy từ bộ lập lịch bên ngoài, đặt `TASK_REMINDER_SECRET` giống nhau ở ứng dụng và tiến trình xử lý, rồi chạy `npm run tasks:reminders`. Lệnh hỗ trợ `-- --watch` để quét mỗi phút. Đặt `TASK_APP_URL` nếu máy chủ dùng địa chỉ khác. Các sự kiện được lưu trong SQLite với khóa chống tạo trùng, làm nguồn cho thông báo trong ứng dụng và cho bộ gửi email có thể tích hợp sau.
+
 ## Learn More
 
 To learn more about Next.js, take a look at the following resources:

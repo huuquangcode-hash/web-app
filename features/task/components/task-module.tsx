@@ -1,15 +1,17 @@
 import { notFound } from "next/navigation"
 
-import { DashboardModulePage } from "@/features/shared/components/dashboard-module-page"
-
-import { taskNavigation } from "../data/navigation"
+import { statuses } from "../data/task-schema"
 import { getTaskModule } from "../services/task-service"
+import { TaskWorkspace } from "./task-workspace"
 
-export function TaskModule({ itemId }: { itemId: string }) {
+export function TaskModule({ itemId, filters }: { itemId: string; filters?: Record<string, string | string[] | undefined> }) {
   const item = getTaskModule(itemId)
   if (!item) notFound()
+  const status = filters?.["trang-thai"]
+  const statusFilter = typeof status === "string" && Object.hasOwn(statuses, status) ? status : ""
+  const deadlineFilter = filters?.han === "today" || filters?.han === "upcoming" ? filters.han : ""
 
   return (
-    <DashboardModulePage section={taskNavigation.title} title={item.title} />
+    <TaskWorkspace key={itemId} view={item.id} title={item.title} statusFilter={statusFilter} deadlineFilter={deadlineFilter} />
   )
 }
