@@ -102,7 +102,6 @@ export function TaskWorkspace({ view, title, statusFilter = "", deadlineFilter =
           </div>
         </div>
 
-        {workspace?.demo && <p className="text-sm text-muted-foreground">Đang dùng dữ liệu mẫu trong cơ sở dữ liệu riêng.</p>}
         {message && <p role="alert" className="rounded-lg border border-destructive/40 p-3 text-sm text-destructive">{message}</p>}
         {!workspace && !message && <p role="status" className="text-sm text-muted-foreground">Đang tải công việc…</p>}
         {workspace && view === "tong-quan" && <TaskOverview workspace={workspace} busy={busy} onOpen={openTask} execute={execute} />}

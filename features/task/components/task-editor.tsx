@@ -12,7 +12,7 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { Textarea } from "@/components/ui/textarea"
 
-import { maxAttachmentBytes, maxAttachmentCount } from "../data/task-commands"
+import { isValidTaskUpload, maxAttachmentCount, taskUploadLimitMessage } from "../data/task-commands"
 import { addDays, daysBetween, formatInstant } from "../data/task-dates"
 import { blankTask, priorities, repeats, statuses, taskSchema, type NamedItem, type TaskInput, type TaskView } from "../data/task-schema"
 
@@ -136,9 +136,9 @@ export function TaskEditor({ selection, categories, members, today, busy, onClos
               <FieldLabel htmlFor={`${prefix}-files`}>Tệp đính kèm</FieldLabel>
               <Input id={`${prefix}-files`} type="file" multiple onChange={(event) => {
                 const selected = Array.from(event.target.files ?? [])
-                const invalid = selected.length > maxAttachmentCount || selected.some((file) => !file.size || file.size > maxAttachmentBytes)
+                const invalid = !isValidTaskUpload(selected)
                 setFiles(invalid ? [] : selected)
-                setFileError(invalid ? "Chọn tối đa 4 tệp, mỗi tệp từ 1 byte đến 5 MB." : "")
+                setFileError(invalid ? taskUploadLimitMessage : "")
                 if (invalid) event.target.value = ""
               }} />
               <FieldError>{fileError}</FieldError>

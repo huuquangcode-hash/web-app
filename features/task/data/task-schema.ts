@@ -20,8 +20,8 @@ export const defaultCategories = ["Công việc cá nhân", "Công việc gia đ
 export const taskSchema = z.object({
   title: z.string().trim().min(1, "Nhập tên công việc.").max(160),
   description: z.string().trim().max(12000),
-  categoryId: z.string().max(60),
-  assigneeId: z.string().max(60),
+  categoryId: z.string().max(60).regex(/^[a-zA-Z0-9-]*$/),
+  assigneeId: z.string().max(60).regex(/^[a-zA-Z0-9-]*$/),
   startDate: z.union([z.iso.date(), z.literal("")]),
   deadline: z.union([z.iso.date(), z.literal("")]),
   priority: z.enum(["low", "normal", "high", "urgent"]),
@@ -65,7 +65,6 @@ export type TaskView = Task & { deadlineBucket: DeadlineBucket; daysUntilDeadlin
 export type TaskNotification = { id: string; taskId: string; message: string; createdAt: string; readAt: string | null }
 export type TaskWorkspace = {
   today: string
-  demo: boolean
   warningDays: number
   tasks: TaskView[]
   categories: NamedItem[]

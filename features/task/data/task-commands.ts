@@ -2,7 +2,8 @@ import { z } from "zod"
 
 import { taskSchema } from "./task-schema"
 
-const id = z.string().min(1).max(64)
+export const taskIdSchema = z.string().min(1).max(64).regex(/^[a-zA-Z0-9-]+$/)
+const id = taskIdSchema
 const date = z.iso.datetime()
 
 export const optionNameSchema = z.object({ name: z.string().trim().min(1, "Nhập tên.").max(100) })
@@ -18,5 +19,13 @@ export const taskCommandSchema = z.discriminatedUnion("action", [
 ])
 
 export type TaskCommand = z.input<typeof taskCommandSchema>
-export const maxAttachmentBytes = 5 * 1024 * 1024
+export const maxUploadBytes = 4 * 1024 * 1024
 export const maxAttachmentCount = 4
+export const taskUploadLimitMessage = "Mỗi lần lưu được tải tối đa 4 tệp, tổng dung lượng 4 MiB."
+
+export function isValidTaskUpload(files: ArrayLike<{ size: number }>) {
+  const selected = Array.from(files)
+  return selected.length <= maxAttachmentCount &&
+    selected.every((file) => file.size > 0) &&
+    selected.reduce((size, file) => size + file.size, 0) <= maxUploadBytes
+}

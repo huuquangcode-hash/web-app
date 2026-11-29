@@ -1,8 +1,9 @@
 import { timingSafeEqual } from "node:crypto"
 
+import { taskFirestoreError } from "@/features/task/services/task-request"
 import { processTaskReminders } from "@/features/task/services/task-store"
 
-export function POST(request: Request) {
+export async function POST(request: Request) {
   const secret = process.env.TASK_REMINDER_SECRET
   if (!secret) return new Response(null, { status: 503 })
   const expected = Buffer.from(`Bearer ${secret}`)
@@ -11,5 +12,9 @@ export function POST(request: Request) {
     return new Response(null, { status: 401 })
   }
 
-  return Response.json({ created: processTaskReminders() }, { headers: { "Cache-Control": "no-store" } })
+  try {
+    return Response.json({ created: await processTaskReminders() }, { headers: { "Cache-Control": "no-store" } })
+  } catch (error) {
+    return taskFirestoreError("reminders", error, "Không thể xử lý nhắc việc. Hãy thử lại.")
+  }
 }

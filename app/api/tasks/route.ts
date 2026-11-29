@@ -1,18 +1,17 @@
 import type { NextRequest } from "next/server"
 
-import { maxAttachmentBytes, maxAttachmentCount, taskCommandSchema } from "@/features/task/data/task-commands"
-import { taskError, taskRequestUser } from "@/features/task/services/task-request"
-import { addTaskOption, copyTask, deleteTask, getTaskWorkspace, markTaskNotifications, saveTask, setTaskWarningDays, TaskStoreError } from "@/features/task/services/task-store"
+import { isValidTaskUpload, maxUploadBytes, taskCommandSchema, taskUploadLimitMessage } from "@/features/task/data/task-commands"
+import { taskError, taskFirestoreError, taskRequestUser } from "@/features/task/services/task-request"
+import { addTaskOption, copyTask, deleteTask, getTaskWorkspace, markTaskNotifications, saveTask, setTaskWarningDays } from "@/features/task/services/task-store"
 
 export async function GET(request: NextRequest) {
   const user = await taskRequestUser(request)
   if (!user) return taskError("Phiên đã hết hạn. Hãy đăng nhập lại.", 401)
 
   try {
-    return Response.json(getTaskWorkspace(user.uid), { headers: { "Cache-Control": "no-store" } })
+    return Response.json(await getTaskWorkspace(user.uid), { headers: { "Cache-Control": "no-store" } })
   } catch (error) {
-    console.error("Không thể tải dữ liệu TASK.", error)
-    return taskError("Máy chủ không tải được dữ liệu công việc. Hãy thử tải lại.", 500)
+    return taskFirestoreError("load", error, "Máy chủ không tải được dữ liệu công việc. Hãy thử tải lại.")
   }
 }
 
@@ -21,7 +20,7 @@ export async function POST(request: NextRequest) {
   const user = await taskRequestUser(request)
   if (!user) return taskError("Phiên đã hết hạn. Hãy đăng nhập lại.", 401)
 
-  const maxRequestBytes = maxAttachmentBytes * maxAttachmentCount + 128 * 1024
+  const maxRequestBytes = maxUploadBytes + 128 * 1024
   if (Number(request.headers.get("content-length")) > maxRequestBytes) {
     return taskError("Tệp vượt giới hạn tải lên.", 413)
   }
@@ -42,8 +41,8 @@ export async function POST(request: NextRequest) {
 
   const parsed = taskCommandSchema.safeParse(raw)
   if (!parsed.success) return taskError(parsed.error.issues[0].message, 400)
-  if (files.length > maxAttachmentCount || files.some((file) => !file.size || file.size > maxAttachmentBytes)) {
-    return taskError("Chọn tối đa 4 tệp, mỗi tệp từ 1 byte đến 5 MB.", 413)
+  if (!isValidTaskUpload(files)) {
+    return taskError(taskUploadLimitMessage, 413)
   }
 
   const command = parsed.data
@@ -55,29 +54,27 @@ export async function POST(request: NextRequest) {
           name: file.name.replace(/[\r\n\x00-\x1f]/g, "_").slice(0, 180) || "tep-dinh-kem",
           bytes: new Uint8Array(await file.arrayBuffer()),
         })))
-        taskId = saveTask(user, command.input, uploads, command.removed, command.current?.id, command.current?.updatedAt)
+        taskId = await saveTask(user, command.input, uploads, command.removed, command.current?.id, command.current?.updatedAt)
         break
       }
       case "delete":
-        deleteTask(user.uid, command.id, command.updatedAt)
+        await deleteTask(user.uid, command.id, command.updatedAt)
         break
       case "copy":
-        taskId = copyTask(user, command.id)
+        taskId = await copyTask(user, command.id)
         break
       case "option":
-        addTaskOption(user.uid, command.kind, command.name)
+        await addTaskOption(user.uid, command.kind, command.name)
         break
       case "settings":
-        setTaskWarningDays(user.uid, command.days)
+        await setTaskWarningDays(user.uid, command.days)
         break
       case "read":
-        markTaskNotifications(user.uid, command.id)
+        await markTaskNotifications(user.uid, command.id)
         break
     }
-    return Response.json({ taskId, workspace: getTaskWorkspace(user.uid) }, { headers: { "Cache-Control": "no-store" } })
+    return Response.json({ taskId, workspace: await getTaskWorkspace(user.uid) }, { headers: { "Cache-Control": "no-store" } })
   } catch (error) {
-    if (error instanceof TaskStoreError) return taskError(error.message, error.status)
-    console.error("Không thể hoàn tất yêu cầu TASK.", { action: command.action, error })
-    return taskError("Máy chủ gặp lỗi khi cập nhật công việc. Hãy tải lại danh sách để kiểm tra kết quả.", 500)
+    return taskFirestoreError(command.action, error, "Máy chủ gặp lỗi khi cập nhật công việc. Hãy tải lại danh sách để kiểm tra kết quả.")
   }
 }
