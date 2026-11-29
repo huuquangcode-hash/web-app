@@ -1,0 +1,23 @@
+import { overviewNavigation } from "@/features/overview/data/navigation"
+import { personalNavigation } from "@/features/personal/data/navigation"
+import { taskNavigation } from "@/features/task/data/navigation"
+import { companyNavigation } from "@/features/company/data/navigation"
+import { freelanceNavigation } from "@/features/freelance/data/navigation"
+import { systemNavigation } from "@/features/system/data/navigation"
+
+export const dashboardNavigation = [
+  overviewNavigation,
+  personalNavigation,
+  taskNavigation,
+  companyNavigation,
+  freelanceNavigation,
+  systemNavigation,
+] as const
+
+export type DashboardSectionId = (typeof dashboardNavigation)[number]["id"]
+
+export function dashboardHref(section: string, item: string) {
+  return section === "tong-quan" && item === "dashboard"
+    ? "/dashboard"
+    : `/dashboard/${section}/${item}`
+}
