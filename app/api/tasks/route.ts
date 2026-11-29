@@ -8,7 +8,12 @@ export async function GET(request: NextRequest) {
   const user = await taskRequestUser(request)
   if (!user) return taskError("Phiên đã hết hạn. Hãy đăng nhập lại.", 401)
 
-  return Response.json(getTaskWorkspace(user.uid), { headers: { "Cache-Control": "no-store" } })
+  try {
+    return Response.json(getTaskWorkspace(user.uid), { headers: { "Cache-Control": "no-store" } })
+  } catch (error) {
+    console.error("Không thể tải dữ liệu TASK.", error)
+    return taskError("Máy chủ không tải được dữ liệu công việc. Hãy thử tải lại.", 500)
+  }
 }
 
 export async function POST(request: NextRequest) {
@@ -69,10 +74,10 @@ export async function POST(request: NextRequest) {
         markTaskNotifications(user.uid, command.id)
         break
     }
+    return Response.json({ taskId, workspace: getTaskWorkspace(user.uid) }, { headers: { "Cache-Control": "no-store" } })
   } catch (error) {
     if (error instanceof TaskStoreError) return taskError(error.message, error.status)
-    throw error
+    console.error("Không thể hoàn tất yêu cầu TASK.", { action: command.action, error })
+    return taskError("Máy chủ gặp lỗi khi cập nhật công việc. Hãy tải lại danh sách để kiểm tra kết quả.", 500)
   }
-
-  return Response.json({ taskId, workspace: getTaskWorkspace(user.uid) }, { headers: { "Cache-Control": "no-store" } })
 }

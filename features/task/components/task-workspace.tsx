@@ -1,6 +1,7 @@
 "use client"
 
 import { PlusIcon, RefreshCwIcon } from "lucide-react"
+import Link from "next/link"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { toast } from "sonner"
 
@@ -95,11 +96,13 @@ export function TaskWorkspace({ view, title, statusFilter = "", deadlineFilter =
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h1 className="text-2xl font-semibold tracking-tight md:text-3xl">{title}</h1>
           <div className="flex gap-2">
+            {view === "tong-quan" && <Button variant="outline" asChild><Link href="/dashboard/task/tat-ca">Xem danh sách</Link></Button>}
             <Button variant="outline" size="icon" aria-label="Tải lại công việc" onClick={() => void refresh()} disabled={busy}><RefreshCwIcon /></Button>
             <Button disabled={!workspace || busy} onClick={() => setEditor({})}><PlusIcon /> Tạo công việc</Button>
           </div>
         </div>
 
+        {workspace?.demo && <p className="text-sm text-muted-foreground">Đang dùng dữ liệu mẫu trong cơ sở dữ liệu riêng.</p>}
         {message && <p role="alert" className="rounded-lg border border-destructive/40 p-3 text-sm text-destructive">{message}</p>}
         {!workspace && !message && <p role="status" className="text-sm text-muted-foreground">Đang tải công việc…</p>}
         {workspace && view === "tong-quan" && <TaskOverview workspace={workspace} busy={busy} onOpen={openTask} execute={execute} />}

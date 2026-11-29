@@ -35,6 +35,15 @@ Mỗi nhóm có `data/` cho cấu hình và dữ liệu, `components/` cho giao 
 
 Module TASK cần Node.js 22.13 trở lên. Dữ liệu và tệp đính kèm được lưu ở `.task-data/tasks.sqlite` theo UID Firebase. Khi triển khai, đặt `TASK_DB_PATH` tới ổ đĩa lưu dữ liệu bền vững. Thành viên gia đình là người được phân công trong không gian của chủ tài khoản. Chủ tài khoản có quyền tạo, sửa và mở lại công việc.
 
+Để chạy bản mẫu bằng PowerShell khi dự án đã cấu hình Firebase:
+
+```powershell
+$env:TASK_DEMO_DATA = '1'
+npm run dev -- --port 3001
+```
+
+Đăng nhập tại [localhost:3001](http://localhost:3001/login) rồi mở **Nhiệm vụ - TASK**. Lần đầu vào module, máy chủ tạo 12 công việc mẫu theo ngày Việt Nam trong `.task-data/tasks-demo.sqlite`. Có thể tạo, sửa và xóa như bình thường. Bỏ biến `TASK_DEMO_DATA` trước khi chạy phiên dùng dữ liệu thật.
+
 Máy chủ phân loại deadline theo ngày Việt Nam. Deadline có hiệu lực hết ngày đã chọn. Nhắc trước hạn theo ngày được đặt lúc 08:00 giờ Việt Nam. Nhắc tùy chỉnh và nhắc lặp dùng giờ đã chọn trong biểu mẫu. Trang TASK làm mới dữ liệu từ máy chủ khi mở và mỗi phút khi đang hiển thị.
 
 Khi máy chủ Node.js chạy liên tục, tiến trình của ứng dụng tự quét nhắc việc lúc khởi động và mỗi phút, kể cả khi không có trình duyệt mở. Để chạy từ bộ lập lịch bên ngoài, đặt `TASK_REMINDER_SECRET` giống nhau ở ứng dụng và tiến trình xử lý, rồi chạy `npm run tasks:reminders`. Lệnh hỗ trợ `-- --watch` để quét mỗi phút. Đặt `TASK_APP_URL` nếu máy chủ dùng địa chỉ khác. Các sự kiện được lưu trong SQLite với khóa chống tạo trùng, làm nguồn cho thông báo trong ứng dụng và cho bộ gửi email có thể tích hợp sau.

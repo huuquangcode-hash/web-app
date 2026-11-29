@@ -25,6 +25,12 @@ const modulePages: Record<DashboardSectionId, ComponentType<{
   "quan-tri": SystemModule,
 }
 
+const taskShortcuts = new Map([
+  ["lich-cong-viec", dashboardHref("task", "lich")],
+  ["cong-viec-cua-toi", dashboardHref("task", "tat-ca")],
+  ["thong-bao-nhac-viec", `${dashboardHref("task", "tong-quan")}#nhac-viec`],
+])
+
 export function generateStaticParams() {
   return dashboardNavigation.flatMap((section) =>
     section.items
@@ -53,6 +59,8 @@ async function DashboardSection({
   if (sectionId === "personal" && itemId === "task") {
     redirect(dashboardHref("task", "sap-toi"))
   }
+  const taskShortcut = sectionId === "tong-quan" ? taskShortcuts.get(itemId) : undefined
+  if (taskShortcut) redirect(taskShortcut)
 
   const section = dashboardNavigation.find((entry) => entry.id === sectionId)
   if (!section) notFound()

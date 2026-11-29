@@ -68,7 +68,7 @@ export function TaskOverview({ workspace, busy, onOpen, execute }: {
         <Card>
           <CardContent className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="flex items-center gap-2 font-semibold"><BellIcon className="size-4" /> Nhắc việc {unreadCount > 0 && <Badge variant="secondary">{unreadCount} chưa xem</Badge>}</h2>
+              <h2 id="nhac-viec" className="flex items-center gap-2 font-semibold"><BellIcon className="size-4" /> Nhắc việc {unreadCount > 0 && <Badge variant="secondary">{unreadCount} chưa xem</Badge>}</h2>
               {unreadCount > 0 && <Button size="sm" variant="ghost" disabled={busy} onClick={() => void execute({ action: "read" })}><CheckCheckIcon /> Đọc tất cả</Button>}
             </div>
             {notifications.length ? <ul className="max-h-96 divide-y overflow-y-auto">

@@ -6,6 +6,7 @@ import { dirname, resolve } from "node:path"
 import { DatabaseSync } from "node:sqlite"
 
 import { addDays, daysBetween, deadlineBucket, latestReminder, vietnamDay, vietnamInstant } from "../data/task-dates"
+import { taskDemoExamples } from "../data/task-demo"
 import { defaultCategories, type Attachment, type NamedItem, type Task, type TaskInput, type TaskNotification, type TaskWorkspace } from "../data/task-schema"
 
 type TaskRow = Omit<Task, keyof TaskInput | "attachments"> & { payload: string }
@@ -13,11 +14,14 @@ type TaskOwner = { uid: string; name: string | null; email: string | null }
 type Upload = { name: string; bytes: Uint8Array }
 
 let database: DatabaseSync | undefined
+const demo = process.env.TASK_DEMO_DATA === "1"
 
 function getDatabase() {
   if (database) return database
 
-  const path = resolve(/* turbopackIgnore: true */ process.env.TASK_DB_PATH || ".task-data/tasks.sqlite")
+  const path = resolve(/* turbopackIgnore: true */ (
+    demo ? ".task-data/tasks-demo.sqlite" : process.env.TASK_DB_PATH || ".task-data/tasks.sqlite"
+  ))
   mkdirSync(dirname(path), { recursive: true })
   const db = new DatabaseSync(path)
   db.exec(`
@@ -93,12 +97,22 @@ function normalizeName(name: string) {
   return name.normalize("NFKC").toLocaleLowerCase("vi-VN")
 }
 
-function ensureWorkspace(db: DatabaseSync, owner: string) {
+function ensureWorkspace(db: DatabaseSync, owner: string, now = new Date()) {
   const created = db.prepare("INSERT OR IGNORE INTO workspaces (owner) VALUES (?)").run(owner)
   if (!created.changes) return
 
   const insert = db.prepare("INSERT INTO task_options VALUES (?, 'category', ?, ?, ?)")
   defaultCategories.forEach((name, index) => insert.run(owner, `category-${index + 1}`, name, normalizeName(name)))
+  if (demo) {
+    const insertTask = db.prepare("INSERT INTO tasks VALUES (?, ?, ?, ?, ?, ?, ?)")
+    const timestamp = now.toISOString()
+    const today = vietnamDay(now)
+    const createdAt = vietnamInstant(`${addDays(today, -4)}T08:00`)
+    taskDemoExamples(today).forEach((task, index) => {
+      const completedAt = task.status === "done" ? vietnamInstant(`${task.deadline}T16:00`) : null
+      insertTask.run(owner, `TASK-MAU-${index + 1}`, JSON.stringify(task), "Dữ liệu mẫu", createdAt, timestamp, completedAt)
+    })
+  }
 }
 
 const taskFields = "id, payload, created_by AS createdBy, created_at AS createdAt, updated_at AS updatedAt, completed_at AS completedAt"
@@ -159,7 +173,7 @@ export function processTaskReminders(now = new Date()) {
 
 export function getTaskWorkspace(owner: string, now = new Date()): TaskWorkspace {
   return transaction((db) => {
-    ensureWorkspace(db, owner)
+    ensureWorkspace(db, owner, now)
     const rows = getTaskRows(db, owner)
     materializeReminders(db, owner, rows, now)
     const today = vietnamDay(now)
@@ -187,7 +201,7 @@ export function getTaskWorkspace(owner: string, now = new Date()): TaskWorkspace
     const settings = db.prepare("SELECT warning_days AS warningDays FROM workspaces WHERE owner = ?").get(owner) as { warningDays: number }
 
     return {
-      today, tasks, notifications, unreadCount: unread.total, warningDays: settings.warningDays,
+      today, demo, tasks, notifications, unreadCount: unread.total, warningDays: settings.warningDays,
       categories: options.filter(({ kind }) => kind === "category").map(({ id, name }) => ({ id, name })),
       members: options.filter(({ kind }) => kind === "member").map(({ id, name }) => ({ id, name })),
     }

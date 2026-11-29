@@ -59,7 +59,7 @@ export function TaskTable({ workspace, tasks, planning, initialStatus, initialDe
   const [priority, setPriority] = useState("")
   const [deadline, setDeadline] = useState(initialDeadline)
   const [sort, setSort] = useState(planning ? "start" : "deadline")
-  const [pagination, setPagination] = useState({ pageIndex: 0, pageSize: 10 })
+  const [page, setPage] = useState(0)
   const categories = useMemo(() => new Map(workspace.categories.map((item) => [item.id, item.name])), [workspace.categories])
   const members = useMemo(() => new Map(workspace.members.map((item) => [item.id, item.name])), [workspace.members])
   const visible = useMemo(() => {
@@ -111,12 +111,19 @@ export function TaskTable({ workspace, tasks, planning, initialStatus, initialDe
       ),
     }),
   ], [categories, members, onOpen])
-  const sorting: SortingState = [{ id: sort, desc: sort === "priority" }]
-  const table = useTable({ features, data: visible, columns, state: { sorting, pagination }, onPaginationChange: setPagination, getRowId: (task) => task.id })
+  const sorting = useMemo<SortingState>(() => [{ id: sort, desc: sort === "priority" }], [sort])
+  const pageSize = 10
+  const pageIndex = Math.min(page, Math.max(0, Math.ceil(visible.length / pageSize) - 1))
+  const table = useTable({
+    features, data: visible, columns,
+    state: { sorting, pagination: { pageIndex, pageSize } },
+    autoResetPageIndex: false,
+    getRowId: (task) => task.id,
+  })
 
   function changeFilter(update: (value: string) => void, value: string) {
     update(value)
-    table.setPageIndex(0)
+    setPage(0)
   }
 
   return (
@@ -152,7 +159,7 @@ export function TaskTable({ workspace, tasks, planning, initialStatus, initialDe
       </div>
       <div className="overflow-hidden rounded-xl border bg-card">
         <div className="overflow-x-auto">
-          <Table className="min-w-[980px] table-fixed">
+          <Table aria-label="Danh sách công việc" className="min-w-[980px] table-fixed">
           <TableHeader>
             {table.getHeaderGroups().map((group) => <TableRow key={group.id} className="bg-muted/45">
               {group.headers.map((header) => <TableHead key={header.id}><FlexRender header={header} /></TableHead>)}
@@ -170,9 +177,9 @@ export function TaskTable({ workspace, tasks, planning, initialStatus, initialDe
       <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground">
         <p>{visible.length} công việc</p>
         {table.getPageCount() > 1 && <div className="flex items-center gap-2">
-          <Button variant="outline" size="sm" disabled={!table.getCanPreviousPage()} onClick={() => table.previousPage()}>Trước</Button>
-          <span>Trang {pagination.pageIndex + 1}/{table.getPageCount()}</span>
-          <Button variant="outline" size="sm" disabled={!table.getCanNextPage()} onClick={() => table.nextPage()}>Sau</Button>
+          <Button variant="outline" size="sm" disabled={!table.getCanPreviousPage()} onClick={() => setPage(pageIndex - 1)}>Trước</Button>
+          <span>Trang {pageIndex + 1}/{table.getPageCount()}</span>
+          <Button variant="outline" size="sm" disabled={!table.getCanNextPage()} onClick={() => setPage(pageIndex + 1)}>Sau</Button>
         </div>}
       </div>
     </div>
