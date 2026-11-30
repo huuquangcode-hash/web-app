@@ -38,6 +38,7 @@ export type Role = {
   permissions: Permission[]
   delegable: boolean
   retired: boolean
+  deletedAt?: string
 }
 export type Grant = { roleId: string; scope: Scope; project?: string; record?: string; by: string; at: string }
 export type Access = { uid: string; superAdmin: boolean; state: "pending" | "active" | "locked" | "revoked" | "deleted"; grants: (Grant & { role: Role })[] }
@@ -126,6 +127,7 @@ export const adminCommand = z.discriminatedUnion("action", [
   z.object({ action: z.literal("account-state"), uid: key, state: z.enum(["locked", "deleted", "restore"]) }),
   roleInput.extend({ action: z.literal("save-role"), id: key.optional() }),
   z.object({ action: z.literal("retire-role"), id: key }),
+  z.object({ action: z.literal("delete-role"), id: key }),
   z.object({ action: z.literal("grant"), uid: key.optional(), email: accountInput.shape.email.optional(), roleId: key, target })
     .refine((value) => Boolean(value.uid) !== Boolean(value.email), "Chọn tài khoản hoặc nhập email."),
   z.object({ action: z.literal("revoke"), uid: key, target }),
@@ -136,7 +138,7 @@ export type AdminCommand = z.infer<typeof adminCommand>
 export type Settings = z.infer<typeof settingsInput>
 export type AccountRow = {
   uid: string; name: string; email: string; createdAt: string; lastLogin: string; online: boolean
-  state: Access["state"]; superAdmin: boolean; grants: Grant[]
+  state: Access["state"]; superAdmin: boolean; protected: boolean; grants: Grant[]
 }
 export type AuditRow = {
   id: string; at: string; actor: string; action: string; subject: string; target: Target

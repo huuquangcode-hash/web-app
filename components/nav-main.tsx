@@ -63,7 +63,8 @@ export function NavMain({ links }: { links: DashboardLinks }) {
   const taskCounts = useMemo(() => {
     return new Map(workspace ? Object.entries(taskCountTones).map(([view, color]) => [
       view, {
-        count: workspace.tasks.filter((task) => matchesTaskList(task, view, workspace.warningDays)).length,
+        count: (view === "ke-hoach" ? workspace.sharedOverview?.upcomingCount : undefined) ??
+          workspace.tasks.filter((task) => matchesTaskList(task, view, workspace)).length,
         tone: taskAppearance[color],
       },
     ] as const) : [])

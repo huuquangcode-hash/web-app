@@ -77,18 +77,18 @@ async function changeGrant(access: Access, command: Extract<AdminCommand, { acti
   })
 }
 
-async function changeRole(access: Access, command: Extract<AdminCommand, { action: "save-role" | "retire-role" }>) {
+async function changeRole(access: Access, command: Extract<AdminCommand, { action: "save-role" | "retire-role" | "delete-role" }>) {
   check(access.superAdmin)
   const ref = command.id ? rolesCollection().doc(command.id) : rolesCollection().doc()
   await getAppFirestore().runTransaction(async (tx) => {
     const before = (await tx.get(ref)).data() as Role | undefined
-    if (command.id && !before) throw new AdminError("Không tìm thấy vai trò.", 404)
+    if (command.id && (!before || before.deletedAt)) throw new AdminError("Không tìm thấy vai trò.", 404)
     let after: Role
-    if (command.action === "retire-role") {
+    if (command.action === "retire-role" || command.action === "delete-role") {
       if (!before) throw new AdminError("Không tìm thấy vai trò.", 404)
       const assignments = await tx.get(accountAccess().where("roleIds", "array-contains", ref.id).limit(1))
-      if (!assignments.empty) throw new AdminError("Hãy chuyển thành viên sang vai trò khác trước khi ngừng sử dụng.", 409)
-      after = { ...before, retired: true }
+      if (!assignments.empty) throw new AdminError("Hãy thu hồi hoặc thay thế vai trò của các thành viên đang sử dụng trước.", 409)
+      after = { ...before, retired: true, ...(command.action === "delete-role" && { deletedAt: new Date().toISOString() }) }
     } else {
       if (before && (before.retired || before.scope !== command.scope)) throw new AdminError("Không thể đổi phạm vi hoặc sửa vai trò đã ngừng sử dụng.", 409)
       if (/super[ -]*admin|quản trị viên cao nhất/iu.test(command.name)) throw new AdminError("Tên này dành riêng cho vai trò được bảo vệ.", 400)
@@ -138,7 +138,7 @@ export async function executeAdminCommand(access: Access, command: AdminCommand)
   switch (command.action) {
     case "create-account": case "edit-account": case "account-state":
       return updateAccount(access, command)
-    case "save-role": case "retire-role":
+    case "save-role": case "retire-role": case "delete-role":
       return changeRole(access, command)
     case "grant": case "revoke":
       return changeGrant(access, command)
@@ -190,7 +190,7 @@ async function loadAccounts(access: Access, global: boolean, withMembers: boolea
       )
       rows.push({
         uid: user.uid, name: user.displayName ?? "", email: user.email ?? "", createdAt: user.metadata.creationTime,
-        lastLogin: user.metadata.lastSignInTime, online, state, superAdmin, grants,
+        lastLogin: user.metadata.lastSignInTime, online, state, superAdmin, protected: isReservedIdentity(user.uid, user.email), grants,
       })
     })
   }
@@ -231,7 +231,7 @@ export async function loadAdminView(access: Access, item: string, subject?: stri
     loadAccounts(access, showAllAccounts, item === "thanh-vien-khong-gian"),
     rolesCollection().get(),
   ])
-  const allRoles = roles.docs.map((doc) => doc.data() as Role)
+  const allRoles = roles.docs.map((doc) => doc.data() as Role).filter((role) => !role.deletedAt)
   const roleRows = allRoles.filter((role) =>
     access.superAdmin || can(access, "roles.manage", { scope: role.scope }) ||
     access.grants.some((grant) => grant.scope === role.scope && delegationAllowed(access, role, grant)) ||

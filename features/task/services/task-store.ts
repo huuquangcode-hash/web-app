@@ -7,6 +7,7 @@ import { getAppFirestore } from "@/lib/firestore-admin"
 import { getSystemSettings, logTransaction } from "@/features/system/services/access-store"
 
 import { addDays, daysBetween, deadlineBucket, latestReminder, vietnamDay, vietnamInstant } from "../data/task-dates"
+import { isUpcomingTask } from "../data/task-lists"
 import {
   taskDocumentKey, taskNotificationSortKey, taskWorkspacesCollection,
   type TaskDocument, type TaskNotificationDocument, type TaskOptionDocument, type TaskWorkspaceDocument,
@@ -127,17 +128,38 @@ async function remindersEnabled() {
   return settings.every((value) => value?.notifications !== false)
 }
 
-export async function getTaskWorkspace(owner: string, now = new Date(), access: { read: string[] | null; restore: string[] | null } = { read: null, restore: [] }): Promise<TaskWorkspace> {
+async function loadSharedOverview(owner: string, today: string): Promise<TaskWorkspace["sharedOverview"]> {
   const workspace = workspaceRef(owner)
+  const [settings, categories, tasks] = await Promise.all([
+    workspace.get(),
+    optionsCollection(workspace, "category").select("name").get(),
+    workspace.collection("tasks").select("deletedAt", "status", "startDate", "deadline").get(),
+  ])
+  if (!settings.exists) return
+  return {
+    categories: categories.docs.map((doc) => ({ id: doc.id, name: String(doc.get("name")) })),
+    upcomingCount: tasks.docs.filter((row) => {
+      const task = row.data() as Pick<TaskDocument, "deletedAt" | "status" | "startDate" | "deadline">
+      return !task.deletedAt && isUpcomingTask(task, today)
+    }).length,
+  }
+}
+
+export async function getTaskWorkspace(owner: string, now = new Date(), access: {
+  read: string[] | null; restore: string[] | null; sharedOverviewOwner?: string
+} = { read: null, restore: [] }): Promise<TaskWorkspace> {
+  const workspace = workspaceRef(owner)
+  const today = vietnamDay(now)
   const settings = await ensureWorkspace(workspace)
   const tasks = workspace.collection("tasks")
-  const [visible, categories, members] = await Promise.all([
+  const [visible, categories, members, sharedOverview] = await Promise.all([
     access.read === null
       ? tasks.orderBy("createdAt", "desc").get().then((rows) => rows.docs)
       : Promise.all(splitBatches(access.read).map((ids) => tasks.where(FieldPath.documentId(), "in", ids).get()))
         .then((rows) => rows.flatMap((row) => row.docs).sort((a, b) => String(b.get("createdAt")).localeCompare(String(a.get("createdAt"))))),
     optionsCollection(workspace, "category").get(),
     optionsCollection(workspace, "member").get(),
+    access.sharedOverviewOwner && access.sharedOverviewOwner !== owner ? loadSharedOverview(access.sharedOverviewOwner, today) : undefined,
   ])
   const visibleIds = new Set(visible.filter((row) => !row.get("deletedAt")).map((row) => row.id))
   if (visible.length && await remindersEnabled()) await materializeReminders(workspace, visible, now)
@@ -150,7 +172,6 @@ export async function getTaskWorkspace(owner: string, now = new Date(), access: 
   ])))
   const notices = reads.flatMap(([page]) => page.docs)
     .sort((a, b) => String(b.get("sortKey")).localeCompare(String(a.get("sortKey")))).slice(0, 100)
-  const today = vietnamDay(now)
   const namedOptions = (docs: QueryDocumentSnapshot[]) => docs.map((doc) => {
     const { id, name } = doc.data() as TaskOptionDocument
     return { id, name }
@@ -184,6 +205,7 @@ export async function getTaskWorkspace(owner: string, now = new Date(), access: 
       return { id: doc.id, taskId, message, createdAt, readAt }
     }),
     unreadCount: reads.reduce((total, [, count]) => total + count.data().count, 0),
+    sharedOverview,
   }
 }
 

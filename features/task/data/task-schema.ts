@@ -71,6 +71,7 @@ export type TaskWorkspace = {
   members: NamedItem[]
   notifications: TaskNotification[]
   unreadCount: number
+  sharedOverview?: { categories: NamedItem[]; upcomingCount: number }
   trash?: { id: string; title: string; deletedAt: string }[]
 }
 

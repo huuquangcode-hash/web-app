@@ -140,6 +140,7 @@ export function RolesPanel({ accounts, roles, controls, busy, execute }: {
               {!role.retired && <Button variant="outline" size="sm" onClick={() => setEditing({ role, copy: false })}>Sửa</Button>}
               <Button variant="outline" size="sm" onClick={() => setEditing({ role, copy: true })}>Sao chép</Button>
               {!role.retired && <ConfirmButton label="Ngừng sử dụng" title="Ngừng sử dụng vai trò?" description="Hãy chuyển tất cả thành viên sang vai trò khác trước khi ngừng sử dụng." disabled={busy || members.length > 0} action={() => execute({ action: "retire-role", id: role.id })} />}
+              <ConfirmButton label="Xóa vai trò" title={`Xóa vai trò ${role.name}?`} description="Vai trò sẽ được ẩn khỏi danh sách và lưu lại trong nhật ký. Hãy thu hồi vai trò khỏi mọi tài khoản trước khi xóa." disabled={busy || members.length > 0} destructive action={() => execute({ action: "delete-role", id: role.id })} />
               {controls.audit && <Button variant="outline" size="sm" asChild><Link href={`/dashboard/quan-tri/nhat-ky-hoat-dong?subject=${role.id}`}>Lịch sử</Link></Button>}
             </div>}
           </div>

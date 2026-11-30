@@ -28,7 +28,7 @@ export function TaskWorkspace({ view, title, statusFilter = "", deadlineFilter =
   const [editor, setEditor] = useState<TaskEditorSelection | null>(null)
 
   const openTask = useCallback((task: TaskView) => setEditor({ task }), [])
-  const tasks = workspace ? workspace.tasks.filter((task) => matchesTaskList(task, view, workspace.warningDays)) : []
+  const tasks = workspace ? workspace.tasks.filter((task) => matchesTaskList(task, view, workspace)) : []
   const allowsUpdate = (task: TaskView) => permissions.update || permissions.updateRecords.includes(task.id)
   const allowsDelete = (task: TaskView) => permissions.delete || permissions.deleteRecords.includes(task.id)
 
@@ -69,6 +69,13 @@ export function TaskWorkspace({ view, title, statusFilter = "", deadlineFilter =
         />}
         {workspace && !["tong-quan", "danh-muc", "lich"].includes(view) && (
           <>
+            {view === "ke-hoach" && workspace.sharedOverview && (
+              <section aria-label="Lịch chung" className="space-y-1 rounded-lg border p-4">
+                <h2 className="font-semibold">Lịch chung</h2>
+                <p className="text-sm text-muted-foreground"><strong className="text-foreground">{workspace.sharedOverview.upcomingCount}</strong> công việc sắp tới</p>
+              </section>
+            )}
+            {view === "ke-hoach" && workspace.sharedOverview && <h2 className="font-semibold">Công việc của tôi</h2>}
             {view === "sap-toi" && permissions.settings && <WarningSettings key={workspace.warningDays} days={workspace.warningDays} execute={execute} />}
             <TaskTable key={`${view}:${statusFilter}:${deadlineFilter}`} workspace={workspace} tasks={tasks} planning={view === "ke-hoach"}
               initialStatus={statusFilter} initialDeadline={deadlineFilter} onOpen={openTask}

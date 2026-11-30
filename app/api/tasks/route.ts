@@ -1,8 +1,8 @@
 import type { NextRequest } from "next/server"
 
-import { can, type Permission } from "@/features/system/data/access"
+import { can, type Access, type Permission } from "@/features/system/data/access"
 import { getAccess, writeAudit } from "@/features/system/services/access-store"
-import { taskRecordFilter, taskScope as personal } from "@/features/task/data/task-access"
+import { canReadSharedTaskOverview, taskRecordFilter, taskScope as personal } from "@/features/task/data/task-access"
 import { isValidTaskUpload, maxUploadBytes, taskCommandSchema, taskUploadLimitMessage } from "@/features/task/data/task-commands"
 import { taskError, taskFirestoreError, taskRequestUser } from "@/features/task/services/task-request"
 import { addTaskOption, copyTask, deleteTask, deleteTaskCategory, getTaskWorkspace, markTaskNotifications, renameTaskCategory, restoreTask, saveTask, setTaskCompleted, setTaskWarningDays } from "@/features/task/services/task-store"
@@ -17,6 +17,14 @@ async function denied(uid: string, action: string, subject = "") {
   return taskError("Bạn chưa được cấp quyền cho thao tác này.", 403)
 }
 
+function loadWorkspace(access: Access, read: ReturnType<typeof taskRecordFilter>) {
+  return getTaskWorkspace(access.uid, new Date(), {
+    read,
+    restore: taskRecordFilter(access, "restore"),
+    sharedOverviewOwner: canReadSharedTaskOverview(access) ? process.env.FIREBASE_SUPER_ADMIN_UID : undefined,
+  })
+}
+
 export async function GET(request: NextRequest) {
   const user = await taskRequestUser(request)
   if (!user) return taskError("Phiên đã hết hạn. Hãy đăng nhập lại.", 401)
@@ -25,7 +33,7 @@ export async function GET(request: NextRequest) {
     const access = await getAccess(user)
     const read = taskRecordFilter(access, "read")
     if (read?.length === 0) return denied(user.uid, "view")
-    return Response.json(await getTaskWorkspace(user.uid, new Date(), { read, restore: taskRecordFilter(access, "restore") }), { headers: { "Cache-Control": "no-store" } })
+    return Response.json(await loadWorkspace(access, read), { headers: { "Cache-Control": "no-store" } })
   } catch (error) {
     return taskFirestoreError("load", error, "Máy chủ không tải được dữ liệu công việc. Hãy thử tải lại.")
   }
@@ -114,7 +122,7 @@ export async function POST(request: NextRequest) {
         await markTaskNotifications(user.uid, command.id)
         break
     }
-    return Response.json({ taskId, workspace: await getTaskWorkspace(user.uid, new Date(), { read, restore: taskRecordFilter(access, "restore") }) }, { headers: { "Cache-Control": "no-store" } })
+    return Response.json({ taskId, workspace: await loadWorkspace(access, read) }, { headers: { "Cache-Control": "no-store" } })
   } catch (error) {
     return taskFirestoreError(command.action, error, "Máy chủ gặp lỗi khi cập nhật công việc. Hãy tải lại danh sách để kiểm tra kết quả.")
   }

@@ -33,6 +33,7 @@ export function AccountsTable({ accounts, roles, controls, busy, execute, member
   const last = Math.max(0, Math.ceil(visible.length / 15) - 1)
   const current = Math.min(page, last)
   const canManage = controls.manageAccounts && !members
+  const canEdit = (account: AccountRow) => canManage && account.uid !== controls.uid && !account.protected && !account.superAdmin
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -66,6 +67,7 @@ export function AccountsTable({ accounts, roles, controls, busy, execute, member
         <Table aria-label={members ? "Danh sách thành viên" : "Danh sách tài khoản"}>
           <TableHeader><TableRow>
             {["STT", "Tài khoản", "Trạng thái", "Trực tuyến", "Vai trò và phạm vi", "Lần đăng nhập gần nhất"].map((heading) => <TableHead key={heading}>{heading}</TableHead>)}
+            {canManage && <TableHead>Tác vụ</TableHead>}
           </TableRow></TableHeader>
           <TableBody>
             {visible.slice(current * 15, current * 15 + 15).map((account, index) => (
@@ -82,9 +84,20 @@ export function AccountsTable({ accounts, roles, controls, busy, execute, member
                   {!account.superAdmin && !account.grants.length && "—"}
                 </TableCell>
                 <TableCell>{dateLabel(account.lastLogin)}</TableCell>
+                {canManage && <TableCell>
+                  {canEdit(account) && account.state !== "deleted" ? (
+                    <div className="flex items-center gap-2">
+                      <Button variant="outline" size="sm" disabled={busy} onClick={() => select(account.uid)}>Chỉnh sửa</Button>
+                      <ConfirmButton label="Xóa" title={`Xóa mềm tài khoản ${account.name || account.email}?`}
+                        description="Tài khoản sẽ mất quyền truy cập. Bạn có thể khôi phục tài khoản từ danh sách."
+                        destructive disabled={busy} action={() => execute({ action: "account-state", uid: account.uid, state: "deleted" })}
+                      />
+                    </div>
+                  ) : "—"}
+                </TableCell>}
               </TableRow>
             ))}
-            {!visible.length && <TableRow><TableCell colSpan={6} className="h-16 text-center text-muted-foreground">Không tìm thấy tài khoản.</TableCell></TableRow>}
+            {!visible.length && <TableRow><TableCell colSpan={canManage ? 7 : 6} className="h-16 text-center text-muted-foreground">Không tìm thấy tài khoản.</TableCell></TableRow>}
           </TableBody>
         </Table>
       </div>
@@ -121,14 +134,14 @@ export function AccountsTable({ accounts, roles, controls, busy, execute, member
                 {controls.audit && <Button variant="outline" size="sm" asChild><Link href={`/dashboard/quan-tri/nhat-ky-hoat-dong?subject=${encodeURIComponent(selectedAccount.uid)}`}>Lịch sử</Link></Button>}
               </div>
             </>}
-            {canManage && (!selectedAccount || selectedAccount.uid !== controls.uid && !selectedAccount.superAdmin) && (
+            {canManage && (!selectedAccount || canEdit(selectedAccount) && selectedAccount.state !== "deleted") && (
               <form key={selected} className="space-y-3" onSubmit={(event) => void save(event)}>
                 <TextField label="Họ tên hiển thị" name="name" value={selectedAccount?.name} required />
                 {!selectedAccount && <TextField label="Email đăng nhập" name="email" type="email" required />}
                 <Button disabled={busy}>Lưu tài khoản</Button>
               </form>
             )}
-            {canManage && selectedAccount && selectedAccount.uid !== controls.uid && !selectedAccount.superAdmin && (
+            {selectedAccount && canEdit(selectedAccount) && (
               <div className="flex flex-wrap gap-2 border-t pt-4">
                 {selectedAccount.state === "locked" || selectedAccount.state === "deleted"
                   ? <ConfirmButton label={selectedAccount.state === "locked" ? "Mở khóa" : "Khôi phục"} title="Khôi phục quyền đăng nhập?" description="Thành viên cần đăng nhập lại. Hệ thống áp dụng các vai trò hiện có." disabled={busy} action={() => execute({ action: "account-state", uid: selectedAccount.uid, state: "restore" })} />
