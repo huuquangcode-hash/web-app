@@ -8,7 +8,7 @@ import type { ZodType } from "zod"
 import { Button } from "@/components/ui/button"
 import { WorkspaceTable, workspaceTableFeatures, type WorkspaceColumn } from "@/features/shared/components/workspace-table"
 
-import { allocateDong, formatDay, formatDong, formatPaymentPercent, formatShare, projectFinance, submissionIsOverdue } from "../data/freelance-calculations"
+import { allocateDong, formatDay, formatDong, formatPaymentPercent, formatShare, paymentStageAmounts, paymentStages, projectFinance, submissionIsOverdue } from "../data/freelance-calculations"
 import {
   partnerInput, paymentInput, paymentKinds, paymentStatuses, sourceTypes, submissionInput, submissionStatuses, workInput, workStatuses,
   type FreelanceCommand, type Partner, type Payment, type ProjectView, type Submission, type Work,
@@ -107,7 +107,8 @@ export function FreelanceEntries({ view, project, today, uid, busy, execute }: {
           workColumn.display({ id: "status", header: "Trạng thái", cell: ({ row: { original: item } }) => <StatusBadge tone={item.status === "done" ? "green" : item.due && item.due < today ? "red" : item.status === "doing" ? "blue" : "muted"}>{workStatuses[item.status]}</StatusBadge> }),
         ]} />
       break
-    case "thu-tien-cong-no":
+    case "thu-tien-cong-no": {
+      const stages = new Map(paymentStages(project.payments).map((stage) => [stage.payment.id, stage]))
       summary = <div className="grid gap-3 sm:grid-cols-2">
         <Metric label="Còn lại toàn dự án · Đã gồm VAT" detail={`Đã nhận ${formatDong(finance.received)} / ${formatDong(project.amount)}`}
           className={finance.outstanding < 0 ? "text-destructive" : undefined}>{formatDong(finance.outstanding)}</Metric>
@@ -117,19 +118,26 @@ export function FreelanceEntries({ view, project, today, uid, busy, execute }: {
       entries = <EntriesTable<Payment> {...common} kind="payments" title="Các đợt tạm ứng và thanh toán" add="Thêm đợt" caption="đợt"
         schema={paymentInput} fields={paymentFields} sharePoints={finance.share}
         defaults={{ name: "", kind: "advance", status: "planned", day: today, amount: 0, personalAmount: 0, payer: "", agreedAmount: 0, agreedPercent: 0, note: "" }}
-        items={[...project.payments].sort((a, b) => byDay(a.day, b.day))}
+        items={project.payments}
         command={(input, entryId) => ({ action: "save-payment", ...target, input, entryId })}
         columns={[
-          paymentColumn.display({ id: "name", header: "Đợt", cell: ({ row: { original: item } }) => <NamedItem name={item.name} detail={item.note} /> }),
+          paymentColumn.display({ id: "name", header: "Đợt", cell: ({ row: { original: item } }) => {
+            const stage = stages.get(item.id)!
+            return <NamedItem name={`Đợt ${stage.position} (${stage.code}) · ${item.name}`} detail={item.note} />
+          } }),
           paymentColumn.display({ id: "kind", header: "Loại", cell: ({ row }) => paymentKinds[row.original.kind] }),
           paymentColumn.display({ id: "day", header: "Ngày", cell: ({ row }) => formatDay(row.original.day) }),
           paymentColumn.display({ id: "agreed", header: "Thỏa thuận đã gồm VAT", cell: ({ row }) => <AgreedPayment payment={row.original} project={project} /> }),
           paymentColumn.display({ id: "amount", header: "Thực nhận đã gồm VAT", cell: ({ row: { original: item } }) => item.status === "received"
             ? <NamedItem name={formatDong(item.amount)} detail={formatPaymentPercent(item.amount, project.amount)} /> : "—" }),
-          paymentColumn.display({ id: "personal", header: `Thực nhận ${shareOwner}`, cell: ({ row }) => row.original.status === "received" ? formatDong(row.original.personalAmount) : "—" }),
+          paymentColumn.display({ id: "personal", header: `Phần ${shareOwner}`, cell: ({ row: { original: item } }) => {
+            const { personal } = paymentStageAmounts(item, project.amount, finance.share)
+            return personal === undefined ? "—" : <NamedItem name={formatDong(personal)} detail={paymentStatuses[item.status]} />
+          } }),
           paymentColumn.display({ id: "status", header: "Tình trạng", cell: ({ row }) => <StatusBadge tone={row.original.status === "received" ? "green" : "amber"}>{paymentStatuses[row.original.status]}</StatusBadge> }),
         ]} />
       break
+    }
     case "san-pham-thiet-ke":
       summary = <p className="text-sm text-muted-foreground">{project.submissions.filter((item) => submissionIsOverdue(item, today)).length} hồ sơ quá hạn nộp</p>
       entries = <EntriesTable<Submission> {...common} kind="submissions" title="Lịch nộp hồ sơ" add="Thêm lịch nộp" caption="lịch nộp"

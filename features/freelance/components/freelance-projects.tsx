@@ -1,7 +1,7 @@
 "use client"
 
 import { createColumnHelper } from "@tanstack/react-table"
-import { ArrowRightIcon, PlusIcon } from "lucide-react"
+import { ArrowRightIcon, PencilIcon, PlusIcon } from "lucide-react"
 import Link from "next/link"
 import { useState } from "react"
 
@@ -11,10 +11,10 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { WorkspaceTable, workspaceTableFeatures } from "@/features/shared/components/workspace-table"
 import { dashboardHref } from "@/lib/dashboard-navigation"
 
-import { formatDay, formatDong, paymentAgreement, portfolioFinance, submissionIsOverdue } from "../data/freelance-calculations"
-import { disciplines, projectInput, projectStatuses, sourceTypes, type FreelanceWorkspace, type Payment, type ProjectInput, type ProjectView, type Submission } from "../data/freelance-schema"
+import { formatDay, formatDong, paymentAgreement, paymentStageAmounts, paymentStages, portfolioFinance, projectFinance, submissionIsOverdue } from "../data/freelance-calculations"
+import { disciplines, paymentStatuses, projectInput, projectStatuses, sourceTypes, type FreelanceWorkspace, type ProjectInput, type ProjectView, type Submission } from "../data/freelance-schema"
 import type { FreelanceView } from "../data/navigation"
-import { AgreedPayment, DeleteButton, EditorSheet, Metric, NamedItem, StatusBadge } from "./freelance-controls"
+import { DeleteButton, EditorSheet, Metric, NamedItem, StatusBadge } from "./freelance-controls"
 import type { ExecuteFreelance } from "./freelance-entries"
 import { FreelanceForm, projectFields } from "./freelance-form"
 
@@ -25,16 +25,22 @@ export function projectHref(view: FreelanceView, id?: string) {
 const projectColumn = createColumnHelper<typeof workspaceTableFeatures, ProjectView>()
 const submissionColumn = createColumnHelper<typeof workspaceTableFeatures, Submission & { project: ProjectView }>()
 
-function ProjectPaymentStages({ project, kind }: { project: ProjectView; kind: Payment["kind"] }) {
-  const stages = project.payments.filter((item) => item.kind === kind && paymentAgreement(item, project.amount))
-    .sort((a, b) => a.day.localeCompare(b.day))
-  if (!stages.length) return <span className="text-muted-foreground">—</span>
-  return <ul className="min-w-40 max-w-64 space-y-2 whitespace-normal">
-    {stages.map((stage) => <li className="border-b pb-2 last:border-0 last:pb-0" key={stage.id}>
-      <p className="text-sm wrap-anywhere">{stage.name}</p>
-      <AgreedPayment project={project} payment={stage} />
-    </li>)}
-  </ul>
+function MoneyPair({ team, personal }: { team?: number; personal?: number }) {
+  return <div className="min-w-[5.4rem] text-right text-xs leading-normal tabular-nums whitespace-nowrap">
+    <p className="font-medium"><span className="sr-only">Toàn đội </span>{team === undefined ? "—" : formatDong(team)}</p>
+    <p className="text-red-700 dark:text-red-300"><span className="sr-only">Phần của tôi </span>{personal === undefined ? "—" : formatDong(personal)}</p>
+  </div>
+}
+
+const compactColumns = {
+  name: "min-w-32 max-w-64 whitespace-normal",
+  discipline: "w-18 min-w-14 max-w-24 whitespace-normal",
+  status: "w-18 min-w-16 max-w-24 whitespace-normal",
+  counterparty: "min-w-24 max-w-36 whitespace-normal",
+  amount: "w-24 text-right",
+  received: "w-24 text-right",
+  outstanding: "w-24 text-right",
+  actions: "w-px",
 }
 
 export function FreelanceProjects({ workspace, overview, busy, execute }: {
@@ -47,20 +53,69 @@ export function FreelanceProjects({ workspace, overview, busy, execute }: {
   const pending = projects.flatMap((project) => project.submissions
     .filter((item) => item.status === "planned").map((item) => ({ ...item, project }))).sort((a, b) => a.due.localeCompare(b.due))
   const { team, personal } = portfolioFinance(projects, workspace.uid)
+  const projectRows = new Map(projects.map((project) => [project.id, {
+    finance: projectFinance(project), stages: paymentStages(project.payments),
+  }]))
+  const stageCount = projects.reduce((count, { payments }) => Math.max(count, payments.length), 3)
+  const stageColumns = Array.from({ length: stageCount }, (_, index) => {
+    const typeCodes = new Set([...projectRows.values()].flatMap(({ stages }) => stages[index] ? [stages[index].code] : []))
+    const code = typeCodes.size === 1 ? [...typeCodes][0] : typeCodes.size === 0 ? ["TƯ", "TT1", "TT2"][index] : undefined
+    return projectColumn.display({
+      id: `stage-${index + 1}`,
+      header: () => <span className="block min-w-[5.4rem] text-right">Đợt {index + 1}{code && <span className="block">({code})</span>}</span>,
+      cell: ({ row: { original: project } }) => {
+        const values = projectRows.get(project.id)!
+        const stage = values.stages[index]
+        if (!stage) return <span className="block text-center text-muted-foreground">—</span>
+        const payment = stage.payment
+        const amounts = paymentStageAmounts(payment, project.amount, values.finance.share)
+        const agreement = paymentAgreement(payment, project.amount)
+        const counterparty = payment.payer ? project[payment.payer] || sourceTypes[payment.payer] : ""
+        const status = paymentStatuses[payment.status]
+        const description = [
+          `Đợt ${stage.position} (${stage.code}) · ${payment.name}`, status, formatDay(payment.day), counterparty,
+          agreement?.amount !== undefined ? `Thỏa thuận ${formatDong(agreement.amount)} (${agreement.percentage})` : "",
+        ].filter(Boolean).join(" · ")
+        return <Link href={projectHref("thu-tien-cong-no", project.id)} prefetch={false} title={description} className="block rounded-sm hover:underline">
+          <span className="sr-only">{description}</span>
+          <MoneyPair team={amounts.team} personal={project.ownerUid === workspace.uid ? amounts.personal : undefined} />
+          <p className="text-right text-[0.65rem] leading-tight text-muted-foreground">
+            {typeCodes.size > 1 && `${stage.code} · `}{status}
+          </p>
+        </Link>
+      },
+    })
+  })
   const visible = projects.filter((item) => (!status || item.status === status) &&
     [item.name, item.investor, item.contractor, disciplines[item.discipline]].some((value) => value.toLocaleLowerCase("vi").includes(query.trim().toLocaleLowerCase("vi"))))
   const columns = [
-    projectColumn.display({ id: "name", header: "Dự án", cell: ({ row: { original: item } }) => <NamedItem name={item.name} detail={item.description || undefined} /> }),
-    projectColumn.display({ id: "discipline", header: "Lĩnh vực", cell: ({ row }) => disciplines[row.original.discipline] }),
-    projectColumn.display({ id: "status", header: "Trạng thái", cell: ({ row: { original: item } }) => <StatusBadge tone={item.status === "done" ? "green" : item.status === "active" ? "blue" : item.status === "paused" ? "amber" : "muted"}>{projectStatuses[item.status]}</StatusBadge> }),
-    projectColumn.display({ id: "counterparty", header: "Chủ đầu tư / Thầu chính", cell: ({ row: { original: item } }) => <NamedItem name={item.investor || "—"} detail={item.contractor || undefined} /> }),
+    projectColumn.display({ id: "name", header: "Dự án", cell: ({ row: { original: item } }) => <div className="wrap-anywhere">
+      <p className="font-medium">{item.name}</p>
+      {item.description && <p className="text-xs text-muted-foreground">{item.description}</p>}
+    </div> }),
+    projectColumn.display({ id: "discipline", header: "Lĩnh vực", cell: ({ row }) => <span className="text-xs">{disciplines[row.original.discipline]}</span> }),
+    projectColumn.display({ id: "status", header: "Trạng thái", cell: ({ row: { original: item } }) => <span className="[&_[data-slot=badge]]:h-auto [&_[data-slot=badge]]:py-0.5 [&_[data-slot=badge]]:leading-tight [&_[data-slot=badge]]:whitespace-normal">
+      <StatusBadge tone={item.status === "done" ? "green" : item.status === "active" ? "blue" : item.status === "paused" ? "amber" : "muted"}>{projectStatuses[item.status]}</StatusBadge>
+    </span> }),
+    projectColumn.display({ id: "counterparty", header: "Chủ đầu tư / Thầu chính", cell: ({ row: { original: item } }) => <div className="text-xs wrap-anywhere">
+      <p>{item.investor || "—"}</p>{item.contractor && <p className="text-muted-foreground">{item.contractor}</p>}
+    </div> }),
     projectColumn.display({ id: "amount", header: "Giá trị dự án đã gồm VAT", cell: ({ row }) => formatDong(row.original.amount) }),
-    projectColumn.display({ id: "advance", header: "Tạm ứng thỏa thuận", cell: ({ row }) => <ProjectPaymentStages project={row.original} kind="advance" /> }),
-    projectColumn.display({ id: "payment", header: "Thanh toán thỏa thuận", cell: ({ row }) => <ProjectPaymentStages project={row.original} kind="payment" /> }),
-    projectColumn.display({ id: "actions", header: "Tác vụ", cell: ({ row: { original: item } }) => <div className="flex gap-2">
-      <Button variant="outline" size="sm" asChild><Link href={projectHref("tien-do-thiet-ke", item.id)} prefetch={false}>Mở <ArrowRightIcon /></Link></Button>
-      {!overview && item.canUpdate && <Button disabled={busy} size="sm" variant="outline" onClick={() => edit(item)}>Sửa</Button>}
-      {!overview && item.canDelete && <DeleteButton name={item.name} title="Xóa dự án?" busy={busy} consequence="Cộng sự, công việc, các đợt thanh toán và lịch nộp của dự án này sẽ bị xóa."
+    ...stageColumns,
+    projectColumn.display({ id: "received", header: "Đã nhận", cell: ({ row: { original: item } }) => {
+      const { received, personalReceived } = projectRows.get(item.id)!.finance
+      return <MoneyPair team={received} personal={item.ownerUid === workspace.uid ? personalReceived : undefined} />
+    } }),
+    projectColumn.display({ id: "outstanding", header: "Còn lại", cell: ({ row: { original: item } }) => {
+      const { outstanding, personalOutstanding } = projectRows.get(item.id)!.finance
+      return <MoneyPair team={outstanding} personal={item.ownerUid === workspace.uid ? personalOutstanding : undefined} />
+    } }),
+    projectColumn.display({ id: "actions", header: "Tác vụ", cell: ({ row: { original: item } }) => <div className="flex gap-1">
+      <Button variant="outline" size="icon-sm" asChild><Link href={projectHref("tien-do-thiet-ke", item.id)} prefetch={false} title="Mở dự án"><ArrowRightIcon /><span className="sr-only">Mở dự án</span></Link></Button>
+      {!overview && item.canUpdate && <Button disabled={busy} size="icon-sm" variant="outline" title="Sửa dự án" onClick={() => edit(item)}>
+        <PencilIcon /><span className="sr-only">Sửa dự án</span>
+      </Button>}
+      {!overview && item.canDelete && <DeleteButton name={item.name} title="Xóa dự án?" busy={busy} iconOnly consequence="Cộng sự, công việc, các đợt thanh toán và lịch nộp của dự án này sẽ bị xóa."
         remove={() => execute({ action: "delete-project", projectId: item.id, revision: item.revision })} />}
     </div> }),
   ]
@@ -96,7 +151,9 @@ export function FreelanceProjects({ workspace, overview, busy, execute }: {
           </NativeSelect>
           {workspace.canCreate && <Button className="ml-auto" disabled={busy} onClick={() => edit(null)}><PlusIcon />Thêm dự án</Button>}
         </div>
-        <WorkspaceTable key={`${query}:${status}`} label="Danh sách dự án thiết kế" data={visible} columns={columns} empty="Chưa có dự án phù hợp." />
+        <p className="text-xs text-muted-foreground">Số tiền đã gồm VAT. Dòng trên là toàn đội, <span className="font-medium text-red-700 dark:text-red-300">dòng đỏ</span> là phần của tôi.</p>
+        <WorkspaceTable key={`${query}:${status}`} label="Danh sách dự án thiết kế" data={visible} columns={columns}
+          empty="Chưa có dự án phù hợp." compact columnClasses={compactColumns} />
       </section>
       {overview && <section className="space-y-3" aria-label="Hồ sơ cần nộp">
         <h2 className="font-semibold">Hồ sơ cần nộp</h2>

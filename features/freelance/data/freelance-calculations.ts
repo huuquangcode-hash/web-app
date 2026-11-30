@@ -26,6 +26,21 @@ export function paymentAgreement(payment: Payment, projectAmount: number) {
   return amount > 0 ? { amount, percentage: formatPaymentPercent(amount, projectAmount) } : null
 }
 
+export function paymentStages(payments: Payment[]) {
+  const counts = { advance: 0, payment: 0 }
+  return payments.map((payment, index) => {
+    const number = ++counts[payment.kind]
+    const code = payment.kind === "payment" ? `TT${number}` : number === 1 ? "TƯ" : `TƯ${number}`
+    return { payment, position: index + 1, code }
+  })
+}
+
+export function paymentStageAmounts(payment: Payment, projectAmount: number, share: number) {
+  if (payment.status === "received") return { team: payment.amount, personal: payment.personalAmount }
+  const amount = paymentAgreement(payment, projectAmount)?.amount
+  return { team: amount, personal: amount === undefined ? undefined : allocateDong(amount, share) }
+}
+
 export function projectFinance(project: FreelanceProject) {
   const share = personalSharePoints(project.partners)
   const personalTotal = allocateDong(project.amount, share)

@@ -5,15 +5,18 @@ import { useState } from "react"
 
 import { Button } from "@/components/ui/button"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import { cn } from "@/lib/utils"
 
 export const workspaceTableFeatures = tableFeatures({ rowPaginationFeature, paginatedRowModel: createPaginatedRowModel() })
 export type WorkspaceColumn<T extends { id: string }> = ColumnDef<typeof workspaceTableFeatures, T>
 
-export function WorkspaceTable<T extends { id: string }>({ data, columns, label, empty }: {
+export function WorkspaceTable<T extends { id: string }>({ data, columns, label, empty, compact = false, columnClasses }: {
   data: T[]
   columns: WorkspaceColumn<T>[]
   label: string
   empty: string
+  compact?: boolean
+  columnClasses?: Record<string, string>
 }) {
   const [page, setPage] = useState(0)
   const pageSize = 15
@@ -29,9 +32,13 @@ export function WorkspaceTable<T extends { id: string }>({ data, columns, label,
         <Table aria-label={label}>
           <TableHeader>
             {table.getHeaderGroups().map((group) => <TableRow key={group.id} className="bg-muted/50">
-              <TableHead className="w-12 text-center" aria-label="Số thứ tự">STT</TableHead>
+              <TableHead className={compact ? "w-8 px-1 text-center" : "w-12 text-center"} aria-label="Số thứ tự">STT</TableHead>
               {group.headers.map((header) => (
-                <TableHead key={header.id} className={header.column.id === "completed" ? "text-center" : undefined}>
+                <TableHead key={header.id} className={cn(
+                  header.column.id === "completed" && "text-center",
+                  compact && "h-auto px-1.5 py-2 text-xs leading-tight whitespace-normal",
+                  columnClasses?.[header.column.id],
+                )}>
                   <FlexRender header={header} />
                 </TableHead>
               ))}
@@ -39,8 +46,11 @@ export function WorkspaceTable<T extends { id: string }>({ data, columns, label,
           </TableHeader>
           <TableBody>
             {table.getRowModel().rows.map((row, index) => <TableRow key={row.id}>
-              <TableCell className="text-center text-muted-foreground tabular-nums">{pageIndex * pageSize + index + 1}</TableCell>
-              {row.getAllCells().map((cell) => <TableCell key={cell.id}><FlexRender cell={cell} /></TableCell>)}
+              <TableCell className={cn("text-center text-muted-foreground tabular-nums", compact && "px-1")}>{pageIndex * pageSize + index + 1}</TableCell>
+              {row.getAllCells().map((cell) => <TableCell key={cell.id} className={cn(
+                compact && "px-1.5 py-2",
+                columnClasses?.[cell.column.id],
+              )}><FlexRender cell={cell} /></TableCell>)}
             </TableRow>)}
             {!data.length && <TableRow>
               <TableCell colSpan={columns.length + 1} className="h-24 text-center text-muted-foreground">{empty}</TableCell>

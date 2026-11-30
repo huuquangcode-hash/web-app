@@ -1,5 +1,6 @@
 "use client"
 
+import { Trash2Icon } from "lucide-react"
 import type { ReactNode } from "react"
 
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog"
@@ -46,12 +47,16 @@ export function EditorSheet({ title, description, open, busy, close, children }:
   )
 }
 
-export function DeleteButton({ name, title, consequence, busy, remove }: {
-  name: string; title: string; consequence: string; busy: boolean; remove: () => Promise<unknown>
+export function DeleteButton({ name, title, consequence, busy, remove, iconOnly = false }: {
+  name: string; title: string; consequence: string; busy: boolean; remove: () => Promise<unknown>; iconOnly?: boolean
 }) {
   return (
     <AlertDialog>
-      <AlertDialogTrigger asChild><Button size="sm" variant="destructive" disabled={busy}>Xóa</Button></AlertDialogTrigger>
+      <AlertDialogTrigger asChild>
+        <Button size={iconOnly ? "icon-sm" : "sm"} variant="destructive" title={iconOnly ? "Xóa dự án" : undefined} disabled={busy}>
+          {iconOnly ? <><Trash2Icon /><span className="sr-only">Xóa dự án</span></> : "Xóa"}
+        </Button>
+      </AlertDialogTrigger>
       <AlertDialogContent>
         <AlertDialogHeader><AlertDialogTitle>{title}</AlertDialogTitle>
           <AlertDialogDescription><strong>{name}</strong>. {consequence}</AlertDialogDescription>
