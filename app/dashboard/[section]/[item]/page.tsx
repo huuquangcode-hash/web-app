@@ -4,6 +4,8 @@ import { Suspense, type ComponentType } from "react"
 import { CompanyModule } from "@/features/company/components/company-module"
 import { ExtensionModule } from "@/features/extension/components/extension-module"
 import { FreelanceModule } from "@/features/freelance/components/freelance-module"
+import { canOpenFreelance } from "@/features/freelance/data/freelance-access"
+import { freelanceLegacyRoutes } from "@/features/freelance/data/navigation"
 import { OverviewModule } from "@/features/overview/components/overview-module"
 import { PersonalModule } from "@/features/personal/components/personal-module"
 import type { DashboardProfile } from "@/features/shared/components/profile-details"
@@ -15,7 +17,7 @@ import { dashboardHref, dashboardNavigation, type DashboardSectionId } from "@/l
 
 import { requireDashboardUser } from "../../session"
 
-const modulePages: Record<Exclude<DashboardSectionId, "task" | "quan-tri" | "tien-ich">, ComponentType<{
+const modulePages: Record<Exclude<DashboardSectionId, "task" | "quan-tri" | "tien-ich" | "freelance">, ComponentType<{
   itemId: string
   profile: DashboardProfile
   filters?: Record<string, string | string[] | undefined>
@@ -23,7 +25,6 @@ const modulePages: Record<Exclude<DashboardSectionId, "task" | "quan-tri" | "tie
   "tong-quan": OverviewModule,
   personal: PersonalModule,
   company: CompanyModule,
-  freelance: FreelanceModule,
 }
 
 const taskShortcuts = new Map([
@@ -64,6 +65,13 @@ async function DashboardSection({
   if (taskShortcut) redirect(taskShortcut)
 
   const section = dashboardNavigation.find((entry) => entry.id === sectionId)
+  if (section?.id === "freelance") {
+    if (!canOpenFreelance(profile.access)) notFound()
+    const replacement = freelanceLegacyRoutes.get(itemId)
+    if (replacement) redirect(dashboardHref("freelance", replacement))
+    const project = (await searchParams).duAn
+    return <FreelanceModule itemId={itemId} projectId={typeof project === "string" ? project : undefined} />
+  }
   if (!section || !section.items.some(({ id }) => id === itemId)) notFound()
   if (section.id === "quan-tri") {
     if (!hasSystemItem(profile.access, itemId)) notFound()

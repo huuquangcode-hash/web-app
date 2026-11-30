@@ -4,6 +4,7 @@ import type { Transaction } from "firebase-admin/firestore"
 
 import { getAppFirestore } from "@/lib/firestore-admin"
 import type { FirebaseProfile } from "@/lib/firebase-session"
+import { canOpenFreelance } from "@/features/freelance/data/freelance-access"
 import { taskRecordFilter } from "@/features/task/data/task-access"
 
 import { auditScopeKey, hasSystemItem, can, type Access, type AuditRow, type Grant, type Role, type Scope, type Settings, type Target } from "../data/access"
@@ -49,7 +50,8 @@ export async function getAccess(user: FirebaseProfile): Promise<Access> {
 export function dashboardLinks(access: Access) {
   const taskRead = taskRecordFilter(access, "read")
   return {
-    scopes: (["personal", "company", "freelance"] as const).filter((scope) => can(access, "read", { scope })),
+    scopes: (["personal", "company", "freelance"] as const).filter((scope) =>
+      scope === "freelance" ? canOpenFreelance(access) : can(access, "read", { scope })),
     task: taskRead === null || taskRead.length > 0,
     system: ["tong-quan", "tai-khoan", "phan-quyen", "thanh-vien-khong-gian", "nhat-ky-hoat-dong", "cai-dat-he-thong"].filter((item) => hasSystemItem(access, item)),
   }

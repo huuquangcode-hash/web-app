@@ -6,12 +6,12 @@ import { useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 
-export const extensionTableFeatures = tableFeatures({ rowPaginationFeature, paginatedRowModel: createPaginatedRowModel() })
-export type ExtensionColumn<T extends { id: string }> = ColumnDef<typeof extensionTableFeatures, T>
+export const workspaceTableFeatures = tableFeatures({ rowPaginationFeature, paginatedRowModel: createPaginatedRowModel() })
+export type WorkspaceColumn<T extends { id: string }> = ColumnDef<typeof workspaceTableFeatures, T>
 
-export function ExtensionTable<T extends { id: string }>({ data, columns, label, empty }: {
+export function WorkspaceTable<T extends { id: string }>({ data, columns, label, empty }: {
   data: T[]
-  columns: ExtensionColumn<T>[]
+  columns: WorkspaceColumn<T>[]
   label: string
   empty: string
 }) {
@@ -19,7 +19,7 @@ export function ExtensionTable<T extends { id: string }>({ data, columns, label,
   const pageSize = 15
   const pageIndex = Math.min(page, Math.max(0, Math.ceil(data.length / pageSize) - 1))
   const table = useTable({
-    features: extensionTableFeatures, data, columns, getRowId: (item) => item.id,
+    features: workspaceTableFeatures, data, columns, getRowId: (item) => item.id,
     state: { pagination: { pageIndex, pageSize } }, autoResetPageIndex: false,
   })
 

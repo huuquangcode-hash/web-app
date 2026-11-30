@@ -3,14 +3,17 @@ export const freelanceNavigation = {
   title: "FREELANCE",
   items: [
     { id: "tong-quan", title: "Tổng quan" },
-    { id: "du-an", title: "Dự án" },
-    { id: "khach-hang", title: "Khách hàng" },
-    { id: "bao-gia", title: "Báo giá" },
-    { id: "hop-dong", title: "Hợp đồng" },
-    { id: "tien-do-thiet-ke", title: "Tiến độ thiết kế" },
-    { id: "san-pham-thiet-ke", title: "Sản phẩm thiết kế" },
-    { id: "thu-tien-cong-no", title: "Thu tiền & công nợ" },
-    { id: "chi-phi", title: "Chi phí" },
-    { id: "doanh-thu-loi-nhuan", title: "Doanh thu & lợi nhuận" },
+    { id: "du-an", title: "Dự án thiết kế" },
+    { id: "cong-su", title: "Cộng sự & tỷ lệ chia" },
+    { id: "tien-do-thiet-ke", title: "Nội dung công việc" },
+    { id: "thu-tien-cong-no", title: "Tạm ứng & thanh toán" },
+    { id: "san-pham-thiet-ke", title: "Kế hoạch nộp hồ sơ" },
   ],
 } as const
+
+export type FreelanceView = (typeof freelanceNavigation.items)[number]["id"]
+
+export const freelanceLegacyRoutes = new Map([
+  ["khach-hang", "du-an"], ["bao-gia", "du-an"], ["hop-dong", "du-an"],
+  ["chi-phi", "thu-tien-cong-no"], ["doanh-thu-loi-nhuan", "thu-tien-cong-no"],
+])

@@ -1,0 +1,69 @@
+"use client"
+
+import type { ReactNode } from "react"
+
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog"
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
+import { cn } from "@/lib/utils"
+
+export function StatusBadge({ children, tone = "muted" }: { children: ReactNode; tone?: "muted" | "green" | "amber" | "red" | "blue" }) {
+  const colors = {
+    muted: "",
+    green: "border-transparent bg-emerald-500/15 text-emerald-800 dark:text-emerald-300",
+    amber: "border-transparent bg-amber-500/20 text-amber-900 dark:text-amber-300",
+    red: "border-transparent bg-red-500/15 text-red-800 dark:text-red-300",
+    blue: "border-transparent bg-blue-500/15 text-blue-800 dark:text-blue-300",
+  }
+  return <Badge variant="outline" className={colors[tone]}>{children}</Badge>
+}
+
+export function Metric({ label, children, detail, className }: { label: string; children: ReactNode; detail?: string; className?: string }) {
+  return <Card size="sm">
+    <CardHeader><CardTitle className="text-sm font-normal text-muted-foreground">{label}</CardTitle></CardHeader>
+    <CardContent>
+      <p className={cn("text-lg font-semibold tabular-nums", className)}>{children}</p>
+      {detail && <p className="mt-1 text-xs text-muted-foreground">{detail}</p>}
+    </CardContent>
+  </Card>
+}
+
+export function EditorSheet({ title, description, open, busy, close, children }: {
+  title: string; description: string; open: boolean; busy: boolean; close: () => void; children: ReactNode
+}) {
+  return (
+    <Sheet open={open} onOpenChange={(next) => { if (!next && !busy) close() }}>
+      <SheetContent className="overflow-y-auto sm:max-w-lg">
+        <SheetHeader><SheetTitle>{title}</SheetTitle><SheetDescription>{description}</SheetDescription></SheetHeader>
+        {children}
+      </SheetContent>
+    </Sheet>
+  )
+}
+
+export function DeleteButton({ name, title, consequence, busy, remove }: {
+  name: string; title: string; consequence: string; busy: boolean; remove: () => Promise<unknown>
+}) {
+  return (
+    <AlertDialog>
+      <AlertDialogTrigger asChild><Button size="sm" variant="destructive" disabled={busy}>Xóa</Button></AlertDialogTrigger>
+      <AlertDialogContent>
+        <AlertDialogHeader><AlertDialogTitle>{title}</AlertDialogTitle>
+          <AlertDialogDescription><strong>{name}</strong>. {consequence}</AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter><AlertDialogCancel>Hủy</AlertDialogCancel>
+          <AlertDialogAction variant="destructive" onClick={() => void remove()}>Xác nhận xóa</AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  )
+}
+
+export function NamedItem({ name, detail }: { name: string; detail?: string }) {
+  return <div className="min-w-36 max-w-md whitespace-normal">
+    <p className="font-medium wrap-anywhere">{name}</p>
+    {detail && <p className="text-sm wrap-anywhere whitespace-pre-wrap text-muted-foreground">{detail}</p>}
+  </div>
+}

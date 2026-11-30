@@ -12,7 +12,7 @@ import { Button } from "@/components/ui/button"
 import type { DriveAccount } from "../data/extension-schema"
 import { extensionDate, extensionFetch } from "../services/extension-client"
 import { DriveExplorer, formatDriveBytes } from "./drive-explorer"
-import { ExtensionTable, extensionTableFeatures } from "./extension-table"
+import { WorkspaceTable as ExtensionTable, workspaceTableFeatures as extensionTableFeatures } from "@/features/shared/components/workspace-table"
 
 const column = createColumnHelper<typeof extensionTableFeatures, DriveAccount>()
 const connectionMessages: Record<string, string> = {

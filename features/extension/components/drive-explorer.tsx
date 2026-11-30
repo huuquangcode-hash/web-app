@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils"
 
 import { driveFolderType, type DriveAccount, type DriveFile, type DrivePage } from "../data/extension-schema"
 import { extensionDate, extensionFetch } from "../services/extension-client"
-import { ExtensionTable, extensionTableFeatures } from "./extension-table"
+import { WorkspaceTable as ExtensionTable, workspaceTableFeatures as extensionTableFeatures } from "@/features/shared/components/workspace-table"
 
 const column = createColumnHelper<typeof extensionTableFeatures, DriveFile>()
 type Folder = Pick<DriveFile, "id" | "name" | "resourceKey">

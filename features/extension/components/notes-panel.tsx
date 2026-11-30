@@ -19,7 +19,7 @@ import { Textarea } from "@/components/ui/textarea"
 
 import { noteInput, type Note, type NoteCommand, type NoteInput } from "../data/extension-schema"
 import { extensionDate, extensionFetch } from "../services/extension-client"
-import { ExtensionTable, extensionTableFeatures } from "./extension-table"
+import { WorkspaceTable as ExtensionTable, workspaceTableFeatures as extensionTableFeatures } from "@/features/shared/components/workspace-table"
 
 const column = createColumnHelper<typeof extensionTableFeatures, Note>()
 
