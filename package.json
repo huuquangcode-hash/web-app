@@ -10,6 +10,11 @@
     "tasks:reminders": "node --env-file-if-exists=.env.local scripts/task-reminders.mjs",
     "tasks:import-sqlite": "node --env-file-if-exists=.env.local scripts/import-task-sqlite.mjs"
   },
+  "overrides": {
+    "jwks-rsa": {
+      "jose": "5.10.0"
+    }
+  },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
     "@dnd-kit/core": "^6.3.1",
