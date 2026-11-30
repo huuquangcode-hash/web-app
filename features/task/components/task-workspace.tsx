@@ -1,10 +1,11 @@
 "use client"
 
-import { PlusIcon, RefreshCwIcon } from "lucide-react"
+import { CircleAlertIcon, PlusIcon, RefreshCwIcon } from "lucide-react"
 import Link from "next/link"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { toast } from "sonner"
 
+import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { SiteHeader } from "@/components/site-header"
 
@@ -102,7 +103,12 @@ export function TaskWorkspace({ view, title, statusFilter = "", deadlineFilter =
           </div>
         </div>
 
-        {message && <p role="alert" className="rounded-lg border border-destructive/40 p-3 text-sm text-destructive">{message}</p>}
+        {message && (
+          <Alert variant="destructive">
+            <CircleAlertIcon aria-hidden="true" />
+            <AlertDescription>{message}</AlertDescription>
+          </Alert>
+        )}
         {!workspace && !message && <p role="status" className="text-sm text-muted-foreground">Đang tải công việc…</p>}
         {workspace && view === "tong-quan" && <TaskOverview workspace={workspace} busy={busy} onOpen={openTask} execute={execute} />}
         {workspace && view === "danh-muc" && <TaskSettings workspace={workspace} execute={execute} />}

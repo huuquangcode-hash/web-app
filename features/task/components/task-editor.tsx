@@ -2,10 +2,12 @@
 
 import { zodResolver } from "@hookform/resolvers/zod"
 import { useId, useState, type ReactNode } from "react"
-import { useForm, useWatch } from "react-hook-form"
+import { Controller, useForm, useWatch } from "react-hook-form"
 
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
+import { DatePicker } from "@/components/ui/date-picker"
 import { Field, FieldError, FieldGroup, FieldLabel, FieldLegend, FieldSet } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
@@ -34,12 +36,12 @@ export function TaskEditor({ selection, categories, members, today, busy, onClos
   const prefix = useId()
   const [files, setFiles] = useState<File[]>([])
   const [removed, setRemoved] = useState<string[]>([])
-  const [confirmDelete, setConfirmDelete] = useState(false)
   const { register, control, setValue, getValues, handleSubmit, formState: { errors } } = useForm<TaskInput>({
     resolver: zodResolver(taskSchema),
     defaultValues: task ? taskSchema.parse(task) : { ...blankTask, startDate: day ?? "" },
   })
   const reminderDays = useWatch({ control, name: "reminderDays" })
+  const scheduleDate = useWatch({ control, name: reschedule ?? "startDate" })
   const [fileError, setFileError] = useState("")
   const attachments = task?.attachments.filter((file) => !removed.includes(file.id)) ?? []
 
@@ -51,6 +53,23 @@ export function TaskEditor({ selection, categories, members, today, busy, onClos
         <FieldError>{errors[key]?.message}</FieldError>
       </Field>
     )
+  }
+
+  function dateField(key: ScheduleAnchor, label: string) {
+    return field(key, label, (
+      <Controller
+        name={key}
+        control={control}
+        render={({ field: input }) => (
+          <DatePicker
+            {...input}
+            id={`${prefix}-${key}`}
+            today={today}
+            aria-invalid={!!errors[key]}
+          />
+        )}
+      />
+    ))
   }
 
   function shiftSchedule(target: string) {
@@ -80,10 +99,10 @@ export function TaskEditor({ selection, categories, members, today, busy, onClos
         </SheetHeader>
         <form className="space-y-5 p-4" noValidate onSubmit={handleSubmit(save)}>
           <fieldset disabled={busy} className="space-y-5">
-            {reschedule && task?.[reschedule] && (
+            {reschedule && scheduleDate && (
               <Field>
                 <FieldLabel htmlFor={`${prefix}-move`}>Chuyển lịch sang ngày</FieldLabel>
-                <Input id={`${prefix}-move`} type="date" defaultValue={task[reschedule]} onInput={(event) => shiftSchedule(event.currentTarget.value)} />
+                <DatePicker id={`${prefix}-move`} value={scheduleDate} today={today} onChange={shiftSchedule} clearable={false} />
                 <p className="text-xs text-muted-foreground">
                   {reschedule === "deadline" ? "Mốc chuyển lịch là deadline." : "Mốc chuyển lịch là ngày bắt đầu."}
                 </p>
@@ -100,8 +119,8 @@ export function TaskEditor({ selection, categories, members, today, busy, onClos
                 <NativeSelectOption value="">Bản thân</NativeSelectOption>
                 {members.map((item) => <NativeSelectOption key={item.id} value={item.id}>{item.name}</NativeSelectOption>)}
               </NativeSelect>)}
-              {field("startDate", "Ngày bắt đầu", <Input type="date" id={`${prefix}-startDate`} {...register("startDate")} />)}
-              {field("deadline", "Deadline", <Input type="date" id={`${prefix}-deadline`} {...register("deadline")} aria-invalid={!!errors.deadline} />)}
+              {dateField("startDate", "Ngày bắt đầu")}
+              {dateField("deadline", "Deadline")}
               {field("priority", "Mức ưu tiên", <NativeSelect className="w-full" id={`${prefix}-priority`} {...register("priority")}>
                 {Object.entries(priorities).map(([value, label]) => <NativeSelectOption key={value} value={value}>{label}</NativeSelectOption>)}
               </NativeSelect>)}
@@ -125,7 +144,39 @@ export function TaskEditor({ selection, categories, members, today, busy, onClos
                 ))}
               </div>
               <FieldGroup className="grid gap-3 sm:grid-cols-2">
-                {field("reminderAt", "Thời điểm tùy chỉnh (giờ Việt Nam)", <Input id={`${prefix}-reminderAt`} type="datetime-local" {...register("reminderAt")} />)}
+                {field("reminderAt", "Thời điểm tùy chỉnh (giờ Việt Nam)", (
+                  <Controller
+                    name="reminderAt"
+                    control={control}
+                    render={({ field: input }) => {
+                      const [date, time] = input.value.split("T")
+                      return (
+                        <div className="flex flex-wrap items-center gap-2">
+                          <DatePicker
+                            id={`${prefix}-reminderAt`}
+                            ref={input.ref}
+                            value={date}
+                            today={today}
+                            onBlur={input.onBlur}
+                            onChange={(value) => input.onChange(value ? `${value}T${time || "08:00"}` : "")}
+                            aria-invalid={!!errors.reminderAt}
+                            className="flex-1"
+                          />
+                          <Input
+                            type="time"
+                            aria-label="Giờ nhắc việc"
+                            aria-invalid={!!errors.reminderAt}
+                            className="w-auto"
+                            value={time ?? ""}
+                            disabled={!date}
+                            onBlur={input.onBlur}
+                            onInput={(event) => input.onChange(`${date}T${event.currentTarget.value}`)}
+                          />
+                        </div>
+                      )
+                    }}
+                  />
+                ))}
                 {field("repeat", "Lặp lại", <NativeSelect className="w-full" id={`${prefix}-repeat`} {...register("repeat")}>
                   {Object.entries(repeats).map(([value, label]) => <NativeSelectOption key={value} value={value}>{label}</NativeSelectOption>)}
                 </NativeSelect>)}
@@ -171,18 +222,26 @@ export function TaskEditor({ selection, categories, members, today, busy, onClos
                 setValue("progress", task.status === "done" ? 0 : 100)
                 void handleSubmit(save)()
               }}>{task.status === "done" ? "Mở lại" : "Đánh dấu hoàn thành"}</Button>}
-              {task && <Button type="button" variant="ghost" className="text-destructive" onClick={() => setConfirmDelete(true)}>Xóa</Button>}
+              {task && (
+                <AlertDialog>
+                  <AlertDialogTrigger asChild>
+                    <Button type="button" variant="destructive">Xóa</Button>
+                  </AlertDialogTrigger>
+                  <AlertDialogContent>
+                    <AlertDialogHeader>
+                      <AlertDialogTitle>Xóa công việc?</AlertDialogTitle>
+                      <AlertDialogDescription>Công việc và các tệp đính kèm sẽ bị xóa.</AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                      <AlertDialogCancel>Hủy</AlertDialogCancel>
+                      <AlertDialogAction variant="destructive" onClick={() => void onDelete()}>Xác nhận xóa</AlertDialogAction>
+                    </AlertDialogFooter>
+                  </AlertDialogContent>
+                </AlertDialog>
+              )}
             </div>
-            {confirmDelete && (
-              <div role="alert" className="flex flex-wrap items-center gap-2 rounded-lg border border-destructive/40 p-3 text-sm">
-                <span className="grow">Xóa công việc và các tệp đính kèm?</span>
-                <Button type="button" variant="destructive" onClick={() => void onDelete()}>Xác nhận xóa</Button>
-                <Button type="button" variant="outline" onClick={() => setConfirmDelete(false)}>Hủy</Button>
-              </div>
-            )}
           </fieldset>
           {busy && <p role="status" className="text-sm text-muted-foreground">Đang cập nhật…</p>}
-          {selection.reschedule && <p className="text-xs text-muted-foreground">Hôm nay: {today}</p>}
         </form>
       </SheetContent>
     </Sheet>

@@ -1,0 +1,98 @@
+"use client"
+
+import { format } from "date-fns"
+import { vi } from "date-fns/locale"
+import { CalendarIcon } from "lucide-react"
+import { useState, type ComponentProps } from "react"
+import { labelDayButton, TZDate } from "react-day-picker"
+
+import { Button } from "@/components/ui/button"
+import { Calendar } from "@/components/ui/calendar"
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
+import { cn } from "@/lib/utils"
+
+const timeZone = "Asia/Ho_Chi_Minh"
+
+function calendarDate(value: string) {
+  return new TZDate(`${value}T12:00:00+07:00`, timeZone)
+}
+
+type DatePickerProps = Omit<ComponentProps<typeof Button>, "value" | "onChange" | "children"> & {
+  value: string
+  onChange: (date: string) => void
+  today: string
+  clearable?: boolean
+}
+
+export function DatePicker({
+  value,
+  onChange,
+  today,
+  clearable = true,
+  className,
+  ...props
+}: DatePickerProps) {
+  const [open, setOpen] = useState(false)
+  const selected = value ? calendarDate(value) : undefined
+  const currentDay = calendarDate(today)
+  const year = (selected ?? currentDay).getFullYear()
+
+  function choose(date: string) {
+    onChange(date)
+    setOpen(false)
+  }
+
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <Button
+          type="button"
+          variant="outline"
+          data-empty={!value}
+          className={cn("justify-start text-left font-normal data-[empty=true]:text-muted-foreground", className)}
+          {...props}
+        >
+          <CalendarIcon data-icon="inline-start" aria-hidden="true" />
+          {selected ? format(selected, "dd/MM/yyyy") : "Chọn ngày"}
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent
+        aria-label="Chọn ngày"
+        align="start"
+        collisionPadding={8}
+        className="max-h-(--radix-popover-content-available-height) w-auto max-w-[calc(100vw-1rem)] gap-0 overflow-y-auto p-0"
+      >
+        <Calendar
+          mode="single"
+          required
+          autoFocus
+          locale={vi}
+          timeZone={timeZone}
+          today={currentDay}
+          selected={selected}
+          defaultMonth={selected ?? currentDay}
+          captionLayout="dropdown"
+          navLayout="around"
+          labels={{
+            labelNav: () => "Điều hướng lịch",
+            labelMonthDropdown: () => "Chọn tháng",
+            labelYearDropdown: () => "Chọn năm",
+            labelPrevious: () => "Tháng trước",
+            labelNext: () => "Tháng sau",
+            labelDayButton: (...args) => labelDayButton(...args).replace(/^Today, /, "Hôm nay, ").replace(/, selected$/, ", đã chọn"),
+          }}
+          startMonth={new TZDate(year - 20, 0, 1, timeZone)}
+          endMonth={new TZDate(year + 20, 11, 1, timeZone)}
+          onSelect={(day) => choose(format(day, "yyyy-MM-dd"))}
+        />
+        {clearable && value && (
+          <div className="border-t p-2">
+            <Button type="button" variant="ghost" size="sm" className="w-full" onClick={() => choose("")}>
+              Xóa ngày đã chọn
+            </Button>
+          </div>
+        )}
+      </PopoverContent>
+    </Popover>
+  )
+}

@@ -6,12 +6,14 @@ import { useState } from "react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
+import { DatePicker } from "@/components/ui/date-picker"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { cn } from "@/lib/utils"
 
 import { addDays, dateFromDay, formatDay, monthShift } from "../data/task-dates"
 import type { TaskView, TaskWorkspace } from "../data/task-schema"
+import { TaskDeadlineBadge, TaskStatusBadge, taskAppearance } from "./task-badges"
+import { TaskCategoryFilter } from "./task-category-filter"
 import type { ScheduleAnchor } from "./task-editor"
 
 const weekdays = ["T2", "T3", "T4", "T5", "T6", "T7", "CN"]
@@ -47,6 +49,7 @@ export function TaskCalendar({ workspace, onOpen, onCreate }: {
         <Button variant="outline" size="icon" aria-label="Kỳ sau" onClick={() => navigate(1)}><ChevronRightIcon /></Button>
         <Button variant="outline" onClick={() => setDay(workspace.today)}>Hôm nay</Button>
         <h2 className="mr-auto text-sm font-semibold capitalize">{label}</h2>
+        <DatePicker value={day} today={workspace.today} onChange={setDay} clearable={false} aria-label="Đến ngày" />
         <ToggleGroup type="single" variant="outline" aria-label="Kiểu lịch" value={mode} onValueChange={(value) => {
           if (value === "day" || value === "week" || value === "month") setMode(value)
         }}>
@@ -54,10 +57,7 @@ export function TaskCalendar({ workspace, onOpen, onCreate }: {
           <ToggleGroupItem value="week">Tuần</ToggleGroupItem>
           <ToggleGroupItem value="month">Tháng</ToggleGroupItem>
         </ToggleGroup>
-        <NativeSelect aria-label="Danh mục trên lịch" value={category} onChange={(event) => setCategory(event.target.value)}>
-          <NativeSelectOption value="">Mọi danh mục</NativeSelectOption>
-          {workspace.categories.map((item) => <NativeSelectOption key={item.id} value={item.id}>{item.name}</NativeSelectOption>)}
-        </NativeSelect>
+        <TaskCategoryFilter categories={workspace.categories} label="Danh mục trên lịch" value={category} onChange={setCategory} />
       </div>
 
       {mode !== "day" && (
@@ -70,16 +70,17 @@ export function TaskCalendar({ workspace, onOpen, onCreate }: {
               const due = tasks.filter((task) => task.deadline === date)
               const starts = tasks.filter((task) => task.startDate === date && task.deadline !== date)
               const selected = date === day
+              const overdue = due.some((task) => task.deadlineBucket === "overdue")
               return (
-                <button type="button" key={date} aria-pressed={selected} onClick={() => setDay(date)}
+                <Button type="button" variant="ghost" key={date} aria-pressed={selected} onClick={() => setDay(date)}
                   aria-label={`${formatDay(date)}, ${due.length} deadline, ${starts.length} ngày bắt đầu`}
-                  className={cn("flex min-h-13 min-w-0 flex-col items-start gap-1 overflow-hidden border-r border-b px-1.5 py-1 text-left text-xs hover:bg-muted sm:min-h-18 sm:p-2", selected && "bg-muted ring-1 ring-inset ring-primary", date.slice(0, 7) !== day.slice(0, 7) && "text-muted-foreground")}>
+                  className={cn("h-auto min-h-13 min-w-0 flex-col items-start justify-start gap-1 overflow-hidden rounded-none border-r border-b border-r-border border-b-border px-1.5 py-1 text-left text-xs focus-visible:z-10 sm:min-h-18 sm:p-2", selected && "bg-muted ring-1 ring-inset ring-primary", date.slice(0, 7) !== day.slice(0, 7) && "text-muted-foreground")}>
                   <span className={cn("rounded-full px-1 font-medium", date === workspace.today && "bg-primary text-primary-foreground")}>
                     {Number(date.slice(-2))}
                   </span>
-                  {due.length > 0 && <span className="w-full truncate text-destructive">{due.length} hạn</span>}
+                  {due.length > 0 && <span className={cn("w-full truncate", overdue ? taskAppearance.overdue.foreground : "text-muted-foreground")}>{due.length} hạn</span>}
                   {starts.length > 0 && <span className="w-full truncate text-muted-foreground">{starts.length} bắt đầu</span>}
-                </button>
+                </Button>
               )
             })}
           </div>
@@ -95,7 +96,8 @@ export function TaskCalendar({ workspace, onOpen, onCreate }: {
           {highlighted.length ? <ul className="mt-3 divide-y">
             {highlighted.map((task) => <li key={task.id} className="flex flex-wrap items-center gap-2 py-2">
               <Button variant="link" title={task.title} className="h-auto min-w-0 max-w-full flex-1 justify-start overflow-hidden px-0 text-left whitespace-normal [display:-webkit-box] [-webkit-box-orient:vertical] [-webkit-line-clamp:2]" onClick={() => onOpen(task, task.deadline === day && task.startDate !== day ? "deadline" : "startDate")}>{task.title}</Button>
-              {task.deadline === day && <Badge variant={task.status === "done" ? "outline" : "destructive"}>Deadline</Badge>}
+              <TaskStatusBadge status={task.status} />
+              {task.deadline === day && task.status !== "done" && <TaskDeadlineBadge deadline={task.deadlineBucket} />}
               {task.startDate === day && <Badge variant="secondary">Bắt đầu</Badge>}
             </li>)}
           </ul> : <p className="mt-2 text-muted-foreground">Chưa có công việc trong ngày này.</p>}

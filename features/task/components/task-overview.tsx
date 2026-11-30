@@ -6,11 +6,12 @@ import Link from "next/link"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
+import { cn } from "@/lib/utils"
 
 import type { TaskCommand } from "../data/task-commands"
 import { formatDay, formatInstant, isApproaching } from "../data/task-dates"
 import type { TaskView, TaskWorkspace } from "../data/task-schema"
-import { deadlineLabels, priorityRank, PriorityBadge } from "./task-table"
+import { PriorityBadge, priorityRank, taskAppearance, TaskDeadlineBadge, TaskStatusBadge, type TaskAppearance } from "./task-badges"
 
 const dashboardBase = "/dashboard/task/"
 
@@ -24,14 +25,15 @@ export function TaskOverview({ workspace, busy, onOpen, execute }: {
 }) {
   const { tasks, warningDays, notifications, unreadCount } = workspace
   const count = (test: (task: TaskView) => boolean) => tasks.filter(test).length
-  const indicators = [
-    { title: "Tổng số công việc", count: tasks.length, route: "tat-ca" },
-    { title: "Chưa thực hiện", count: count((task) => task.status === "todo"), route: "tat-ca?trang-thai=todo" },
-    { title: "Đang thực hiện", count: count((task) => task.status === "doing"), route: "dang-lam" },
-    { title: "Sắp đến hạn", count: count((task) => isApproaching(task, warningDays) && task.deadlineBucket !== "today"), route: "sap-toi?han=upcoming" },
-    { title: "Đến hạn hôm nay", count: count((task) => task.deadlineBucket === "today"), route: "sap-toi?han=today" },
-    { title: "Quá hạn", count: count((task) => task.deadlineBucket === "overdue"), route: "qua-han" },
-    { title: "Đã hoàn thành", count: count((task) => task.status === "done"), route: "hoan-thanh" },
+  const indicators: { title: string; count: number; route: string; tone: TaskAppearance }[] = [
+    { title: "Tổng số công việc", count: tasks.length, route: "tat-ca", tone: "total" },
+    { title: "Chưa thực hiện", count: count((task) => task.status === "todo"), route: "tat-ca?trang-thai=todo", tone: "todo" },
+    { title: "Đang thực hiện", count: count((task) => task.status === "doing"), route: "dang-lam", tone: "doing" },
+    { title: "Tạm dừng", count: count((task) => task.status === "paused"), route: "tat-ca?trang-thai=paused", tone: "paused" },
+    { title: "Sắp đến hạn", count: count((task) => isApproaching(task, warningDays) && task.deadlineBucket !== "today"), route: "sap-toi?han=upcoming", tone: "soon" },
+    { title: "Đến hạn hôm nay", count: count((task) => task.deadlineBucket === "today"), route: "sap-toi?han=today", tone: "today" },
+    { title: "Quá hạn", count: count((task) => task.deadlineBucket === "overdue"), route: "qua-han", tone: "overdue" },
+    { title: "Đã hoàn thành", count: count((task) => task.status === "done"), route: "hoan-thanh", tone: "done" },
   ]
   const attention = tasks.filter((task) => task.status !== "done" && (
     isApproaching(task, warningDays) || task.deadlineBucket === "overdue" || priorityRank[task.priority] >= priorityRank.high
@@ -40,16 +42,24 @@ export function TaskOverview({ workspace, busy, onOpen, execute }: {
   return (
     <div className="space-y-6">
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
-        {indicators.map(({ title, count, route }) => (
-          <Link key={title} href={dashboardBase + route} prefetch={false} className="rounded-xl outline-offset-2">
-            <Card className="h-full transition-colors hover:bg-muted/50">
-              <CardContent>
-                <p className="text-muted-foreground">{title}</p>
-                <p className="mt-1 text-3xl font-semibold tabular-nums">{count}</p>
-              </CardContent>
-            </Card>
-          </Link>
-        ))}
+        {indicators.map(({ title, count, route, tone }) => {
+          const { icon: Icon, background, foreground } = taskAppearance[tone]
+          return (
+            <Link key={title} href={dashboardBase + route} prefetch={false} className="rounded-xl outline-offset-2">
+              <Card className="h-full transition-colors hover:bg-muted/50">
+                <CardContent className="space-y-3">
+                  <span className={cn("inline-flex rounded-lg p-2", background, foreground)}>
+                    <Icon className="size-4" aria-hidden="true" />
+                  </span>
+                  <div>
+                    <p className="text-muted-foreground">{title}</p>
+                    <p className={cn("mt-1 text-3xl font-semibold tabular-nums", foreground)}>{count}</p>
+                  </div>
+                </CardContent>
+              </Card>
+            </Link>
+          )
+        })}
       </div>
 
       <div className="grid items-start gap-4 xl:grid-cols-2">
@@ -60,7 +70,9 @@ export function TaskOverview({ workspace, busy, onOpen, execute }: {
               {attention.map((task) => <li key={task.id} className="flex flex-wrap items-center gap-2 py-2">
                 <Button variant="link" title={task.title} className="h-auto max-w-full justify-start overflow-hidden px-0 text-start whitespace-normal [display:-webkit-box] [-webkit-box-orient:vertical] [-webkit-line-clamp:2]" onClick={() => onOpen(task)}>{task.title}</Button>
                 <PriorityBadge priority={task.priority} />
-                <span className="text-xs text-muted-foreground">{task.deadline ? `${deadlineLabels[task.deadlineBucket]} · ${formatDay(task.deadline)}` : deadlineLabels.none}</span>
+                <TaskStatusBadge status={task.status} />
+                <TaskDeadlineBadge deadline={task.deadlineBucket} />
+                {task.deadline && <span className="text-xs text-muted-foreground">{formatDay(task.deadline)}</span>}
               </li>)}
             </ul> : <p className="text-muted-foreground">Chưa có công việc cần ưu tiên.</p>}
           </CardContent>
