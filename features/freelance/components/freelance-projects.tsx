@@ -26,21 +26,21 @@ const projectColumn = createColumnHelper<typeof workspaceTableFeatures, ProjectV
 const submissionColumn = createColumnHelper<typeof workspaceTableFeatures, Submission & { project: ProjectView }>()
 
 function MoneyPair({ team, personal }: { team?: number; personal?: number }) {
-  return <div className="min-w-[5.4rem] text-right text-xs leading-normal tabular-nums whitespace-nowrap">
+  return <div className="text-right text-xs leading-normal tabular-nums">
     <p className="font-medium"><span className="sr-only">Toàn đội </span>{team === undefined ? "—" : formatDong(team)}</p>
     <p className="text-red-700 dark:text-red-300"><span className="sr-only">Phần của tôi </span>{personal === undefined ? "—" : formatDong(personal)}</p>
   </div>
 }
 
 const compactColumns = {
-  name: "min-w-32 max-w-64 whitespace-normal",
-  discipline: "w-18 min-w-14 max-w-24 whitespace-normal",
-  status: "w-18 min-w-16 max-w-24 whitespace-normal",
-  counterparty: "min-w-24 max-w-36 whitespace-normal",
-  amount: "w-24 text-right",
-  received: "w-24 text-right",
-  outstanding: "w-24 text-right",
-  actions: "w-px",
+  name: "whitespace-normal",
+  discipline: "whitespace-normal",
+  status: "whitespace-normal",
+  counterparty: "whitespace-normal",
+  amount: "text-right tabular-nums",
+  received: "text-right",
+  outstanding: "text-right",
+  actions: "text-center",
 }
 
 export function FreelanceProjects({ workspace, overview, busy, execute }: {
@@ -57,12 +57,13 @@ export function FreelanceProjects({ workspace, overview, busy, execute }: {
     finance: projectFinance(project), stages: paymentStages(project.payments),
   }]))
   const stageCount = projects.reduce((count, { payments }) => Math.max(count, payments.length), 3)
-  const stageColumns = Array.from({ length: stageCount }, (_, index) => {
+  const stageIds = Array.from({ length: stageCount }, (_, index) => `stage-${index + 1}`)
+  const stageColumns = stageIds.map((id, index) => {
     const typeCodes = new Set([...projectRows.values()].flatMap(({ stages }) => stages[index] ? [stages[index].code] : []))
     const code = typeCodes.size === 1 ? [...typeCodes][0] : typeCodes.size === 0 ? ["TƯ", "TT1", "TT2"][index] : undefined
     return projectColumn.display({
-      id: `stage-${index + 1}`,
-      header: () => <span className="block min-w-[5.4rem] text-right">Đợt {index + 1}{code && <span className="block">({code})</span>}</span>,
+      id,
+      header: () => <span className="block text-right">Đợt {index + 1}{code && <span className="block">({code})</span>}</span>,
       cell: ({ row: { original: project } }) => {
         const values = projectRows.get(project.id)!
         const stage = values.stages[index]
@@ -86,6 +87,17 @@ export function FreelanceProjects({ workspace, overview, busy, execute }: {
       },
     })
   })
+  const financialColumnWidth = 128
+  const columnWidths = {
+    discipline: 74, status: 82, counterparty: 106,
+    amount: financialColumnWidth, received: financialColumnWidth, outstanding: financialColumnWidth, actions: financialColumnWidth,
+    ...Object.fromEntries(stageIds.map((id) => [id, financialColumnWidth] as const)),
+  }
+  const tableLayout = {
+    numberWidth: 32,
+    minWidth: 32 + 144 + Object.values(columnWidths).reduce((sum, width) => sum + width, 0),
+    columnWidths,
+  }
   const visible = projects.filter((item) => (!status || item.status === status) &&
     [item.name, item.investor, item.contractor, disciplines[item.discipline]].some((value) => value.toLocaleLowerCase("vi").includes(query.trim().toLocaleLowerCase("vi"))))
   const columns = [
@@ -97,10 +109,10 @@ export function FreelanceProjects({ workspace, overview, busy, execute }: {
     projectColumn.display({ id: "status", header: "Trạng thái", cell: ({ row: { original: item } }) => <span className="[&_[data-slot=badge]]:h-auto [&_[data-slot=badge]]:py-0.5 [&_[data-slot=badge]]:leading-tight [&_[data-slot=badge]]:whitespace-normal">
       <StatusBadge tone={item.status === "done" ? "green" : item.status === "active" ? "blue" : item.status === "paused" ? "amber" : "muted"}>{projectStatuses[item.status]}</StatusBadge>
     </span> }),
-    projectColumn.display({ id: "counterparty", header: "Chủ đầu tư / Thầu chính", cell: ({ row: { original: item } }) => <div className="text-xs wrap-anywhere">
+    projectColumn.display({ id: "counterparty", header: "CĐT / Thầu chính", cell: ({ row: { original: item } }) => <div className="text-xs wrap-anywhere">
       <p>{item.investor || "—"}</p>{item.contractor && <p className="text-muted-foreground">{item.contractor}</p>}
     </div> }),
-    projectColumn.display({ id: "amount", header: "Giá trị dự án đã gồm VAT", cell: ({ row }) => formatDong(row.original.amount) }),
+    projectColumn.display({ id: "amount", header: "Giá trị dự án đã gồm VAT", cell: ({ row }) => <span className="text-xs">{formatDong(row.original.amount)}</span> }),
     ...stageColumns,
     projectColumn.display({ id: "received", header: "Đã nhận", cell: ({ row: { original: item } }) => {
       const { received, personalReceived } = projectRows.get(item.id)!.finance
@@ -110,37 +122,28 @@ export function FreelanceProjects({ workspace, overview, busy, execute }: {
       const { outstanding, personalOutstanding } = projectRows.get(item.id)!.finance
       return <MoneyPair team={outstanding} personal={item.ownerUid === workspace.uid ? personalOutstanding : undefined} />
     } }),
-    projectColumn.display({ id: "actions", header: "Tác vụ", cell: ({ row: { original: item } }) => <div className="flex gap-1">
+    projectColumn.display({ id: "actions", header: "Tác vụ", cell: ({ row: { original: item } }) => <div className="flex justify-center gap-1">
       <Button variant="outline" size="icon-sm" asChild><Link href={projectHref("tien-do-thiet-ke", item.id)} prefetch={false} title="Mở dự án"><ArrowRightIcon /><span className="sr-only">Mở dự án</span></Link></Button>
-      {!overview && item.canUpdate && <Button disabled={busy} size="icon-sm" variant="outline" title="Sửa dự án" onClick={() => edit(item)}>
+      {item.canUpdate && <Button disabled={busy} size="icon-sm" variant="outline" title="Sửa dự án" onClick={() => edit(item)}>
         <PencilIcon /><span className="sr-only">Sửa dự án</span>
       </Button>}
-      {!overview && item.canDelete && <DeleteButton name={item.name} title="Xóa dự án?" busy={busy} iconOnly consequence="Cộng sự, công việc, các đợt thanh toán và lịch nộp của dự án này sẽ bị xóa."
+      {item.canDelete && <DeleteButton name={item.name} title="Xóa dự án?" busy={busy} iconOnly consequence="Cộng sự, công việc, các đợt thanh toán và lịch nộp của dự án này sẽ bị xóa."
         remove={() => execute({ action: "delete-project", projectId: item.id, revision: item.revision })} />}
     </div> }),
   ]
 
   return (
     <div className="space-y-6">
-      {overview && <div className="space-y-5">
-        <section aria-labelledby="freelance-team" className="space-y-2">
-          <h2 id="freelance-team" className="font-semibold">Toàn đội · Đã gồm VAT</h2>
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-            <Metric label="Dự án tham gia" detail={`${projects.filter(({ status }) => status === "active").length} đang thực hiện`}>{projects.length}</Metric>
-            <Metric label="Giá trị thỏa thuận">{formatDong(team.agreed)}</Metric>
-            <Metric label="Đã nhận">{formatDong(team.received)}</Metric>
-            <Metric label="Còn lại">{formatDong(team.outstanding)}</Metric>
-          </div>
-        </section>
-        <section aria-labelledby="freelance-personal" className="space-y-2">
-          <h2 id="freelance-personal" className="font-semibold">Phần của tôi · Đã gồm VAT</h2>
-          <div className="grid gap-3 sm:grid-cols-3">
-            <Metric label="Giá trị theo tỷ lệ chia">{formatDong(personal.agreed)}</Metric>
-            <Metric label="Đã nhận">{formatDong(personal.received)}</Metric>
-            <Metric label="Còn lại">{formatDong(personal.outstanding)}</Metric>
-          </div>
-        </section>
-      </div>}
+      {overview && <section aria-labelledby="freelance-summary" className="space-y-2">
+        <h2 id="freelance-summary" className="font-semibold">Thống kê dự án</h2>
+        <p className="text-xs text-muted-foreground">Số tiền đã gồm VAT. Dòng trên là toàn đội, <span className="font-medium text-red-700 dark:text-red-300">dòng đỏ</span> là phần của tôi.</p>
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <Metric label="Dự án tham gia" detail={`${projects.filter(({ status }) => status === "active").length} đang thực hiện`}>{projects.length}</Metric>
+          <Metric label="Giá trị thỏa thuận" personal={formatDong(personal.agreed)}>{formatDong(team.agreed)}</Metric>
+          <Metric label="Đã nhận" personal={formatDong(personal.received)}>{formatDong(team.received)}</Metric>
+          <Metric label="Còn lại" personal={formatDong(personal.outstanding)}>{formatDong(team.outstanding)}</Metric>
+        </div>
+      </section>}
       <section className="space-y-3" aria-label="Dự án thiết kế">
         <div className="flex flex-wrap items-center gap-2">
           {overview && <h2 className="font-semibold">Dự án thiết kế</h2>}
@@ -151,9 +154,9 @@ export function FreelanceProjects({ workspace, overview, busy, execute }: {
           </NativeSelect>
           {workspace.canCreate && <Button className="ml-auto" disabled={busy} onClick={() => edit(null)}><PlusIcon />Thêm dự án</Button>}
         </div>
-        <p className="text-xs text-muted-foreground">Số tiền đã gồm VAT. Dòng trên là toàn đội, <span className="font-medium text-red-700 dark:text-red-300">dòng đỏ</span> là phần của tôi.</p>
+        {!overview && <p className="text-xs text-muted-foreground">Số tiền đã gồm VAT. Dòng trên là toàn đội, <span className="font-medium text-red-700 dark:text-red-300">dòng đỏ</span> là phần của tôi.</p>}
         <WorkspaceTable key={`${query}:${status}`} label="Danh sách dự án thiết kế" data={visible} columns={columns}
-          empty="Chưa có dự án phù hợp." compact columnClasses={compactColumns} />
+          empty="Chưa có dự án phù hợp." compact columnClasses={compactColumns} layout={tableLayout} />
       </section>
       {overview && <section className="space-y-3" aria-label="Hồ sơ cần nộp">
         <h2 className="font-semibold">Hồ sơ cần nộp</h2>
