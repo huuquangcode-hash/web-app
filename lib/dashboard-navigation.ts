@@ -4,6 +4,7 @@ import { taskNavigation } from "@/features/task/data/navigation"
 import { companyNavigation } from "@/features/company/data/navigation"
 import { freelanceNavigation } from "@/features/freelance/data/navigation"
 import { systemNavigation } from "@/features/system/data/navigation"
+import { extensionNavigation } from "@/features/extension/data/navigation"
 
 export const dashboardNavigation = [
   overviewNavigation,
@@ -11,6 +12,7 @@ export const dashboardNavigation = [
   taskNavigation,
   companyNavigation,
   freelanceNavigation,
+  extensionNavigation,
   systemNavigation,
 ] as const
 

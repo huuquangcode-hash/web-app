@@ -7,6 +7,7 @@ import {
   LayoutDashboardIcon,
   ListTodoIcon,
   PencilRulerIcon,
+  PuzzleIcon,
   SettingsIcon,
 } from "lucide-react"
 import Link from "next/link"
@@ -42,6 +43,7 @@ const sectionIcons = {
   task: ListTodoIcon,
   company: BriefcaseBusinessIcon,
   freelance: PencilRulerIcon,
+  "tien-ich": PuzzleIcon,
   "quan-tri": SettingsIcon,
 }
 
@@ -79,6 +81,7 @@ export function NavMain({ links }: { links: DashboardLinks }) {
               if (section.id === "tong-quan") return item.id === "dashboard" || links.task
               if (section.id === "quan-tri") return links.system.includes(item.id)
               if (section.id === "task") return links.task
+              if (section.id === "tien-ich") return links.scopes.includes("personal")
               return links.scopes.includes(section.id)
             })
             if (!items.length) return null

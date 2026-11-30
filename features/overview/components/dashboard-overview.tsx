@@ -6,6 +6,7 @@ import {
   HouseIcon,
   ListTodoIcon,
   PencilRulerIcon,
+  PuzzleIcon,
   SettingsIcon,
 } from "lucide-react"
 import Link from "next/link"
@@ -28,6 +29,7 @@ const workspaceIcons = {
   task: ListTodoIcon,
   company: BriefcaseBusinessIcon,
   freelance: PencilRulerIcon,
+  "tien-ich": PuzzleIcon,
   "quan-tri": SettingsIcon,
 }
 
@@ -36,6 +38,7 @@ export function DashboardOverview({ links }: { links: DashboardLinks }) {
   const visibleSections = sections.filter((section) => {
     if (section.id === "task") return links.task
     if (section.id === "quan-tri") return links.system.length > 0
+    if (section.id === "tien-ich") return links.scopes.includes("personal")
     return links.scopes.includes(section.id)
   })
 

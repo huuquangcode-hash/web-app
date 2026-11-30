@@ -2,6 +2,7 @@ import { notFound, redirect } from "next/navigation"
 import { Suspense, type ComponentType } from "react"
 
 import { CompanyModule } from "@/features/company/components/company-module"
+import { ExtensionModule } from "@/features/extension/components/extension-module"
 import { FreelanceModule } from "@/features/freelance/components/freelance-module"
 import { OverviewModule } from "@/features/overview/components/overview-module"
 import { PersonalModule } from "@/features/personal/components/personal-module"
@@ -14,7 +15,7 @@ import { dashboardHref, dashboardNavigation, type DashboardSectionId } from "@/l
 
 import { requireDashboardUser } from "../../session"
 
-const modulePages: Record<Exclude<DashboardSectionId, "task" | "quan-tri">, ComponentType<{
+const modulePages: Record<Exclude<DashboardSectionId, "task" | "quan-tri" | "tien-ich">, ComponentType<{
   itemId: string
   profile: DashboardProfile
   filters?: Record<string, string | string[] | undefined>
@@ -71,6 +72,10 @@ async function DashboardSection({
   if (section.id === "task") {
     if (taskRecordFilter(profile.access, "read")?.length === 0) notFound()
     return <TaskModule itemId={itemId} filters={await searchParams} access={profile.access} />
+  }
+  if (section.id === "tien-ich") {
+    if (!can(profile.access, "read", { scope: "personal" })) notFound()
+    return <ExtensionModule itemId={itemId} access={profile.access} filters={await searchParams} />
   }
   if (section.id !== "tong-quan" && !can(profile.access, "read", { scope: section.id })) notFound()
 

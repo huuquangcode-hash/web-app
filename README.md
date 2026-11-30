@@ -95,6 +95,24 @@ Máy chủ phân loại deadline theo ngày Việt Nam. Deadline có hiệu lự
 
 Khi máy chủ Node.js chạy liên tục, tiến trình ứng dụng tự quét nhắc việc lúc khởi động và mỗi phút. Trên Vercel, dùng bộ lập lịch bên ngoài để gọi API nhắc việc. Đặt `TASK_REMINDER_SECRET` giống nhau ở ứng dụng và tiến trình xử lý, rồi chạy `npm run tasks:reminders`. Lệnh hỗ trợ `-- --watch` và `TASK_APP_URL` để trỏ tới bản triển khai.
 
+## Tiện ích
+
+Ghi chú và kết nối Drive được lưu theo UID tại `extensionWorkspaces/{uid}/notes` và `extensionWorkspaces/{uid}/driveAccounts`. Tiện ích dùng quyền của không gian Cá nhân & Gia đình. Quyền xem cho phép đọc dữ liệu của chính tài khoản đang đăng nhập. Thêm, sửa, xóa ghi chú lần lượt cần quyền tạo, sửa, xóa. Kết nối và ngắt kết nối Drive cần quyền sửa. API xác minh phiên Firebase và quyền trên máy chủ trước khi dùng Admin SDK. Firestore Rules hiện tại chặn truy cập trực tiếp từ trình duyệt. Các truy vấn dùng chỉ mục đơn mặc định.
+
+### Kết nối Google Drive
+
+1. Bật **Google Drive API** trong Google Cloud. Tạo OAuth 2.0 Client ID loại **Web application**. Khai báo URI chuyển hướng chính xác với địa chỉ ứng dụng, ví dụ `http://localhost:3001/api/extension/drive/callback` hoặc `https://huuquangxd.vercel.app/api/extension/drive/callback`.
+2. Cấu hình màn hình đồng ý OAuth cho scope `https://www.googleapis.com/auth/drive.metadata.readonly`. Nếu ứng dụng ở chế độ **Testing**, thêm từng địa chỉ Google cần kết nối vào **Test users**. Với ứng dụng External ở chế độ Testing, Google thường cấp refresh token có hiệu lực 7 ngày cho scope này. Khi mở rộng đối tượng dùng, xem yêu cầu xác minh của Google cho scope Restricted.
+3. Đặt `GOOGLE_DRIVE_CLIENT_ID`, `GOOGLE_DRIVE_CLIENT_SECRET`, `GOOGLE_DRIVE_REDIRECT_URI` và `GOOGLE_DRIVE_TOKEN_KEY` trong `.env.local` hoặc Vercel Production. Dùng lệnh bên dưới để tạo khóa mã hóa riêng cho môi trường, sau đó lưu khóa trong biến phía máy chủ. Giữ khóa ổn định giữa các lần triển khai để đọc được các kết nối cũ.
+
+   ```powershell
+   node -e "console.log(require('node:crypto').randomBytes(32).toString('base64'))"
+   ```
+
+4. Khởi động lại hoặc triển khai lại. Mở **Tiện ích → Quản lý Google Drive → Kết nối tài khoản Google**. Lặp lại thao tác để chọn thêm tài khoản. Dùng **Xem tệp** để duyệt Drive của tôi và nút cập nhật trên từng dòng để lấy lại dung lượng.
+
+Kết nối Drive dùng quyền xem thông tin thư mục và tệp. Khi mở liên kết tệp, Google kiểm tra quyền của phiên Google trong trình duyệt. Nút ngắt kết nối xóa thông tin kết nối khỏi ứng dụng. Có thể thu hồi quyền OAuth của ứng dụng từ trang quản lý tài khoản Google.
+
 ## Learn More
 
 To learn more about Next.js, take a look at the following resources:
