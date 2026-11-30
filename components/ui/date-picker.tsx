@@ -12,6 +12,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { cn } from "@/lib/utils"
 
 const timeZone = "Asia/Ho_Chi_Minh"
+const shortWeekdays = ["CN", "T2", "T3", "T4", "T5", "T6", "T7"]
 
 function calendarDate(value: string) {
   return new TZDate(`${value}T12:00:00+07:00`, timeZone)
@@ -63,6 +64,7 @@ export function DatePicker({
         className="max-h-(--radix-popover-content-available-height) w-auto max-w-[calc(100vw-1rem)] gap-0 overflow-y-auto p-0"
       >
         <Calendar
+          className="w-64 max-w-full [--cell-size:--spacing(8)]"
           mode="single"
           required
           autoFocus
@@ -73,6 +75,10 @@ export function DatePicker({
           defaultMonth={selected ?? currentDay}
           captionLayout="dropdown"
           navLayout="around"
+          formatters={{
+            formatMonthDropdown: (month) => `Tháng ${month.getMonth() + 1}`,
+            formatWeekdayName: (day) => shortWeekdays[day.getDay()],
+          }}
           labels={{
             labelNav: () => "Điều hướng lịch",
             labelMonthDropdown: () => "Chọn tháng",
