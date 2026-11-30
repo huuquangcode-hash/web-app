@@ -1,4 +1,4 @@
-$ErrorActionPreference = 'Stop'
+﻿$ErrorActionPreference = 'Stop'
 
 $email = 'huuquang@admin.com'
 $project = 'web-app-8d1b9'
