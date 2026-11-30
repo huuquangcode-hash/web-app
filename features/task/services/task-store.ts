@@ -1,7 +1,7 @@
 import "server-only"
 
 import { randomUUID } from "node:crypto"
-import type { DocumentReference, QueryDocumentSnapshot, Transaction } from "firebase-admin/firestore"
+import { FieldValue, type DocumentReference, type QueryDocumentSnapshot, type Transaction } from "firebase-admin/firestore"
 
 import { getAppFirestore } from "@/lib/firestore-admin"
 
@@ -139,6 +139,7 @@ export async function getTaskWorkspace(owner: string, now = new Date()): Promise
     const { id, name } = doc.data() as TaskOptionDocument
     return { id, name }
   })
+  const categoryIds = new Set(categories.docs.map((category) => category.id))
   return {
     today,
     warningDays: settings.warningDays,
@@ -146,6 +147,7 @@ export async function getTaskWorkspace(owner: string, now = new Date()): Promise
       const task = row.data() as TaskDocument
       return {
         id: row.id, ...task,
+        categoryId: categoryIds.has(task.categoryId) ? task.categoryId : "",
         deadlineBucket: deadlineBucket(task, today),
         daysUntilDeadline: task.deadline ? daysBetween(today, task.deadline) : null,
       }
@@ -162,6 +164,10 @@ export async function getTaskWorkspace(owner: string, now = new Date()): Promise
 
 export class TaskStoreError extends Error {
   constructor(message: string, readonly status = 400) { super(message) }
+}
+
+function nextTaskTimestamp(previous?: string) {
+  return new Date(Math.max(Date.now(), previous ? Date.parse(previous) + 1 : 0)).toISOString()
 }
 
 async function requireTask(tx: Transaction, ref: DocumentReference, updatedAt?: string) {
@@ -195,7 +201,7 @@ export async function saveTask(owner: TaskOwner, input: TaskInput, uploads: Task
     const links = await readAttachmentLinks(tx, workspace, ref.id, files.filter((file) => removed.includes(file.id)))
     const expired = await removeAttachmentLinks(tx, workspace, links)
     const attachments = [...keep, ...uploads.map((file) => writeAttachment(tx, workspace, ref.id, file))]
-    const now = new Date(Math.max(Date.now(), existing ? Date.parse(existing.updatedAt) + 1 : 0)).toISOString()
+    const now = nextTaskTimestamp(existing?.updatedAt)
     const completedAt = input.status === "done" ? existing?.completedAt ?? now : null
     const data = {
       ...input, progress: completedAt ? 100 : input.progress, attachments,
@@ -207,6 +213,21 @@ export async function saveTask(owner: TaskOwner, input: TaskInput, uploads: Task
   })
   if (expired.length) await cleanTaskBlobs(expired)
   return ref.id
+}
+
+export async function setTaskCompleted(owner: string, id: string, updatedAt: string, completed: boolean) {
+  const ref = workspaceRef(owner).collection("tasks").doc(id)
+  await getAppFirestore().runTransaction(async (tx) => {
+    const task = await requireTask(tx, ref, updatedAt)
+    if ((task.status === "done") === completed) return
+    const now = nextTaskTimestamp(task.updatedAt)
+    tx.update(ref, {
+      status: completed ? "done" : "todo",
+      progress: completed ? 100 : 0,
+      completedAt: completed ? now : null,
+      updatedAt: now,
+    })
+  })
 }
 
 export async function deleteTask(owner: string, id: string, updatedAt: string) {
@@ -239,9 +260,11 @@ export async function copyTask(owner: TaskOwner, id: string) {
   await getAppFirestore().runTransaction(async (tx) => {
     const source = await requireTask(tx, tasks.doc(id))
     const links = await readAttachmentLinks(tx, workspace, id, source.attachments)
+    const category = source.categoryId && await tx.get(optionsCollection(workspace, "category").doc(source.categoryId))
     const now = new Date().toISOString()
     tx.create(ref, {
       ...source, title: `${source.title.slice(0, 149)} (Bản sao)`,
+      categoryId: category && category.exists ? source.categoryId : "",
       status: "todo", progress: 0, reminderDays: [], reminderAt: "", repeat: "none",
       createdBy: owner.email ?? owner.name ?? owner.uid, createdAt: now, updatedAt: now, completedAt: null,
       attachments: copyAttachmentLinks(tx, workspace, ref.id, links),
@@ -255,12 +278,34 @@ export async function addTaskOption(owner: string, kind: OptionKind, name: strin
   await ensureWorkspace(workspace)
   const options = optionsCollection(workspace, kind)
   const normalizedName = normalizeName(name)
-  const id = taskDocumentKey(normalizedName).slice(0, 48)
+  const id = randomUUID()
   await getAppFirestore().runTransaction(async (tx) => {
+    await tx.get(workspace)
     const duplicates = await tx.get(options.where("normalizedName", "==", normalizedName).limit(1))
     if (!duplicates.empty) throw new TaskStoreError("Tên này đã tồn tại.", 409)
     tx.create(options.doc(id), { id, name, normalizedName })
+    tx.update(workspace, { optionsRevision: FieldValue.increment(1) })
   })
+}
+
+export async function renameTaskCategory(owner: string, id: string, name: string) {
+  const workspace = workspaceRef(owner)
+  const options = optionsCollection(workspace, "category")
+  const ref = options.doc(id)
+  const normalizedName = normalizeName(name)
+  await getAppFirestore().runTransaction(async (tx) => {
+    await tx.get(workspace)
+    const current = await tx.get(ref)
+    if (!current.exists) throw new TaskStoreError("Không tìm thấy danh mục.", 404)
+    const duplicates = await tx.get(options.where("normalizedName", "==", normalizedName).limit(2))
+    if (duplicates.docs.some((entry) => entry.id !== id)) throw new TaskStoreError("Tên này đã tồn tại.", 409)
+    tx.update(ref, { name, normalizedName })
+    tx.update(workspace, { optionsRevision: FieldValue.increment(1) })
+  })
+}
+
+export async function deleteTaskCategory(owner: string, id: string) {
+  await optionsCollection(workspaceRef(owner), "category").doc(id).delete()
 }
 
 export async function setTaskWarningDays(owner: string, warningDays: number) {

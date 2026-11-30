@@ -11,8 +11,9 @@ import {
 } from "lucide-react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
-import { useState } from "react"
+import { useMemo, useState } from "react"
 
+import { Badge } from "@/components/ui/badge"
 import {
   Collapsible,
   CollapsibleContent,
@@ -29,6 +30,10 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar"
 import { dashboardHref, dashboardNavigation } from "@/lib/dashboard-navigation"
+import { cn } from "@/lib/utils"
+import { taskAppearance } from "@/features/task/components/task-badges"
+import { useTaskWorkspace } from "@/features/task/components/task-workspace-provider"
+import { matchesTaskList } from "@/features/task/data/task-lists"
 
 const sectionIcons = {
   "tong-quan": LayoutDashboardIcon,
@@ -39,12 +44,28 @@ const sectionIcons = {
   "quan-tri": SettingsIcon,
 }
 
+const taskCountTones = {
+  "tat-ca": "doing",
+  "sap-toi": "soon",
+  "qua-han": "overdue",
+  "hoan-thanh": "done",
+} as const
+
 export function NavMain() {
   const pathname = usePathname()
   const { isMobile, setOpen, setOpenMobile, state } = useSidebar()
   const activeSection = pathname === "/dashboard" ? "tong-quan" : pathname.split("/")[2]
   const [selection, setSelection] = useState<{ pathname: string; section: string | null }>()
   const expandedSection = selection?.pathname === pathname ? selection.section : activeSection
+  const { workspace, showSidebarCounts } = useTaskWorkspace()
+  const taskCounts = useMemo(() => {
+    return new Map(workspace ? Object.entries(taskCountTones).map(([view, color]) => [
+      view, {
+        count: workspace.tasks.filter((task) => matchesTaskList(task, view, workspace.warningDays)).length,
+        tone: taskAppearance[color],
+      },
+    ] as const) : [])
+  }, [workspace])
 
   return (
     <nav aria-label="Điều hướng chính">
@@ -61,6 +82,7 @@ export function NavMain() {
                 onOpenChange={(open) => {
                   const collapsed = !isMobile && state === "collapsed"
                   if (collapsed) setOpen(true)
+                  if (section.id === "task" && (open || collapsed)) showSidebarCounts()
                   setSelection({ pathname, section: open || collapsed ? section.id : null })
                 }}
                 className="group/collapsible"
@@ -84,10 +106,11 @@ export function NavMain() {
                       {section.items.map((item) => {
                         const href = dashboardHref(section.id, item.id)
                         const current = pathname === href
+                        const indicator = section.id === "task" ? taskCounts.get(item.id) : undefined
 
                         return (
                           <SidebarMenuSubItem key={item.id}>
-                            <SidebarMenuSubButton asChild isActive={current} className="h-auto min-h-7 py-1 [&>span:last-child]:whitespace-normal">
+                            <SidebarMenuSubButton asChild isActive={current} className="h-auto min-h-7 py-1">
                               <Link
                                 href={href}
                                 aria-current={current ? "page" : undefined}
@@ -96,7 +119,8 @@ export function NavMain() {
                                   if (isMobile) setOpenMobile(false)
                                 }}
                               >
-                                <span>{item.title}</span>
+                                <span className="min-w-0 flex-1 whitespace-normal">{item.title}</span>
+                                {indicator && <Badge variant="outline" className={cn("ml-auto min-w-5 border-transparent px-1 tabular-nums", indicator.tone.background, indicator.tone.foreground)}>{indicator.count}</Badge>}
                               </Link>
                             </SidebarMenuSubButton>
                           </SidebarMenuSubItem>

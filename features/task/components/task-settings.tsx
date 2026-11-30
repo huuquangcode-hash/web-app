@@ -1,9 +1,11 @@
 "use client"
 
 import { zodResolver } from "@hookform/resolvers/zod"
-import { useId } from "react"
+import { PencilIcon, Trash2Icon } from "lucide-react"
+import { useId, useRef, useState } from "react"
 import { useForm } from "react-hook-form"
 
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
@@ -13,36 +15,94 @@ import { Input } from "@/components/ui/input"
 import { optionNameSchema, warningSchema, type TaskCommand } from "../data/task-commands"
 import type { NamedItem, TaskWorkspace } from "../data/task-schema"
 
-function OptionList({ title, label, entries, kind, execute }: {
+function OptionList({ title, label, entries, kind, execute, busy }: {
   title: string
   label: string
   entries: NamedItem[]
   kind: "category" | "member"
   execute: (command: TaskCommand) => Promise<boolean>
+  busy: boolean
 }) {
   const id = useId()
+  const [editing, setEditing] = useState<NamedItem | null>(null)
+  const [deleting, setDeleting] = useState<NamedItem | null>(null)
+  const input = useRef<HTMLInputElement>(null)
+  const deleteTrigger = useRef<HTMLButtonElement>(null)
   const { register, handleSubmit, reset, formState: { errors, isSubmitting } } = useForm({
     resolver: zodResolver(optionNameSchema), defaultValues: { name: "" },
   })
+  const nameInput = register("name")
+
+  function clearEdit() {
+    setEditing(null)
+    reset({ name: "" })
+  }
+
   return (
     <Card>
       <CardContent className="space-y-3">
         <h2 className="font-semibold">{title}</h2>
-        <ul className="flex flex-wrap gap-2">
-          {entries.map((entry) => <li key={entry.id}><Badge variant="secondary">{entry.name}</Badge></li>)}
+        <ul className={kind === "category" ? "divide-y" : "flex flex-wrap gap-2"}>
+          {entries.map((entry) => (
+            <li key={entry.id} className={kind === "category" ? "flex min-h-9 items-center gap-2 py-1" : undefined}>
+              <Badge variant="secondary" className="h-auto min-w-0 whitespace-normal">{entry.name}</Badge>
+              {kind === "category" && (
+                <div className="ml-auto flex shrink-0 gap-1">
+                  <Button type="button" variant="ghost" size="icon-sm" disabled={busy} aria-label={`Sửa ${entry.name}`} onClick={() => {
+                    setEditing(entry)
+                    reset({ name: entry.name })
+                    input.current?.focus()
+                  }}><PencilIcon /></Button>
+                  <Button type="button" variant="ghost" size="icon-sm" disabled={busy} className="text-destructive" aria-label={`Xóa ${entry.name}`} onClick={(event) => {
+                    deleteTrigger.current = event.currentTarget
+                    setDeleting(entry)
+                  }}><Trash2Icon /></Button>
+                </div>
+              )}
+            </li>
+          ))}
         </ul>
         <form onSubmit={handleSubmit(async ({ name }) => {
-          if (await execute({ action: "option", kind, name })) reset()
+          const command: TaskCommand = editing
+            ? { action: "rename-category", id: editing.id, name }
+            : { action: "option", kind, name }
+          if (await execute(command)) clearEdit()
         })}>
           <Field>
-            <FieldLabel htmlFor={id}>{label}</FieldLabel>
+            <FieldLabel htmlFor={id}>{editing ? "Sửa tên danh mục" : label}</FieldLabel>
             <div className="flex items-center gap-2">
-              <Input id={id} {...register("name")} aria-invalid={!!errors.name} />
-              <Button type="submit" disabled={isSubmitting}>Thêm</Button>
+              <Input id={id} {...nameInput} aria-invalid={!!errors.name} ref={(element) => {
+                input.current = element
+                nameInput.ref(element)
+              }} />
+              <Button type="submit" disabled={isSubmitting || busy}>{editing ? "Lưu" : "Thêm"}</Button>
+              {editing && <Button type="button" variant="outline" disabled={busy} onClick={clearEdit}>Hủy</Button>}
             </div>
             <FieldError>{errors.name?.message}</FieldError>
           </Field>
         </form>
+        <AlertDialog open={!!deleting} onOpenChange={(open) => { if (!open && !busy) setDeleting(null) }}>
+          <AlertDialogContent onCloseAutoFocus={(event) => {
+            event.preventDefault()
+            if (deleteTrigger.current?.isConnected) deleteTrigger.current.focus()
+            else input.current?.focus()
+          }}>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Xóa danh mục {deleting?.name}?</AlertDialogTitle>
+              <AlertDialogDescription>Các công việc thuộc danh mục này sẽ hiển thị là Chưa phân loại.</AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel disabled={busy}>Hủy</AlertDialogCancel>
+              <AlertDialogAction variant="destructive" disabled={busy} onClick={async (event) => {
+                event.preventDefault()
+                if (deleting && await execute({ action: "delete-category", id: deleting.id })) {
+                  if (editing?.id === deleting.id) clearEdit()
+                  setDeleting(null)
+                }
+              }}>Xác nhận xóa</AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
       </CardContent>
     </Card>
   )
@@ -67,11 +127,11 @@ export function WarningSettings({ days, execute }: { days: number; execute: (com
   )
 }
 
-export function TaskSettings({ workspace, execute }: { workspace: TaskWorkspace; execute: (command: TaskCommand) => Promise<boolean> }) {
+export function TaskSettings({ workspace, execute, busy }: { workspace: TaskWorkspace; execute: (command: TaskCommand) => Promise<boolean>; busy: boolean }) {
   return (
     <div className="grid gap-4 md:grid-cols-2">
-      <OptionList title="Danh mục" label="Tên danh mục mới" entries={workspace.categories} kind="category" execute={execute} />
-      <OptionList title="Người thực hiện" label="Tên thành viên gia đình" entries={[{ id: "self", name: "Bản thân" }, ...workspace.members]} kind="member" execute={execute} />
+      <OptionList title="Danh mục" label="Tên danh mục mới" entries={workspace.categories} kind="category" execute={execute} busy={busy} />
+      <OptionList title="Người thực hiện" label="Tên thành viên gia đình" entries={[{ id: "self", name: "Bản thân" }, ...workspace.members]} kind="member" execute={execute} busy={busy} />
       <Card>
         <CardContent><WarningSettings key={workspace.warningDays} days={workspace.warningDays} execute={execute} /></CardContent>
       </Card>

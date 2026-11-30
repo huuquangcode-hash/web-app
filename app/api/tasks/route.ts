@@ -2,7 +2,7 @@ import type { NextRequest } from "next/server"
 
 import { isValidTaskUpload, maxUploadBytes, taskCommandSchema, taskUploadLimitMessage } from "@/features/task/data/task-commands"
 import { taskError, taskFirestoreError, taskRequestUser } from "@/features/task/services/task-request"
-import { addTaskOption, copyTask, deleteTask, getTaskWorkspace, markTaskNotifications, saveTask, setTaskWarningDays } from "@/features/task/services/task-store"
+import { addTaskOption, copyTask, deleteTask, deleteTaskCategory, getTaskWorkspace, markTaskNotifications, renameTaskCategory, saveTask, setTaskCompleted, setTaskWarningDays } from "@/features/task/services/task-store"
 
 export async function GET(request: NextRequest) {
   const user = await taskRequestUser(request)
@@ -63,8 +63,17 @@ export async function POST(request: NextRequest) {
       case "copy":
         taskId = await copyTask(user, command.id)
         break
+      case "completion":
+        await setTaskCompleted(user.uid, command.id, command.updatedAt, command.completed)
+        break
       case "option":
         await addTaskOption(user.uid, command.kind, command.name)
+        break
+      case "rename-category":
+        await renameTaskCategory(user.uid, command.id, command.name)
+        break
+      case "delete-category":
+        await deleteTaskCategory(user.uid, command.id)
         break
       case "settings":
         await setTaskWarningDays(user.uid, command.days)

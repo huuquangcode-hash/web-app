@@ -8,6 +8,7 @@ import { SearchIcon } from "lucide-react"
 import { useMemo, useState } from "react"
 
 import { Button } from "@/components/ui/button"
+import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
@@ -30,13 +31,14 @@ function searchText(value: string) {
   return value.toLocaleLowerCase("vi-VN").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d")
 }
 
-export function TaskTable({ workspace, tasks, planning, initialStatus, initialDeadline, onOpen }: {
+export function TaskTable({ workspace, tasks, planning, initialStatus, initialDeadline, onOpen, completion }: {
   workspace: TaskWorkspace
   tasks: TaskView[]
   planning: boolean
   initialStatus: string
   initialDeadline: string
   onOpen: (task: TaskView) => void
+  completion?: { busy: boolean; update: (task: TaskView, completed: boolean) => void }
 }) {
   const [query, setQuery] = useState("")
   const [status, setStatus] = useState(initialStatus)
@@ -139,19 +141,30 @@ export function TaskTable({ workspace, tasks, planning, initialStatus, initialDe
       </div>
       <div className="overflow-hidden rounded-xl border bg-card">
         <div className="overflow-x-auto">
-          <Table aria-label="Danh sách công việc" className="min-w-[1050px] table-fixed">
+          <Table aria-label="Danh sách công việc" className={completion ? "min-w-[1150px] table-fixed" : "min-w-[1050px] table-fixed"}>
           <TableHeader>
             {table.getHeaderGroups().map((group) => <TableRow key={group.id} className="bg-muted/45">
               <TableHead className="w-14 text-center" aria-label="Số thứ tự">STT</TableHead>
               {group.headers.map((header) => <TableHead key={header.id}><FlexRender header={header} /></TableHead>)}
+              {completion && <TableHead className="w-28 text-center">Hoàn thành</TableHead>}
             </TableRow>)}
           </TableHeader>
           <TableBody>
             {table.getRowModel().rows.map((row, index) => <TableRow key={row.id}>
               <TableCell className="text-center tabular-nums text-muted-foreground">{pageIndex * pageSize + index + 1}</TableCell>
               {row.getAllCells().map((cell) => <TableCell key={cell.id}><FlexRender cell={cell} /></TableCell>)}
+              {completion && (
+                <TableCell className="text-center">
+                  <Checkbox
+                    aria-label={`Hoàn thành công việc ${row.original.title}`}
+                    checked={row.original.status === "done"}
+                    disabled={completion.busy}
+                    onCheckedChange={(checked) => completion.update(row.original, checked === true)}
+                  />
+                </TableCell>
+              )}
             </TableRow>)}
-            {!visible.length && <TableRow><TableCell colSpan={columns.length + 1} className="h-24 text-center text-muted-foreground">Chưa có công việc phù hợp.</TableCell></TableRow>}
+            {!visible.length && <TableRow><TableCell colSpan={columns.length + (completion ? 2 : 1)} className="h-24 text-center text-muted-foreground">Chưa có công việc phù hợp.</TableCell></TableRow>}
           </TableBody>
           </Table>
         </div>
