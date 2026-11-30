@@ -5,6 +5,7 @@ import { can, type Access } from "@/features/system/data/access"
 
 import { extensionNavigation } from "../data/navigation"
 import { DrivePanel } from "./drive-panel"
+import { MindMapsPanel } from "./mind-maps-panel"
 import { NotesPanel } from "./notes-panel"
 
 export function ExtensionModule({ itemId, access, filters }: {
@@ -16,10 +17,13 @@ export function ExtensionModule({ itemId, access, filters }: {
   if (!item) notFound()
   const scope = { scope: "personal" } as const
   const update = can(access, "update", scope)
+  const permissions = { create: can(access, "create", scope), update, delete: can(access, "delete", scope) }
   return (
-    <DashboardModulePage section={extensionNavigation.title} title={item.title}>
+    <DashboardModulePage section={extensionNavigation.title} title={item.title} wide={item.id === "so-do-tu-duy"}>
       {item.id === "ghi-chu" ? (
-        <NotesPanel key={access.uid} permissions={{ create: can(access, "create", scope), update, delete: can(access, "delete", scope) }} />
+        <NotesPanel key={access.uid} permissions={permissions} />
+      ) : item.id === "so-do-tu-duy" ? (
+        <MindMapsPanel key={access.uid} permissions={{ ...permissions, export: can(access, "export", scope) }} />
       ) : (
         <DrivePanel key={access.uid} manage={update} result={typeof filters["ket-noi"] === "string" ? filters["ket-noi"] : undefined} />
       )}

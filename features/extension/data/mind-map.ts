@@ -1,0 +1,79 @@
+import { z } from "zod"
+
+import { documentId } from "./extension-schema"
+
+export const maxMindMapDepth = 6
+export const maxMindMapBranches = 150
+const canExportText = (value: string) => !/[\p{Surrogate}\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/u.test(value)
+const title = z.string().trim().min(1, "Hãy nhập tiêu đề.").max(160, "Tiêu đề tối đa 160 ký tự.")
+  .refine(canExportText, "Tiêu đề chứa ký tự không thể xuất sang Word.")
+const branchSchema = z.object({
+  id: documentId,
+  parentId: documentId.nullable(),
+  title,
+  body: z.string().trim().max(1200, "Nội dung mỗi nhánh tối đa 1.200 ký tự.")
+    .refine(canExportText, "Nội dung chứa ký tự không thể xuất sang Word."),
+})
+
+export type MindBranch = z.infer<typeof branchSchema>
+export const mindMapInput = z.object({
+  title,
+  branches: z.array(branchSchema).max(maxMindMapBranches, `Mỗi sơ đồ có tối đa ${maxMindMapBranches} nhánh.`),
+}).superRefine(({ branches }, ctx) => {
+  const ids = new Set(branches.map(({ id }) => id))
+  if (ids.size !== branches.length || branches.some(({ parentId }) => parentId !== null && !ids.has(parentId))) {
+    ctx.addIssue({ code: "custom", path: ["branches"], message: "Có nhánh trùng hoặc nhánh cha không tồn tại." })
+    return
+  }
+  const outline = mindOutline(branches)
+  if (outline.length !== branches.length || outline.some(({ depth }) => depth > maxMindMapDepth)) {
+    ctx.addIssue({ code: "custom", path: ["branches"], message: `Sơ đồ phải là cây có tối đa ${maxMindMapDepth} cấp.` })
+  }
+})
+
+const revision = z.number().int().positive()
+export const mindMapCommand = z.discriminatedUnion("action", [
+  z.object({ action: z.literal("create"), input: mindMapInput }),
+  z.object({ action: z.literal("update"), id: documentId, revision, input: mindMapInput }),
+  z.object({ action: z.literal("delete"), id: documentId, revision }),
+])
+
+export type MindMapInput = z.infer<typeof mindMapInput>
+export type MindMapCommand = z.infer<typeof mindMapCommand>
+export type MindMap = MindMapInput & { id: string; revision: number; updatedAt: string }
+export type MindMapSummary = Omit<MindMap, "branches"> & { branchCount: number }
+export type MindOutlineRow = { branch: MindBranch; depth: number; number: string; parents: string[] }
+
+export function mindBranchesByParent(branches: MindBranch[]) {
+  const children = new Map<string | null, MindBranch[]>()
+  for (const branch of branches) {
+    const siblings = children.get(branch.parentId) ?? []
+    siblings.push(branch)
+    children.set(branch.parentId, siblings)
+  }
+  return children
+}
+
+export function mindOutline(branches: MindBranch[]): MindOutlineRow[] {
+  const children = mindBranchesByParent(branches)
+  const rows: MindOutlineRow[] = []
+  function visit(parentId: string | null, parents: string[], numbers: number[]) {
+    children.get(parentId)?.forEach((branch, index) => {
+      const numbering = [...numbers, index + 1]
+      rows.push({ branch, depth: numbering.length, number: numbering.join("."), parents })
+      visit(branch.id, [...parents, branch.id], numbering)
+    })
+  }
+  visit(null, [], [])
+  return rows
+}
+
+export function summarizeMindMap({ branches, ...map }: MindMap): MindMapSummary {
+  return { ...map, branchCount: branches.length }
+}
+
+export const mindMapTemplates = {
+  blank: { label: "Sơ đồ trống", branches: [] },
+  report: { label: "Thuyết minh", branches: ["Mục đích và phạm vi", "Cơ sở và hiện trạng", "Phương án đề xuất", "Kết luận và kiến nghị"] },
+  meeting: { label: "Biên bản cuộc họp", branches: ["Thời gian và địa điểm", "Thành phần tham dự", "Nội dung cuộc họp", "Kết luận và phân công"] },
+} as const

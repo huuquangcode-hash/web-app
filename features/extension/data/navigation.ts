@@ -3,6 +3,7 @@ export const extensionNavigation = {
   title: "Tiện ích - EXTENSION",
   items: [
     { id: "ghi-chu", title: "Ghi chú" },
+    { id: "so-do-tu-duy", title: "Sơ đồ tư duy" },
     { id: "google-drive", title: "Quản lý Google Drive" },
   ],
 } as const
