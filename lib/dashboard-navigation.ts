@@ -19,7 +19,7 @@ export const dashboardNavigation = [
 export type DashboardSectionId = (typeof dashboardNavigation)[number]["id"]
 
 export function dashboardHref(section: string, item: string) {
-  return section === "tong-quan" && item === "dashboard"
+  return section === "tong-quan" && item === "lich-cong-viec"
     ? "/dashboard"
     : `/dashboard/${section}/${item}`
 }

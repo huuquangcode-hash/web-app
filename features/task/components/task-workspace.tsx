@@ -13,7 +13,7 @@ import type { TaskView } from "../data/task-schema"
 import { useTaskWorkspace } from "./task-workspace-provider"
 import { TaskCalendar } from "./task-calendar"
 import { TaskEditor, type TaskEditorSelection } from "./task-editor"
-import { TaskOverview } from "./task-overview"
+import { TaskNotifications, TaskOverview } from "./task-overview"
 import { TaskSettings, WarningSettings } from "./task-settings"
 import { TaskTable } from "./task-table"
 
@@ -21,8 +21,8 @@ type TaskPermissions = Record<"create" | "settings" | "members" | "export" | "re
   updateRecords: string[]; deleteRecords: string[]; exportRecords: string[]; removeFileRecords: string[]
 }
 
-export function TaskWorkspace({ view, title, statusFilter = "", deadlineFilter = "", permissions }: {
-  view: string; title: string; statusFilter?: string; deadlineFilter?: string; permissions: TaskPermissions
+export function TaskWorkspace({ view, title, section = "Nhiệm vụ - TASK", statusFilter = "", deadlineFilter = "", permissions }: {
+  view: string; title: string; section?: string; statusFilter?: string; deadlineFilter?: string; permissions: TaskPermissions
 }) {
   const { workspace, message, busy, refresh, execute } = useTaskWorkspace()
   const [editor, setEditor] = useState<TaskEditorSelection | null>(null)
@@ -34,14 +34,14 @@ export function TaskWorkspace({ view, title, statusFilter = "", deadlineFilter =
 
   return (
     <>
-      <SiteHeader section="Nhiệm vụ - TASK" />
+      <SiteHeader section={section} />
       <div className="mx-auto w-full max-w-7xl space-y-5 p-4 md:p-8">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h1 className="text-2xl font-semibold tracking-tight md:text-3xl">{title}</h1>
           <div className="flex gap-2">
             {view === "tong-quan" && <Button variant="outline" asChild><Link href="/dashboard/task/tat-ca">Xem danh sách</Link></Button>}
             <Button variant="outline" size="icon" aria-label="Tải lại công việc" onClick={() => void refresh()} disabled={busy}><RefreshCwIcon /></Button>
-            {permissions.create && <Button disabled={!workspace || busy} onClick={() => setEditor({})}><PlusIcon /> Tạo công việc</Button>}
+            {view !== "nhac-viec" && permissions.create && <Button disabled={!workspace || busy} onClick={() => setEditor({})}><PlusIcon /> Tạo công việc</Button>}
           </div>
         </div>
 
@@ -62,12 +62,13 @@ export function TaskWorkspace({ view, title, statusFilter = "", deadlineFilter =
             </div>)}
           </section>}
         </>}
+        {workspace && view === "nhac-viec" && <TaskNotifications workspace={workspace} busy={busy} onOpen={openTask} execute={execute} canMarkRead={permissions.update} />}
         {workspace && view === "danh-muc" && <TaskSettings workspace={workspace} execute={execute} busy={busy} permissions={permissions} />}
         {workspace && view === "lich" && <TaskCalendar workspace={workspace}
           onCreate={permissions.create ? (day) => setEditor({ day }) : undefined}
           onOpen={(task, reschedule) => setEditor({ task, reschedule: allowsUpdate(task) ? reschedule : undefined })}
         />}
-        {workspace && !["tong-quan", "danh-muc", "lich"].includes(view) && (
+        {workspace && !["tong-quan", "danh-muc", "lich", "nhac-viec"].includes(view) && (
           <>
             {view === "ke-hoach" && workspace.sharedOverview && (
               <section aria-label="Lịch chung" className="space-y-1 rounded-lg border p-4">

@@ -6,7 +6,6 @@ import { ExtensionModule } from "@/features/extension/components/extension-modul
 import { FreelanceModule } from "@/features/freelance/components/freelance-module"
 import { canOpenFreelance } from "@/features/freelance/data/freelance-access"
 import { freelanceLegacyRoutes } from "@/features/freelance/data/navigation"
-import { OverviewModule } from "@/features/overview/components/overview-module"
 import { PersonalModule } from "@/features/personal/components/personal-module"
 import type { DashboardProfile } from "@/features/shared/components/profile-details"
 import { SystemModule } from "@/features/system/components/system-module"
@@ -17,27 +16,18 @@ import { dashboardHref, dashboardNavigation, type DashboardSectionId } from "@/l
 
 import { requireDashboardUser } from "../../session"
 
-const modulePages: Record<Exclude<DashboardSectionId, "task" | "quan-tri" | "tien-ich" | "freelance">, ComponentType<{
+const modulePages: Record<Exclude<DashboardSectionId, "task" | "quan-tri" | "tien-ich" | "freelance" | "tong-quan">, ComponentType<{
   itemId: string
   profile: DashboardProfile
   filters?: Record<string, string | string[] | undefined>
 }>> = {
-  "tong-quan": OverviewModule,
   personal: PersonalModule,
   company: CompanyModule,
 }
 
-const taskShortcuts = new Map([
-  ["lich-cong-viec", dashboardHref("task", "lich")],
-  ["cong-viec-cua-toi", dashboardHref("task", "tat-ca")],
-  ["thong-bao-nhac-viec", `${dashboardHref("task", "tong-quan")}#nhac-viec`],
-])
-
 export function generateStaticParams() {
   return dashboardNavigation.flatMap((section) =>
-    section.items
-      .filter((item) => item.id !== "dashboard")
-      .map((item) => ({ section: section.id, item: item.id }))
+    section.items.map((item) => ({ section: section.id, item: item.id }))
   )
 }
 
@@ -61,10 +51,14 @@ async function DashboardSection({
   if (sectionId === "personal" && itemId === "task") {
     redirect(dashboardHref("task", "sap-toi"))
   }
-  const taskShortcut = sectionId === "tong-quan" ? taskShortcuts.get(itemId) : undefined
-  if (taskShortcut) redirect(taskShortcut)
-
   const section = dashboardNavigation.find((entry) => entry.id === sectionId)
+  if (section?.id === "tong-quan") {
+    if (itemId === "dashboard" || itemId === "lich-cong-viec") redirect("/dashboard")
+    if (taskRecordFilter(profile.access, "read")?.length === 0) notFound()
+    if (itemId === "cong-viec-cua-toi") redirect(dashboardHref("task", "tat-ca"))
+    if (itemId === "thong-bao-nhac-viec") return <TaskModule itemId="nhac-viec" access={profile.access} section="Tổng quan" />
+    notFound()
+  }
   if (section?.id === "freelance") {
     if (!canOpenFreelance(profile.access)) notFound()
     const replacement = freelanceLegacyRoutes.get(itemId)
@@ -85,7 +79,7 @@ async function DashboardSection({
     if (!can(profile.access, "read", { scope: "personal" })) notFound()
     return <ExtensionModule itemId={itemId} access={profile.access} filters={await searchParams} />
   }
-  if (section.id !== "tong-quan" && !can(profile.access, "read", { scope: section.id })) notFound()
+  if (!can(profile.access, "read", { scope: section.id })) notFound()
 
   const ModulePage = modulePages[section.id]
   return <ModulePage itemId={itemId} profile={profile} />

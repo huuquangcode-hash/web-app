@@ -1,8 +1,7 @@
 import { Suspense } from "react"
 
-import { DashboardOverview } from "@/features/overview/components/dashboard-overview"
+import { OverviewCalendar } from "@/features/overview/components/overview-calendar"
 import { DashboardModulePage } from "@/features/shared/components/dashboard-module-page"
-import { dashboardLinks } from "@/features/system/services/access-store"
 
 import { requireDashboardUser } from "./session"
 
@@ -23,5 +22,5 @@ async function ProtectedOverview() {
       </DashboardModulePage>
     )
   }
-  return <DashboardOverview links={dashboardLinks(access)} />
+  return <OverviewCalendar access={access} />
 }

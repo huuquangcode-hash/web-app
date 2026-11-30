@@ -26,7 +26,7 @@ async function DashboardShell({ children }: { children: ReactNode }) {
       lang="vi"
       style={{ "--sidebar-width": "20rem", "--header-height": "3rem" } as CSSProperties}
     >
-      <TaskWorkspaceProvider key={uid}>
+      <TaskWorkspaceProvider key={uid} canReadTasks={links.task}>
         <Presence uid={uid} state={access.state} />
         <AppSidebar variant="inset" user={{ name, email, avatar }} links={links} workspaceName={settings?.name || "Hữu Quang's Home"} />
         <SidebarInset className="@container/main min-w-0">{children}</SidebarInset>

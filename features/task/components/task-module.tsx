@@ -6,7 +6,9 @@ import { statuses } from "../data/task-schema"
 import { getTaskModule } from "../services/task-service"
 import { TaskWorkspace } from "./task-workspace"
 
-export function TaskModule({ itemId, filters, access }: { itemId: string; access: Access; filters?: Record<string, string | string[] | undefined> }) {
+export function TaskModule({ itemId, filters, access, section }: {
+  itemId: string; access: Access; section?: string; filters?: Record<string, string | string[] | undefined>
+}) {
   const item = getTaskModule(itemId)
   if (!item) notFound()
   const status = filters?.["trang-thai"]
@@ -14,7 +16,7 @@ export function TaskModule({ itemId, filters, access }: { itemId: string; access
   const deadlineFilter = filters?.han === "today" || filters?.han === "upcoming" ? filters.han : ""
 
   return (
-    <TaskWorkspace key={itemId} view={item.id} title={item.title} statusFilter={statusFilter} deadlineFilter={deadlineFilter}
+    <TaskWorkspace key={itemId} view={item.id} title={item.title} section={section} statusFilter={statusFilter} deadlineFilter={deadlineFilter}
       permissions={{
         create: can(access, "create", { scope: "personal" }),
         settings: can(access, "settings.manage", { scope: "personal" }),

@@ -17,10 +17,11 @@ const TaskWorkspaceContext = createContext<{
   execute: (command: TaskCommand, files?: File[]) => Promise<boolean>
 } | null>(null)
 
-export function TaskWorkspaceProvider({ children }: { children: ReactNode }) {
+export function TaskWorkspaceProvider({ children, canReadTasks }: { children: ReactNode; canReadTasks: boolean }) {
   const pathname = usePathname()
   const [sidebarRequested, setSidebarRequested] = useState(false)
-  const enabled = sidebarRequested || pathname.startsWith("/dashboard/task/")
+  const enabled = canReadTasks && (sidebarRequested || pathname === "/dashboard" ||
+    pathname === "/dashboard/tong-quan/thong-bao-nhac-viec" || pathname.startsWith("/dashboard/task/"))
   const [workspace, setWorkspace] = useState<TaskWorkspace | null>(null)
   const [message, setMessage] = useState("")
   const [busy, setBusy] = useState(false)
