@@ -1,6 +1,7 @@
 "use client"
 
 import Link from "next/link"
+import { Dialog } from "radix-ui"
 import { useState, type FormEvent } from "react"
 
 import { Badge } from "@/components/ui/badge"
@@ -12,6 +13,32 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 
 import { accountStates, scopes, type AccountRow, type Role } from "../data/access"
 import { ConfirmButton, dateLabel, targetLabel, TextField, type AdminControls, type Execute } from "./admin-controls"
+import { GrantForm } from "./roles-panel"
+
+function AccountGrantDialog({ account, roles, controls, busy, execute }: {
+  account: AccountRow; roles: Role[]; controls: AdminControls; busy: boolean; execute: Execute
+}) {
+  const [open, setOpen] = useState(false)
+
+  return (
+    <Dialog.Root open={open} onOpenChange={(nextOpen) => { if (!busy) setOpen(nextOpen) }}>
+      <Dialog.Trigger asChild><Button type="button" variant="outline" size="sm" disabled={busy}>Gán vai trò</Button></Dialog.Trigger>
+      <Dialog.Portal>
+        <Dialog.Overlay className="fixed inset-0 z-50 bg-black/30" />
+        <Dialog.Content className="fixed inset-x-4 top-1/2 z-50 mx-auto max-h-[85dvh] max-w-lg -translate-y-1/2 space-y-4 overflow-y-auto rounded-lg border bg-popover p-5 text-popover-foreground shadow-lg">
+          <div className="space-y-1">
+            <Dialog.Title className="text-lg font-semibold">Gán vai trò</Dialog.Title>
+            <Dialog.Description className="break-words text-sm text-muted-foreground">
+              {account.email || account.name}
+            </Dialog.Description>
+          </div>
+          <GrantForm fixedUid={account.uid} roles={roles} controls={controls} busy={busy} execute={execute} onAssigned={() => setOpen(false)} />
+          <Dialog.Close asChild><Button type="button" variant="outline" disabled={busy}>Hủy</Button></Dialog.Close>
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
+  )
+}
 
 export function AccountsTable({ accounts, roles, controls, busy, execute, members }: {
   accounts: AccountRow[]; roles: Role[]; controls: AdminControls; busy: boolean; execute: Execute; members: boolean
@@ -130,7 +157,9 @@ export function AccountsTable({ accounts, roles, controls, busy, execute, member
                 </li>)}
               </ul>
               <div className="flex flex-wrap gap-2">
-                {controls.grantTargets.length > 0 && <Button variant="outline" size="sm" asChild><Link href={`/dashboard/quan-tri/phan-quyen?account=${encodeURIComponent(selectedAccount.uid)}`}>Gán vai trò</Link></Button>}
+                {controls.grantTargets.length > 0 && selectedAccount.uid !== controls.uid && !selectedAccount.protected &&
+                  !selectedAccount.superAdmin && selectedAccount.state !== "deleted" &&
+                  <AccountGrantDialog key={selectedAccount.uid} account={selectedAccount} roles={roles} controls={controls} busy={busy} execute={execute} />}
                 {controls.audit && <Button variant="outline" size="sm" asChild><Link href={`/dashboard/quan-tri/nhat-ky-hoat-dong?subject=${encodeURIComponent(selectedAccount.uid)}`}>Lịch sử</Link></Button>}
               </div>
             </>}

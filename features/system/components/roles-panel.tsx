@@ -57,9 +57,13 @@ function RoleForm({ role, copy, busy, execute, close }: { role?: Role; copy: boo
   )
 }
 
-export function GrantForm({ accounts, roles, controls, busy, execute }: {
-  accounts: AccountRow[]; roles: Role[]; controls: AdminControls; busy: boolean; execute: Execute
-}) {
+type GrantFormProps = { roles: Role[]; controls: AdminControls; busy: boolean; execute: Execute }
+
+export function GrantForm({ roles, controls, busy, execute, ...recipient }: GrantFormProps & (
+  { accounts: AccountRow[]; fixedUid?: never; onAssigned?: never } |
+  { accounts?: never; fixedUid: string; onAssigned: () => void }
+)) {
+  const { accounts, fixedUid, onAssigned } = recipient
   const params = useSearchParams()
   const [account, setAccount] = useState(params.get("account") ?? "")
   const [emailMode, setEmailMode] = useState(false)
@@ -75,17 +79,20 @@ export function GrantForm({ accounts, roles, controls, busy, execute }: {
     if (!chosen || !target) return
     const form = new FormData(event.currentTarget)
     const value = (field: string) => String(form.get(field) ?? "").trim() || undefined
-    await execute({ action: "grant", roleId: chosen.id, uid: emailMode ? undefined : account, email: emailMode ? value("email") : undefined, target: {
+    const saved = await execute({ action: "grant", roleId: chosen.id, uid: fixedUid ?? (emailMode ? undefined : account), email: !fixedUid && emailMode ? value("email") : undefined, target: {
       ...target, project: target.project || value("project"), record: target.record || value("record"),
     } })
+    if (saved) onAssigned?.()
   }
 
   return (
-    <form className="space-y-4 rounded-lg border p-4" onSubmit={(event) => void save(event)}>
-      <h2 className="font-semibold">Gán hoặc thay thế vai trò</h2>
-      <Label><Checkbox checked={emailMode} onCheckedChange={(on) => setEmailMode(on === true)} /> Cấp quyền theo email Firebase</Label>
+    <form className={fixedUid ? "space-y-4" : "space-y-4 rounded-lg border p-4"} onSubmit={(event) => void save(event)}>
+      {!fixedUid && <>
+        <h2 className="font-semibold">Gán hoặc thay thế vai trò</h2>
+        <Label><Checkbox checked={emailMode} onCheckedChange={(on) => setEmailMode(on === true)} /> Cấp quyền theo email Firebase</Label>
+      </>}
       <div className="grid gap-3 sm:grid-cols-2">
-        {emailMode ? <TextField label="Email tài khoản đã đăng ký" name="email" type="email" required /> :
+        {accounts && (emailMode ? <TextField label="Email tài khoản đã đăng ký" name="email" type="email" required /> :
           <Label className="grid gap-2">Tài khoản
             <NativeSelect required value={account} onChange={(event) => setAccount(event.target.value)}>
               <NativeSelectOption value="">Chọn tài khoản</NativeSelectOption>
@@ -93,7 +100,7 @@ export function GrantForm({ accounts, roles, controls, busy, execute }: {
                 <NativeSelectOption key={uid} value={uid}>{name ? `${name} · ${email}` : email}</NativeSelectOption>
               )}
             </NativeSelect>
-          </Label>}
+          </Label>)}
         <Label className="grid gap-2">Không gian hoặc phạm vi
           <NativeSelect value={targetIndex} onChange={(event) => { setTargetIndex(Number(event.target.value)); setRoleId("") }}>
             {controls.grantTargets.map((entry, index) => <NativeSelectOption key={index} value={index}>{targetLabel(entry)}</NativeSelectOption>)}
