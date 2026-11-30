@@ -14,7 +14,7 @@ import {
   type FreelanceCommand, type Partner, type Payment, type ProjectView, type Submission, type Work,
 } from "../data/freelance-schema"
 import type { FreelanceView } from "../data/navigation"
-import { DeleteButton, EditorSheet, Metric, NamedItem, StatusBadge } from "./freelance-controls"
+import { AgreedPayment, DeleteButton, EditorSheet, Metric, NamedItem, StatusBadge } from "./freelance-controls"
 import { FreelanceForm, partnerFields, paymentFields, submissionFields, workFields } from "./freelance-form"
 
 export type ExecuteFreelance = (command: FreelanceCommand) => Promise<string | undefined>
@@ -82,7 +82,7 @@ export function FreelanceEntries({ view, project, today, uid, busy, execute }: {
       summary = <div className="grid gap-3 sm:grid-cols-3">
         <Metric label="Tổng tỷ lệ cộng sự">{formatShare(100 - finance.share / 100)}</Metric>
         <Metric label={`Tỷ lệ ${shareOwner}`}>{formatShare(finance.share / 100)}</Metric>
-        <Metric label={`Giá trị thỏa thuận ${shareOwner}`}>{formatDong(finance.personalTotal)}</Metric>
+        <Metric label={`Giá trị thỏa thuận ${shareOwner} · Đã gồm VAT`}>{formatDong(finance.personalTotal)}</Metric>
       </div>
       entries = <EntriesTable<Partner> {...common} kind="partners" title="Danh sách cộng sự" add="Thêm cộng sự" caption="cộng sự"
         schema={partnerInput} fields={partnerFields} defaults={{ name: "", role: "", share: 0 }} items={project.partners}
@@ -91,7 +91,7 @@ export function FreelanceEntries({ view, project, today, uid, busy, execute }: {
           partnerColumn.display({ id: "name", header: "Cộng sự", cell: ({ row }) => row.original.name }),
           partnerColumn.display({ id: "role", header: "Phần việc", cell: ({ row }) => row.original.role || "—" }),
           partnerColumn.display({ id: "share", header: "Tỷ lệ chia", cell: ({ row }) => formatShare(row.original.share) }),
-          partnerColumn.display({ id: "amount", header: "Giá trị theo tỷ lệ", cell: ({ row }) => formatDong(allocateDong(project.amount, Math.round(row.original.share * 100))) }),
+          partnerColumn.display({ id: "amount", header: "Giá trị theo tỷ lệ đã gồm VAT", cell: ({ row }) => formatDong(allocateDong(project.amount, Math.round(row.original.share * 100))) }),
         ]} />
       break
     case "tien-do-thiet-ke":
@@ -109,23 +109,24 @@ export function FreelanceEntries({ view, project, today, uid, busy, execute }: {
       break
     case "thu-tien-cong-no":
       summary = <div className="grid gap-3 sm:grid-cols-2">
-        <Metric label="Còn lại toàn dự án" detail={`Đã nhận ${formatDong(finance.received)} / ${formatDong(project.amount)}`}
+        <Metric label="Còn lại toàn dự án · Đã gồm VAT" detail={`Đã nhận ${formatDong(finance.received)} / ${formatDong(project.amount)}`}
           className={finance.outstanding < 0 ? "text-destructive" : undefined}>{formatDong(finance.outstanding)}</Metric>
-        <Metric label={`Còn lại phần ${shareOwner}`} detail={`Đã nhận ${formatDong(finance.personalReceived)} / ${formatDong(finance.personalTotal)}`}
+        <Metric label={`Còn lại phần ${shareOwner} · Đã gồm VAT`} detail={`Đã nhận ${formatDong(finance.personalReceived)} / ${formatDong(finance.personalTotal)}`}
           className={finance.personalOutstanding < 0 ? "text-destructive" : undefined}>{formatDong(finance.personalOutstanding)}</Metric>
       </div>
       entries = <EntriesTable<Payment> {...common} kind="payments" title="Các đợt tạm ứng và thanh toán" add="Thêm đợt" caption="đợt"
         schema={paymentInput} fields={paymentFields} sharePoints={finance.share}
-        defaults={{ name: "", kind: "advance", status: "planned", day: today, amount: 0, personalAmount: 0, note: "" }}
+        defaults={{ name: "", kind: "advance", status: "planned", day: today, amount: 0, personalAmount: 0, payer: "", agreedAmount: 0, agreedPercent: 0, note: "" }}
         items={[...project.payments].sort((a, b) => byDay(a.day, b.day))}
         command={(input, entryId) => ({ action: "save-payment", ...target, input, entryId })}
         columns={[
           paymentColumn.display({ id: "name", header: "Đợt", cell: ({ row: { original: item } }) => <NamedItem name={item.name} detail={item.note} /> }),
           paymentColumn.display({ id: "kind", header: "Loại", cell: ({ row }) => paymentKinds[row.original.kind] }),
           paymentColumn.display({ id: "day", header: "Ngày", cell: ({ row }) => formatDay(row.original.day) }),
-          paymentColumn.display({ id: "amount", header: "Giá trị đợt", cell: ({ row }) => formatDong(row.original.amount) }),
-          paymentColumn.display({ id: "percentage", header: "% thỏa thuận", cell: ({ row }) => formatPaymentPercent(row.original.amount, project.amount) }),
-          paymentColumn.display({ id: "personal", header: `Phần ${shareOwner}`, cell: ({ row }) => formatDong(row.original.personalAmount) }),
+          paymentColumn.display({ id: "agreed", header: "Thỏa thuận đã gồm VAT", cell: ({ row }) => <AgreedPayment payment={row.original} project={project} /> }),
+          paymentColumn.display({ id: "amount", header: "Thực nhận đã gồm VAT", cell: ({ row: { original: item } }) => item.status === "received"
+            ? <NamedItem name={formatDong(item.amount)} detail={formatPaymentPercent(item.amount, project.amount)} /> : "—" }),
+          paymentColumn.display({ id: "personal", header: `Thực nhận ${shareOwner}`, cell: ({ row }) => row.original.status === "received" ? formatDong(row.original.personalAmount) : "—" }),
           paymentColumn.display({ id: "status", header: "Tình trạng", cell: ({ row }) => <StatusBadge tone={row.original.status === "received" ? "green" : "amber"}>{paymentStatuses[row.original.status]}</StatusBadge> }),
         ]} />
       break

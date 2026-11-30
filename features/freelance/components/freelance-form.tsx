@@ -1,7 +1,7 @@
 "use client"
 
 import { zodResolver } from "@hookform/resolvers/zod"
-import { Controller, useForm, type FieldValues, type Path } from "react-hook-form"
+import { Controller, useForm, useWatch, type FieldValues, type Path } from "react-hook-form"
 import type { ZodType } from "zod"
 
 import { Alert } from "@/components/ui/alert"
@@ -18,7 +18,7 @@ import { allocateDong, formatShare } from "../data/freelance-calculations"
 
 type FieldSpec<T extends FieldValues> = { name: Path<T>; label: string } & (
   { kind?: "text" | "textarea" | "date"; optional?: boolean } |
-  { kind: "number"; max?: number; step?: number } |
+  { kind: "number"; max?: number; step?: number; optional?: boolean } |
   { kind: "select"; options: Record<string, string> }
 )
 
@@ -28,7 +28,7 @@ export const projectFields: FieldSpec<ProjectInput>[] = [
   { name: "status", label: "Trạng thái", kind: "select", options: projectStatuses },
   { name: "investor", label: "Chủ đầu tư" },
   { name: "contractor", label: "Thầu chính" },
-  { name: "amount", label: "Giá trị thỏa thuận (₫)", kind: "number" },
+  { name: "amount", label: "Giá trị thỏa thuận đã gồm VAT (₫)", kind: "number" },
   { name: "description", label: "Phạm vi thiết kế", kind: "textarea" },
 ]
 
@@ -51,8 +51,11 @@ export const paymentFields: FieldSpec<Omit<Payment, "id">>[] = [
   { name: "kind", label: "Loại đợt", kind: "select", options: paymentKinds },
   { name: "status", label: "Tình trạng", kind: "select", options: paymentStatuses },
   { name: "day", label: "Ngày dự kiến hoặc ngày đã nhận", kind: "date" },
-  { name: "amount", label: "Giá trị đợt (₫)", kind: "number" },
-  { name: "personalAmount", label: "Phần riêng của người tạo dự án (₫)", kind: "number" },
+  { name: "payer", label: "Bên thỏa thuận", kind: "select", options: { "": "Chưa chọn", ...sourceTypes } },
+  { name: "agreedAmount", label: "Số tiền thỏa thuận đã gồm VAT (₫)", kind: "number", optional: true },
+  { name: "agreedPercent", label: "Hoặc tỷ lệ thỏa thuận (%)", kind: "number", max: 100, step: 0.01, optional: true },
+  { name: "amount", label: "Tiền thực nhận đã gồm VAT (₫)", kind: "number" },
+  { name: "personalAmount", label: "Phần riêng thực nhận đã gồm VAT (₫)", kind: "number" },
   { name: "note", label: "Ghi chú", kind: "textarea" },
 ]
 
@@ -76,6 +79,9 @@ export function FreelanceForm<T extends FieldValues>({ schema, fields, initial, 
 }) {
   const form = useForm<T>({ resolver: zodResolver(schema), values: initial })
   const { control, formState: { isSubmitting, errors }, handleSubmit, setError } = form
+  const status = useWatch({ control, name: "status" as Path<T> })
+  const visibleFields = sharePoints === undefined || status === "received"
+    ? fields : fields.filter(({ name }) => name !== "amount" && name !== "personalAmount")
 
   async function submit(value: T) {
     const error = await save(value)
@@ -84,7 +90,7 @@ export function FreelanceForm<T extends FieldValues>({ schema, fields, initial, 
 
   return (
     <form className="space-y-4 px-4 pb-5" noValidate onSubmit={handleSubmit(submit)}>
-      {fields.map((spec) => (
+      {visibleFields.map((spec) => (
         <Controller key={spec.name} control={control} name={spec.name} render={({ field, fieldState }) => {
           const id = `freelance-${spec.name}`
           const feedback = fieldState.error?.message
@@ -95,15 +101,15 @@ export function FreelanceForm<T extends FieldValues>({ schema, fields, initial, 
               {spec.kind === "date" ? (
                 <DatePicker {...props} ref={field.ref} value={String(field.value ?? "")} onChange={field.onChange} today={today} clearable={spec.optional} />
               ) : spec.kind === "select" ? (
-                <NativeSelect {...field} {...props} value={String(field.value)}>
+                <NativeSelect {...field} {...props} value={String(field.value ?? "")}>
                   {Object.entries(spec.options).map(([value, label]) => <NativeSelectOption value={value} key={value}>{label}</NativeSelectOption>)}
                 </NativeSelect>
               ) : spec.kind === "textarea" ? (
                 <Textarea {...field} {...props} value={String(field.value ?? "")} rows={3} />
               ) : spec.kind === "number" ? (
-                <Input {...field} {...props} type="number" value={Number.isFinite(field.value) ? Number(field.value) : ""}
+                <Input {...field} {...props} type="number" value={Number.isFinite(field.value) && (!spec.optional || field.value !== 0) ? Number(field.value) : ""}
                   min={0} max={spec.max ?? 1_000_000_000_000} step={spec.step ?? 1}
-                  onChange={(event) => field.onChange(event.target.valueAsNumber)} />
+                  onChange={(event) => field.onChange(spec.optional && !event.target.value ? 0 : event.target.valueAsNumber)} />
               ) : <Input {...field} {...props} value={String(field.value ?? "")} />}
               {feedback && <p id={`${id}-error`} role="alert" className="text-sm text-destructive">{feedback}</p>}
               {spec.name === "personalAmount" && sharePoints !== undefined && (

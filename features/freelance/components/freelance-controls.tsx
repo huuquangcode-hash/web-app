@@ -9,6 +9,9 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { cn } from "@/lib/utils"
 
+import { formatDong, paymentAgreement } from "../data/freelance-calculations"
+import { sourceTypes, type FreelanceProject, type Payment } from "../data/freelance-schema"
+
 export function StatusBadge({ children, tone = "muted" }: { children: ReactNode; tone?: "muted" | "green" | "amber" | "red" | "blue" }) {
   const colors = {
     muted: "",
@@ -66,4 +69,20 @@ export function NamedItem({ name, detail }: { name: string; detail?: string }) {
     <p className="font-medium wrap-anywhere">{name}</p>
     {detail && <p className="text-sm wrap-anywhere whitespace-pre-wrap text-muted-foreground">{detail}</p>}
   </div>
+}
+
+export function AgreedPayment({ payment, project }: { payment: Payment; project: FreelanceProject }) {
+  const agreement = paymentAgreement(payment, project.amount)
+  if (!agreement) return <span className="text-muted-foreground">—</span>
+  const payer = payment.payer && sourceTypes[payment.payer]
+  const company = payment.payer && project[payment.payer]
+  return (
+    <div className="min-w-32 whitespace-normal">
+      <p className="font-medium tabular-nums">
+        {agreement.amount === undefined ? agreement.percentage : formatDong(agreement.amount)}
+        {agreement.amount !== undefined && agreement.percentage !== "—" && <span className="ml-1 text-muted-foreground">({agreement.percentage})</span>}
+      </p>
+      {payer && <p className="text-xs wrap-anywhere text-muted-foreground">{payer}{company && ` · ${company}`}</p>}
+    </div>
+  )
 }

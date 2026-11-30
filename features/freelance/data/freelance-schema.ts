@@ -16,6 +16,8 @@ const day = z.iso.date("Hãy chọn ngày hợp lệ.")
 const optionalDay = z.union([day, z.literal("")])
 const money = z.number("Hãy nhập số tiền.").int("Nhập số nguyên đồng.").min(0).max(1_000_000_000_000, "Tối đa 1.000 tỷ đồng.")
 const id = z.string().regex(/^[a-zA-Z0-9_-]{1,128}$/)
+const percent = z.number("Hãy nhập tỷ lệ.").min(0).max(100)
+  .refine((value) => Math.abs(Math.round(value * 100) - value * 100) < 0.000001, "Nhập tối đa 2 chữ số thập phân.")
 
 export const projectInput = z.object({
   name: title,
@@ -30,8 +32,7 @@ export const projectInput = z.object({
 export const partnerInput = z.object({
   name: title,
   role: text,
-  share: z.number("Hãy nhập tỷ lệ chia.").min(0).max(100)
-    .refine((value) => Math.abs(Math.round(value * 100) - value * 100) < 0.000001, "Nhập tối đa 2 chữ số thập phân."),
+  share: percent,
 })
 
 export const workInput = z.object({
@@ -47,10 +48,21 @@ export const paymentInput = z.object({
   kind: z.enum(["advance", "payment"]),
   status: z.enum(["planned", "received"]),
   day,
-  amount: money.min(1, "Giá trị đợt phải lớn hơn 0."),
+  amount: money,
   personalAmount: money,
+  payer: z.enum(["", "investor", "contractor"]).optional(),
+  agreedAmount: money.optional(),
+  agreedPercent: percent.optional(),
   note: detail,
-}).refine((item) => item.personalAmount <= item.amount, {
+}).refine((item) => !item.agreedAmount || !item.agreedPercent, {
+  path: ["agreedPercent"], message: "Chỉ nhập một trong hai giá trị thỏa thuận: số tiền hoặc tỷ lệ.",
+}).refine((item) => !(item.agreedAmount || item.agreedPercent) || !!item.payer, {
+  path: ["payer"], message: "Chọn chủ đầu tư hoặc thầu chính cho đợt đã thỏa thuận.",
+}).refine((item) => item.status !== "planned" || item.amount > 0 || !!item.agreedAmount || !!item.agreedPercent, {
+  path: ["agreedAmount"], message: "Nhập số tiền hoặc tỷ lệ thỏa thuận cho đợt dự kiến.",
+}).refine((item) => item.status !== "received" || item.amount > 0, {
+  path: ["amount"], message: "Nhập số tiền đã nhận lớn hơn 0.",
+}).refine((item) => item.status !== "received" || item.personalAmount <= item.amount, {
   path: ["personalAmount"], message: "Phần riêng không được lớn hơn giá trị đợt.",
 })
 

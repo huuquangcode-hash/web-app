@@ -11,10 +11,10 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { WorkspaceTable, workspaceTableFeatures } from "@/features/shared/components/workspace-table"
 import { dashboardHref } from "@/lib/dashboard-navigation"
 
-import { formatDay, formatDong, projectFinance, submissionIsOverdue } from "../data/freelance-calculations"
-import { disciplines, projectInput, projectStatuses, sourceTypes, type FreelanceWorkspace, type ProjectInput, type ProjectView, type Submission } from "../data/freelance-schema"
+import { formatDay, formatDong, paymentAgreement, portfolioFinance, submissionIsOverdue } from "../data/freelance-calculations"
+import { disciplines, projectInput, projectStatuses, sourceTypes, type FreelanceWorkspace, type Payment, type ProjectInput, type ProjectView, type Submission } from "../data/freelance-schema"
 import type { FreelanceView } from "../data/navigation"
-import { DeleteButton, EditorSheet, Metric, NamedItem, StatusBadge } from "./freelance-controls"
+import { AgreedPayment, DeleteButton, EditorSheet, Metric, NamedItem, StatusBadge } from "./freelance-controls"
 import type { ExecuteFreelance } from "./freelance-entries"
 import { FreelanceForm, projectFields } from "./freelance-form"
 
@@ -25,6 +25,18 @@ export function projectHref(view: FreelanceView, id?: string) {
 const projectColumn = createColumnHelper<typeof workspaceTableFeatures, ProjectView>()
 const submissionColumn = createColumnHelper<typeof workspaceTableFeatures, Submission & { project: ProjectView }>()
 
+function ProjectPaymentStages({ project, kind }: { project: ProjectView; kind: Payment["kind"] }) {
+  const stages = project.payments.filter((item) => item.kind === kind && paymentAgreement(item, project.amount))
+    .sort((a, b) => a.day.localeCompare(b.day))
+  if (!stages.length) return <span className="text-muted-foreground">—</span>
+  return <ul className="min-w-40 max-w-64 space-y-2 whitespace-normal">
+    {stages.map((stage) => <li className="border-b pb-2 last:border-0 last:pb-0" key={stage.id}>
+      <p className="text-sm wrap-anywhere">{stage.name}</p>
+      <AgreedPayment project={project} payment={stage} />
+    </li>)}
+  </ul>
+}
+
 export function FreelanceProjects({ workspace, overview, busy, execute }: {
   workspace: FreelanceWorkspace; overview: boolean; busy: boolean; execute: ExecuteFreelance
 }) {
@@ -34,10 +46,7 @@ export function FreelanceProjects({ workspace, overview, busy, execute }: {
   const { projects, today } = workspace
   const pending = projects.flatMap((project) => project.submissions
     .filter((item) => item.status === "planned").map((item) => ({ ...item, project }))).sort((a, b) => a.due.localeCompare(b.due))
-  const overviewTotals = projects.reduce((totals, project) => {
-    const finance = projectFinance(project)
-    return { amount: totals.amount + project.amount, outstanding: totals.outstanding + finance.outstanding }
-  }, { amount: 0, outstanding: 0 })
+  const { team, personal } = portfolioFinance(projects, workspace.uid)
   const visible = projects.filter((item) => (!status || item.status === status) &&
     [item.name, item.investor, item.contractor, disciplines[item.discipline]].some((value) => value.toLocaleLowerCase("vi").includes(query.trim().toLocaleLowerCase("vi"))))
   const columns = [
@@ -45,7 +54,9 @@ export function FreelanceProjects({ workspace, overview, busy, execute }: {
     projectColumn.display({ id: "discipline", header: "Lĩnh vực", cell: ({ row }) => disciplines[row.original.discipline] }),
     projectColumn.display({ id: "status", header: "Trạng thái", cell: ({ row: { original: item } }) => <StatusBadge tone={item.status === "done" ? "green" : item.status === "active" ? "blue" : item.status === "paused" ? "amber" : "muted"}>{projectStatuses[item.status]}</StatusBadge> }),
     projectColumn.display({ id: "counterparty", header: "Chủ đầu tư / Thầu chính", cell: ({ row: { original: item } }) => <NamedItem name={item.investor || "—"} detail={item.contractor || undefined} /> }),
-    projectColumn.display({ id: "amount", header: "Giá trị", cell: ({ row }) => formatDong(row.original.amount) }),
+    projectColumn.display({ id: "amount", header: "Giá trị dự án đã gồm VAT", cell: ({ row }) => formatDong(row.original.amount) }),
+    projectColumn.display({ id: "advance", header: "Tạm ứng thỏa thuận", cell: ({ row }) => <ProjectPaymentStages project={row.original} kind="advance" /> }),
+    projectColumn.display({ id: "payment", header: "Thanh toán thỏa thuận", cell: ({ row }) => <ProjectPaymentStages project={row.original} kind="payment" /> }),
     projectColumn.display({ id: "actions", header: "Tác vụ", cell: ({ row: { original: item } }) => <div className="flex gap-2">
       <Button variant="outline" size="sm" asChild><Link href={projectHref("tien-do-thiet-ke", item.id)} prefetch={false}>Mở <ArrowRightIcon /></Link></Button>
       {!overview && item.canUpdate && <Button disabled={busy} size="sm" variant="outline" onClick={() => edit(item)}>Sửa</Button>}
@@ -56,11 +67,24 @@ export function FreelanceProjects({ workspace, overview, busy, execute }: {
 
   return (
     <div className="space-y-6">
-      {overview && <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Metric label="Dự án tham gia" detail={`${projects.filter(({ status }) => status === "active").length} đang thực hiện`}>{projects.length}</Metric>
-        <Metric label="Tổng giá trị thỏa thuận">{formatDong(overviewTotals.amount)}</Metric>
-        <Metric label="Tổng còn lại" detail="Sau các đợt đã nhận tiền">{formatDong(overviewTotals.outstanding)}</Metric>
-        <Metric label="Hồ sơ chưa nộp" detail={`${pending.filter((item) => submissionIsOverdue(item, today)).length} quá hạn`}>{pending.length}</Metric>
+      {overview && <div className="space-y-5">
+        <section aria-labelledby="freelance-team" className="space-y-2">
+          <h2 id="freelance-team" className="font-semibold">Toàn đội · Đã gồm VAT</h2>
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            <Metric label="Dự án tham gia" detail={`${projects.filter(({ status }) => status === "active").length} đang thực hiện`}>{projects.length}</Metric>
+            <Metric label="Giá trị thỏa thuận">{formatDong(team.agreed)}</Metric>
+            <Metric label="Đã nhận">{formatDong(team.received)}</Metric>
+            <Metric label="Còn lại">{formatDong(team.outstanding)}</Metric>
+          </div>
+        </section>
+        <section aria-labelledby="freelance-personal" className="space-y-2">
+          <h2 id="freelance-personal" className="font-semibold">Phần của tôi · Đã gồm VAT</h2>
+          <div className="grid gap-3 sm:grid-cols-3">
+            <Metric label="Giá trị theo tỷ lệ chia">{formatDong(personal.agreed)}</Metric>
+            <Metric label="Đã nhận">{formatDong(personal.received)}</Metric>
+            <Metric label="Còn lại">{formatDong(personal.outstanding)}</Metric>
+          </div>
+        </section>
       </div>}
       <section className="space-y-3" aria-label="Dự án thiết kế">
         <div className="flex flex-wrap items-center gap-2">
@@ -76,6 +100,7 @@ export function FreelanceProjects({ workspace, overview, busy, execute }: {
       </section>
       {overview && <section className="space-y-3" aria-label="Hồ sơ cần nộp">
         <h2 className="font-semibold">Hồ sơ cần nộp</h2>
+        <p className="text-sm text-muted-foreground">{pending.length} hồ sơ chưa nộp · {pending.filter((item) => submissionIsOverdue(item, today)).length} quá hạn</p>
         <WorkspaceTable label="Hồ sơ cần nộp" data={pending.map((item) => ({ ...item, id: `${item.project.id}:${item.id}` }))}
           empty="Chưa có hồ sơ chờ nộp."
           columns={[

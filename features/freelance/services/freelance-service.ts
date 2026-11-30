@@ -57,6 +57,9 @@ function projectChanges(project: FreelanceProject, command: Exclude<FreelanceCom
   const today = vietnamDay()
   switch (command.action) {
     case "save-project":
+      if (command.input.amount === 0 && project.payments.some(({ agreedPercent }) => agreedPercent)) {
+        throw new FreelanceError("Giá trị thỏa thuận dự án phải lớn hơn 0 khi đã có đợt thỏa thuận theo tỷ lệ.", 400)
+      }
       return command.input
     case "save-partner": {
       const partners = upsert(project.partners, command.input, command.entryId)
@@ -65,9 +68,21 @@ function projectChanges(project: FreelanceProject, command: Exclude<FreelanceCom
     }
     case "save-work":
       return { work: upsert(project.work, command.input, command.entryId) }
-    case "save-payment":
+    case "save-payment": {
       if (command.input.status === "received" && command.input.day > today) throw new FreelanceError("Ngày đã nhận tiền không được ở tương lai.", 400)
-      return { payments: upsert(project.payments, command.input, command.entryId) }
+      if (command.input.agreedPercent && project.amount <= 0) throw new FreelanceError("Hãy nhập giá trị thỏa thuận đã gồm VAT của dự án trước khi nhập tỷ lệ đợt.", 400)
+      const previous = project.payments.find(({ id }) => id === command.entryId)
+      const { agreedAmount, agreedPercent, ...input } = command.input
+      const legacyPlannedAmount = previous?.status === "planned" && !previous.agreedAmount && !previous.agreedPercent && input.status === "received"
+        ? previous.amount : 0
+      const hasNewAgreement = agreedAmount !== undefined || agreedPercent !== undefined
+      const payment = {
+        ...input,
+        agreedAmount: hasNewAgreement ? agreedAmount || (agreedPercent ? 0 : legacyPlannedAmount) : previous?.agreedAmount || legacyPlannedAmount,
+        agreedPercent: hasNewAgreement ? agreedPercent || 0 : previous?.agreedPercent || 0,
+      }
+      return { payments: upsert(project.payments, payment, command.entryId) }
+    }
     case "save-submission":
       if (command.input.submitted > today) throw new FreelanceError("Ngày nộp thực tế không được ở tương lai.", 400)
       return { submissions: upsert(project.submissions, command.input, command.entryId) }
