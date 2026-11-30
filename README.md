@@ -37,7 +37,7 @@ Mỗi nhóm có `data/` cho cấu hình và dữ liệu, `components/` cho giao 
 
 ### Kích hoạt Quản trị hệ thống
 
-1. Trong Firebase Authentication của `web-app-8d1b9`, xác minh địa chỉ `huuquang@admin.com` và lấy UID của chính tài khoản đó. Nếu dùng Email/Password, chạy `.\scripts\verify-super-admin-email.ps1` từ thư mục dự án, nhập mật khẩu qua lời nhắc ẩn, mở thư xác minh rồi chạy lại để lấy UID. Điền UID vào `FIREBASE_SUPER_ADMIN_UID` trong cấu hình máy chủ. Nếu vừa xác minh email, đăng xuất rồi đăng nhập lại để làm mới token.
+1. Trong Firebase Authentication của `web-app-8d1b9`, xác minh địa chỉ `huuquangcode@gmail.com` và lấy UID của chính tài khoản đó. Nếu dùng Email/Password, chạy `.\scripts\verify-super-admin-email.ps1` từ thư mục dự án, nhập mật khẩu qua lời nhắc ẩn, mở thư xác minh rồi chạy lại để lấy UID. Điền UID vào `FIREBASE_SUPER_ADMIN_UID` trong cấu hình máy chủ. Nếu vừa xác minh email, đăng xuất rồi đăng nhập lại để làm mới token.
 2. Service account trong `FIREBASE_SERVICE_ACCOUNT_JSON` cần quyền **Cloud Datastore User** và các quyền Authentication `firebaseauth.users.get`, `firebaseauth.users.create`, `firebaseauth.users.update` cho xác minh phiên, liệt kê, tạo và sửa tài khoản. Ưu tiên vai trò IAM tùy chỉnh chỉ gồm các quyền Authentication cần dùng. [Quyền Firebase Authentication trong Google Cloud IAM](https://docs.cloud.google.com/iam/docs/roles-permissions/firebaseauth)
 3. Áp dụng Rules và indexes bằng `firebase deploy --only firestore:rules,firestore:indexes --project web-app-8d1b9`. Nếu dự án đã có bucket Cloud Storage, áp dụng thêm `firebase deploy --only storage --project web-app-8d1b9`. Tệp TASK đi qua API và hiện lưu trong Firestore.
 4. Trên Vercel, đặt các biến máy chủ cho môi trường đích rồi redeploy. Đăng nhập bằng Super Admin, mở **Quản trị hệ thống → Phân quyền**, tạo vai trò và gán cho các tài khoản cần tiếp tục làm việc. Tài khoản hiện có giữ dữ liệu theo UID và sẽ ở trạng thái chờ cho đến khi được gán quyền.
@@ -76,7 +76,7 @@ $env:FIREBASE_SUPER_ADMIN_UID='<UID Super Admin trong Auth Emulator>'
 npm run dev -- --port 3001
 ```
 
-Để thử quản trị, tạo tài khoản `huuquang@admin.com` có email đã xác minh trong Auth Emulator và dùng UID của tài khoản mẫu làm biến trên. Các biến Emulator chỉ dùng cục bộ.
+Để thử quản trị, tạo tài khoản `huuquangcode@gmail.com` có email đã xác minh trong Auth Emulator và dùng UID của tài khoản mẫu làm biến trên. Các biến Emulator chỉ dùng cục bộ.
 
 ### Nhập dữ liệu SQLite cũ
 

@@ -8,7 +8,7 @@ import { taskRecordFilter } from "@/features/task/data/task-access"
 
 import { auditScopeKey, hasSystemItem, can, type Access, type AuditRow, type Grant, type Role, type Scope, type Settings, type Target } from "../data/access"
 
-export const superAdminEmail = "huuquang@admin.com"
+export const superAdminEmail = "huuquangcode@gmail.com"
 export const onlineWindowMs = 90_000
 export type AccountAccessDocument = { grants?: Grant[]; status?: "locked" | "deleted" | null; revoked?: boolean; sessionsAfter?: number }
 export const accountAccess = () => getAppFirestore().collection("accountAccess")

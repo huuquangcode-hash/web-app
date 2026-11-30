@@ -1,6 +1,6 @@
 ﻿$ErrorActionPreference = 'Stop'
 
-$email = 'huuquang@admin.com'
+$email = 'huuquangcode@gmail.com'
 $project = 'web-app-8d1b9'
 $envFile = Join-Path $PSScriptRoot '..\.env.local'
 $configJson = node "--env-file=$envFile" -e "console.log(JSON.stringify({ project: process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID, key: process.env.NEXT_PUBLIC_FIREBASE_API_KEY }))"
