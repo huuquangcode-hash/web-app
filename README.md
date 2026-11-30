@@ -35,21 +35,22 @@ Mỗi nhóm có `data/` cho cấu hình và dữ liệu, `components/` cho giao 
 
 Ứng dụng lưu công việc, danh mục, thành viên, tùy chọn, thông báo và tệp đính kèm trong database `(default)` của project `web-app-8d1b9`. Firebase Auth xác minh người dùng. API Next.js dùng Firebase Admin SDK và chỉ truy cập `taskWorkspaces/{uid}` của phiên đã xác minh. Tệp được lưu theo từng đoạn trong Firestore. Mỗi lần lưu có thể tải tối đa 4 tệp với tổng dung lượng 4 MiB để phù hợp giới hạn request của Vercel.
 
+### Kích hoạt Quản trị hệ thống
+
+1. Trong Firebase Authentication của `web-app-8d1b9`, xác minh địa chỉ `huuquang@admin.com` và lấy UID của chính tài khoản đó. Nếu dùng Email/Password, chạy `.\scripts\verify-super-admin-email.ps1` từ thư mục dự án, nhập mật khẩu qua lời nhắc ẩn, mở thư xác minh rồi chạy lại để lấy UID. Điền UID vào `FIREBASE_SUPER_ADMIN_UID` trong cấu hình máy chủ. Nếu vừa xác minh email, đăng xuất rồi đăng nhập lại để làm mới token.
+2. Service account trong `FIREBASE_SERVICE_ACCOUNT_JSON` cần quyền **Cloud Datastore User** và các quyền Authentication `firebaseauth.users.get`, `firebaseauth.users.create`, `firebaseauth.users.update` cho xác minh phiên, liệt kê, tạo và sửa tài khoản. Ưu tiên vai trò IAM tùy chỉnh chỉ gồm các quyền Authentication cần dùng. [Quyền Firebase Authentication trong Google Cloud IAM](https://docs.cloud.google.com/iam/docs/roles-permissions/firebaseauth)
+3. Áp dụng Rules và indexes bằng `firebase deploy --only firestore:rules,firestore:indexes --project web-app-8d1b9`. Nếu dự án đã có bucket Cloud Storage, áp dụng thêm `firebase deploy --only storage --project web-app-8d1b9`. Tệp TASK đi qua API và hiện lưu trong Firestore.
+4. Trên Vercel, đặt các biến máy chủ cho môi trường đích rồi redeploy. Đăng nhập bằng Super Admin, mở **Quản trị hệ thống → Phân quyền**, tạo vai trò và gán cho các tài khoản cần tiếp tục làm việc. Tài khoản hiện có giữ dữ liệu theo UID và sẽ ở trạng thái chờ cho đến khi được gán quyền.
+
+Mục **Tài khoản** ghi nhận trực tuyến từ tín hiệu định kỳ của trang dashboard trong 90 giây gần nhất. Đăng xuất xóa tín hiệu của phiên hiện tại. Xóa tài khoản trên giao diện là xóa mềm, giữ UID và dữ liệu để phục hồi. Thành viên đặt mật khẩu qua liên kết tự phục vụ trên trang đăng nhập.
+
 ### Cấu hình dữ liệu thật
 
 1. Trong Firebase Console của `web-app-8d1b9`, mở **Firestore Database** và tạo database `(default)` ở chế độ Standard / Firestore Native nếu chưa có.
 2. Trong Google Cloud IAM, cấp cho service account của ứng dụng quyền **Cloud Datastore User** (`roles/datastore.user`). Tạo khóa JSON cho tài khoản theo quy trình của dự án.
 3. Giữ các biến `NEXT_PUBLIC_FIREBASE_*` hiện có. Đặt khóa trong biến phía máy chủ `FIREBASE_SERVICE_ACCOUNT_JSON`. Trong `.env.local`, đặt JSON trên một dòng, bao quanh bằng dấu nháy đơn. Trên Vercel, nhập JSON trực tiếp vào **Settings → Environment Variables → Production** rồi triển khai lại. Giữ khóa ngoài Git và tránh dùng tiền tố `NEXT_PUBLIC_`.
 
-Trình duyệt gọi API Next.js. Trong **Firestore Database → Rules**, có thể chặn truy cập trực tiếp tới dữ liệu TASK bằng quy tắc sau trong khối `match /databases/{database}/documents` hiện có:
-
-```text
-match /taskWorkspaces/{document=**} {
-  allow read, write: if false;
-}
-```
-
-Giữ các quy tắc đang dùng cho collection khác và kiểm tra các quy tắc rộng có thể cấp quyền chồng lên đường dẫn này. Firebase Admin SDK dùng IAM. File `firestore.rules` là cấu hình tối thiểu dùng khi kiểm thử dự án này.
+Trình duyệt gọi API Next.js. Rules trong dự án chặn truy cập trực tiếp từ SDK phía trình duyệt. Firebase Admin SDK dùng IAM. API kiểm tra vai trò và phạm vi trên từng yêu cầu.
 
 ### Chạy cục bộ
 
@@ -62,17 +63,20 @@ npm run dev -- --port 3001
 Mở [localhost:3001](http://localhost:3001/login), đăng nhập và vào **Nhiệm vụ - TASK**. Để thử tách biệt dữ liệu cloud, chạy Firebase CLI với Java 21 trở lên trong terminal thứ nhất:
 
 ```powershell
-firebase emulators:start --only firestore --project web-app-8d1b9
+firebase emulators:start --only auth,firestore --project web-app-8d1b9
 ```
 
 Trong terminal thứ hai:
 
 ```powershell
 $env:FIRESTORE_EMULATOR_HOST='127.0.0.1:8080'
+$env:FIREBASE_AUTH_EMULATOR_HOST='127.0.0.1:9099'
+$env:NEXT_PUBLIC_FIREBASE_AUTH_EMULATOR_URL='http://127.0.0.1:9099'
+$env:FIREBASE_SUPER_ADMIN_UID='<UID Super Admin trong Auth Emulator>'
 npm run dev -- --port 3001
 ```
 
-Phiên Emulator vẫn dùng Firebase Auth hiện có để xác minh người dùng. Biến `FIRESTORE_EMULATOR_HOST` chỉ dùng cục bộ.
+Để thử quản trị, tạo tài khoản `huuquang@admin.com` có email đã xác minh trong Auth Emulator và dùng UID của tài khoản mẫu làm biến trên. Các biến Emulator chỉ dùng cục bộ.
 
 ### Nhập dữ liệu SQLite cũ
 

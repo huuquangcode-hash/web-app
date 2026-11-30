@@ -34,6 +34,7 @@ import { cn } from "@/lib/utils"
 import { taskAppearance } from "@/features/task/components/task-badges"
 import { useTaskWorkspace } from "@/features/task/components/task-workspace-provider"
 import { matchesTaskList } from "@/features/task/data/task-lists"
+import type { DashboardLinks } from "@/features/system/services/access-store"
 
 const sectionIcons = {
   "tong-quan": LayoutDashboardIcon,
@@ -49,9 +50,10 @@ const taskCountTones = {
   "sap-toi": "soon",
   "qua-han": "overdue",
   "hoan-thanh": "done",
+  "ke-hoach": "week",
 } as const
 
-export function NavMain() {
+export function NavMain({ links }: { links: DashboardLinks }) {
   const pathname = usePathname()
   const { isMobile, setOpen, setOpenMobile, state } = useSidebar()
   const activeSection = pathname === "/dashboard" ? "tong-quan" : pathname.split("/")[2]
@@ -72,6 +74,13 @@ export function NavMain() {
       <SidebarGroup>
         <SidebarMenu className="gap-1">
           {dashboardNavigation.map((section) => {
+            const items = section.items.filter((item) => {
+              if (section.id === "tong-quan") return item.id === "dashboard" || links.task
+              if (section.id === "quan-tri") return links.system.includes(item.id)
+              if (section.id === "task") return links.task
+              return links.scopes.includes(section.id)
+            })
+            if (!items.length) return null
             const Icon = sectionIcons[section.id]
 
             return (
@@ -103,7 +112,7 @@ export function NavMain() {
                   </CollapsibleTrigger>
                   <CollapsibleContent>
                     <SidebarMenuSub className="mt-1 gap-0.5">
-                      {section.items.map((item) => {
+                      {items.map((item) => {
                         const href = dashboardHref(section.id, item.id)
                         const current = pathname === href
                         const indicator = section.id === "task" ? taskCounts.get(item.id) : undefined

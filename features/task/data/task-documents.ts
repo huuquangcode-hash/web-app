@@ -4,7 +4,7 @@ import type { Attachment, NamedItem, Task, TaskNotification } from "./task-schem
 
 export type TaskWorkspaceDocument = { warningDays: number }
 export type TaskOptionDocument = NamedItem
-export type TaskDocument = Omit<Task, "id">
+export type TaskDocument = Omit<Task, "id"> & { deletedAt?: string | null }
 export type TaskNotificationDocument = Omit<TaskNotification, "id"> & { sortKey: string }
 export type TaskAttachmentDocument = Omit<Attachment, "id"> & { taskId: string; blobId: string }
 export type TaskBlobDocument = { references: number; chunkCount: number }

@@ -1,10 +1,12 @@
 import { notFound } from "next/navigation"
+import { can, type Access } from "@/features/system/data/access"
+import { taskRecordFilter } from "../data/task-access"
 
 import { statuses } from "../data/task-schema"
 import { getTaskModule } from "../services/task-service"
 import { TaskWorkspace } from "./task-workspace"
 
-export function TaskModule({ itemId, filters }: { itemId: string; filters?: Record<string, string | string[] | undefined> }) {
+export function TaskModule({ itemId, filters, access }: { itemId: string; access: Access; filters?: Record<string, string | string[] | undefined> }) {
   const item = getTaskModule(itemId)
   if (!item) notFound()
   const status = filters?.["trang-thai"]
@@ -12,6 +14,20 @@ export function TaskModule({ itemId, filters }: { itemId: string; filters?: Reco
   const deadlineFilter = filters?.han === "today" || filters?.han === "upcoming" ? filters.han : ""
 
   return (
-    <TaskWorkspace key={itemId} view={item.id} title={item.title} statusFilter={statusFilter} deadlineFilter={deadlineFilter} />
+    <TaskWorkspace key={itemId} view={item.id} title={item.title} statusFilter={statusFilter} deadlineFilter={deadlineFilter}
+      permissions={{
+        create: can(access, "create", { scope: "personal" }),
+        settings: can(access, "settings.manage", { scope: "personal" }),
+        members: can(access, "members.manage", { scope: "personal" }),
+        export: can(access, "export", { scope: "personal" }),
+        removeFile: can(access, "delete.permanent", { scope: "personal" }),
+        update: can(access, "update", { scope: "personal" }),
+        delete: can(access, "delete", { scope: "personal" }),
+        updateRecords: taskRecordFilter(access, "update") ?? [],
+        deleteRecords: taskRecordFilter(access, "delete") ?? [],
+        exportRecords: taskRecordFilter(access, "export") ?? [],
+        removeFileRecords: taskRecordFilter(access, "delete.permanent") ?? [],
+      }}
+    />
   )
 }

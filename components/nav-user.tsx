@@ -56,7 +56,7 @@ function UserIdentity({ user }: { user: NavUserProfile }) {
   )
 }
 
-export function NavUser({ user }: { user: NavUserProfile }) {
+export function NavUser({ user, showNotifications }: { user: NavUserProfile; showNotifications: boolean }) {
   const { isMobile, setOpenMobile } = useSidebar()
   const [operation, setOperation] = useState<"switch" | "logout" | null>(null)
 
@@ -142,7 +142,7 @@ export function NavUser({ user }: { user: NavUserProfile }) {
             <DropdownMenuSeparator />
             <DropdownMenuGroup>
               <DropdownMenuItem asChild onSelect={closeMobileSidebar}>
-                <Link href={dashboardHref("quan-tri", "tai-khoan")} prefetch={false}>
+                <Link href="/dashboard/ho-so" prefetch={false}>
                   <BadgeCheckIcon />
                   Tài khoản
                 </Link>
@@ -152,12 +152,12 @@ export function NavUser({ user }: { user: NavUserProfile }) {
                 />
                 Thanh toán
               </DropdownMenuItem>
-              <DropdownMenuItem asChild onSelect={closeMobileSidebar}>
+              {showNotifications && <DropdownMenuItem asChild onSelect={closeMobileSidebar}>
                 <Link href={dashboardHref("tong-quan", "thong-bao-nhac-viec")} prefetch={false}>
                   <BellIcon />
                   Thông báo
                 </Link>
-              </DropdownMenuItem>
+              </DropdownMenuItem>}
             </DropdownMenuGroup>
             <DropdownMenuSeparator />
             <DropdownMenuItem onSelect={handleSwitchAccount} disabled={operation !== null}>

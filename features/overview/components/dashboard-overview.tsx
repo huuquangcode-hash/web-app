@@ -13,6 +13,7 @@ import Link from "next/link"
 import { SiteHeader } from "@/components/site-header"
 import { Card, CardContent } from "@/components/ui/card"
 import { dashboardHref, dashboardNavigation } from "@/lib/dashboard-navigation"
+import type { DashboardLinks } from "@/features/system/services/access-store"
 
 import { getOverviewActivities } from "../services/overview-service"
 
@@ -30,8 +31,13 @@ const workspaceIcons = {
   "quan-tri": SettingsIcon,
 }
 
-export function DashboardOverview() {
+export function DashboardOverview({ links }: { links: DashboardLinks }) {
   const [overview, ...sections] = dashboardNavigation
+  const visibleSections = sections.filter((section) => {
+    if (section.id === "task") return links.task
+    if (section.id === "quan-tri") return links.system.length > 0
+    return links.scopes.includes(section.id)
+  })
 
   return (
     <>
@@ -44,7 +50,7 @@ export function DashboardOverview() {
           </p>
         </div>
 
-        <section aria-labelledby="activity-heading" className="space-y-3">
+        {links.task && <section aria-labelledby="activity-heading" className="space-y-3">
           <h2 id="activity-heading" className="text-base font-semibold">Việc cần theo dõi</h2>
           <div className="grid gap-3 @min-[42rem]/main:grid-cols-3">
             {getOverviewActivities().map(({ id, title, description }) => {
@@ -70,14 +76,14 @@ export function DashboardOverview() {
               )
             })}
           </div>
-        </section>
+        </section>}
 
         <section aria-labelledby="workspace-heading" className="space-y-3">
           <h2 id="workspace-heading" className="text-base font-semibold">Các khu vực quản lý</h2>
           <div className="grid gap-3 sm:grid-cols-2">
-            {sections.map((section) => {
+            {visibleSections.map((section) => {
               const Icon = workspaceIcons[section.id]
-              const item = section.items[0]
+              const item = section.id === "quan-tri" ? section.items.find(({ id }) => links.system.includes(id))! : section.items[0]
 
               return (
                 <Link

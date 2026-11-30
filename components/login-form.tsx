@@ -7,6 +7,7 @@ import {
   type User,
   type UserCredential,
 } from "firebase/auth"
+import Link from "next/link"
 import { useEffect, useState, type FormEvent } from "react"
 
 import { Button } from "@/components/ui/button"
@@ -37,6 +38,7 @@ async function openDashboard(user: User, isActive = () => true) {
 }
 
 function getSignInError(error: unknown) {
+  if (error instanceof Error && error.message.startsWith("Tài khoản đã bị khóa")) return error.message
   switch (error instanceof FirebaseError ? error.code : undefined) {
     case "auth/invalid-credential":
     case "auth/invalid-login-credentials":
@@ -87,10 +89,10 @@ export function LoginForm({
       }
     }
 
-    void restoreSession().catch(() => {
+    void restoreSession().catch((error) => {
       if (!active) return
       setPending(null)
-      setError("Unable to restore your session. Please sign in again.")
+      setError(getSignInError(error))
     })
 
     return () => { active = false }
@@ -166,12 +168,12 @@ export function LoginForm({
               <Field>
                 <div className="flex items-center">
                   <FieldLabel htmlFor="password">Password</FieldLabel>
-                  <a
-                    href="#"
+                  <Link
+                    href="/login/dat-mat-khau"
                     className="ml-auto text-sm underline-offset-4 hover:underline"
                   >
                     Forgot your password?
-                  </a>
+                  </Link>
                 </div>
                 <Input
                   id="password"

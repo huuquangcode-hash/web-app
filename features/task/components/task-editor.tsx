@@ -21,12 +21,17 @@ import { blankTask, priorities, repeats, statuses, taskSchema, type NamedItem, t
 export type ScheduleAnchor = "startDate" | "deadline"
 export type TaskEditorSelection = { task?: TaskView; day?: string; reschedule?: ScheduleAnchor }
 
-export function TaskEditor({ selection, categories, members, today, busy, onClose, onSave, onDelete, onCopy }: {
+export function TaskEditor({ selection, categories, members, today, busy, editable, canCopy, canDelete, canDownload, canRemoveFile, onClose, onSave, onDelete, onCopy }: {
   selection: TaskEditorSelection
   categories: NamedItem[]
   members: NamedItem[]
   today: string
   busy: boolean
+  editable: boolean
+  canCopy: boolean
+  canDelete: boolean
+  canDownload: boolean
+  canRemoveFile: boolean
   onClose: () => void
   onSave: (input: TaskInput, files: File[], removed: string[]) => Promise<void>
   onDelete: () => Promise<void>
@@ -83,6 +88,7 @@ export function TaskEditor({ selection, categories, members, today, busy, onClos
   }
 
   async function save(input: TaskInput) {
+    if (!editable) return
     if (attachments.length + files.length > maxAttachmentCount) {
       setFileError("Mỗi công việc được đính kèm tối đa 4 tệp.")
       return
@@ -98,7 +104,7 @@ export function TaskEditor({ selection, categories, members, today, busy, onClos
           <SheetDescription>{task ? task.id : "Nhập thông tin để thêm vào kế hoạch."}</SheetDescription>
         </SheetHeader>
         <form className="space-y-5 p-4" noValidate onSubmit={handleSubmit(save)}>
-          <fieldset disabled={busy} className="space-y-5">
+          <fieldset disabled={busy || !editable} className="space-y-5">
             {reschedule && scheduleDate && (
               <Field>
                 <FieldLabel htmlFor={`${prefix}-move`}>Chuyển lịch sang ngày</FieldLabel>
@@ -195,11 +201,11 @@ export function TaskEditor({ selection, categories, members, today, busy, onClos
               <FieldError>{fileError}</FieldError>
               {attachments.map((file) => (
                 <div key={file.id} className="flex items-center gap-2 text-sm">
-                  <a className="flex-1 truncate underline" href={`/api/tasks/attachments/${file.id}`}>{file.name}</a>
-                  <Button type="button" variant="ghost" size="sm" onClick={() => {
+                  {canDownload ? <a className="flex-1 truncate underline" href={`/api/tasks/attachments/${file.id}`}>{file.name}</a> : <span className="flex-1 truncate">{file.name}</span>}
+                  {editable && canRemoveFile && <Button type="button" variant="ghost" size="sm" onClick={() => {
                     setRemoved((ids) => [...ids, file.id])
                     setFileError("")
-                  }}>Bỏ tệp</Button>
+                  }}>Bỏ tệp</Button>}
                 </div>
               ))}
             </Field>
@@ -213,16 +219,17 @@ export function TaskEditor({ selection, categories, members, today, busy, onClos
               </dl>
             )}
 
-            <div className="flex flex-wrap gap-2">
-              <Button type="submit">Lưu công việc</Button>
+          </fieldset>
+          <fieldset disabled={busy} className="flex flex-wrap gap-2">
+              {editable && <Button type="submit">Lưu công việc</Button>}
               <Button type="button" variant="outline" onClick={onClose}>Đóng</Button>
-              {task && <Button type="button" variant="outline" onClick={() => void onCopy()}>Sao chép</Button>}
-              {task && <Button type="button" variant="outline" onClick={() => {
+              {task && canCopy && <Button type="button" variant="outline" onClick={() => void onCopy()}>Sao chép</Button>}
+              {task && editable && <Button type="button" variant="outline" onClick={() => {
                 setValue("status", task.status === "done" ? "todo" : "done")
                 setValue("progress", task.status === "done" ? 0 : 100)
                 void handleSubmit(save)()
               }}>{task.status === "done" ? "Mở lại" : "Đánh dấu hoàn thành"}</Button>}
-              {task && (
+              {task && canDelete && (
                 <AlertDialog>
                   <AlertDialogTrigger asChild>
                     <Button type="button" variant="destructive">Xóa</Button>
@@ -230,7 +237,7 @@ export function TaskEditor({ selection, categories, members, today, busy, onClos
                   <AlertDialogContent>
                     <AlertDialogHeader>
                       <AlertDialogTitle>Xóa công việc?</AlertDialogTitle>
-                      <AlertDialogDescription>Công việc và các tệp đính kèm sẽ bị xóa.</AlertDialogDescription>
+                      <AlertDialogDescription>Công việc và các tệp đính kèm sẽ được chuyển vào thùng rác.</AlertDialogDescription>
                     </AlertDialogHeader>
                     <AlertDialogFooter>
                       <AlertDialogCancel>Hủy</AlertDialogCancel>
@@ -239,7 +246,6 @@ export function TaskEditor({ selection, categories, members, today, busy, onClos
                   </AlertDialogContent>
                 </AlertDialog>
               )}
-            </div>
           </fieldset>
           {busy && <p role="status" className="text-sm text-muted-foreground">Đang cập nhật…</p>}
         </form>

@@ -81,11 +81,14 @@ export async function cleanTaskBlobs(expired: { ref: DocumentReference; chunkCou
   }
 }
 
-export async function readAttachment(workspace: DocumentReference, id: string) {
+export async function readAttachment(workspace: DocumentReference, id: string, allowed: (taskId: string) => boolean) {
   const db = getAppFirestore()
   return db.runTransaction(async (tx) => {
     const attachment = (await tx.get(workspace.collection("attachments").doc(id))).data() as TaskAttachmentDocument | undefined
     if (!attachment) return
+    if (!allowed(attachment.taskId)) return { denied: true as const, taskId: attachment.taskId }
+    const task = await tx.get(workspace.collection("tasks").doc(attachment.taskId))
+    if (!task.exists || task.get("deletedAt")) return
     const blob = workspace.collection("blobs").doc(attachment.blobId)
     const metadata = (await tx.get(blob)).data() as TaskBlobDocument | undefined
     if (!metadata?.chunkCount) throw new Error("Firestore TASK attachment chunks are missing")

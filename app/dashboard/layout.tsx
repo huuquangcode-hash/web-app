@@ -1,9 +1,10 @@
-import { connection } from "next/server"
 import { Suspense, type CSSProperties, type ReactNode } from "react"
 
 import { AppSidebar } from "@/components/app-sidebar"
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar"
 import { TaskWorkspaceProvider } from "@/features/task/components/task-workspace-provider"
+import { Presence } from "@/features/system/components/presence"
+import { dashboardLinks, getSystemSettings } from "@/features/system/services/access-store"
 
 import { requireDashboardUser } from "./session"
 
@@ -16,8 +17,9 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
 }
 
 async function DashboardShell({ children }: { children: ReactNode }) {
-  await connection()
-  const { uid, name, email, avatar } = await requireDashboardUser()
+  const { uid, name, email, avatar, access } = await requireDashboardUser()
+  const links = dashboardLinks(access)
+  const settings = await getSystemSettings("system")
 
   return (
     <SidebarProvider
@@ -25,7 +27,8 @@ async function DashboardShell({ children }: { children: ReactNode }) {
       style={{ "--sidebar-width": "20rem", "--header-height": "3rem" } as CSSProperties}
     >
       <TaskWorkspaceProvider key={uid}>
-        <AppSidebar variant="inset" user={{ name, email, avatar }} />
+        <Presence uid={uid} state={access.state} />
+        <AppSidebar variant="inset" user={{ name, email, avatar }} links={links} workspaceName={settings?.name || "Không gian làm việc"} />
         <SidebarInset className="@container/main min-w-0">{children}</SidebarInset>
       </TaskWorkspaceProvider>
     </SidebarProvider>

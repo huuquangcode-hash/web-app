@@ -7,22 +7,22 @@ import { OverviewModule } from "@/features/overview/components/overview-module"
 import { PersonalModule } from "@/features/personal/components/personal-module"
 import type { DashboardProfile } from "@/features/shared/components/profile-details"
 import { SystemModule } from "@/features/system/components/system-module"
+import { can, hasSystemItem } from "@/features/system/data/access"
 import { TaskModule } from "@/features/task/components/task-module"
+import { taskRecordFilter } from "@/features/task/data/task-access"
 import { dashboardHref, dashboardNavigation, type DashboardSectionId } from "@/lib/dashboard-navigation"
 
 import { requireDashboardUser } from "../../session"
 
-const modulePages: Record<DashboardSectionId, ComponentType<{
+const modulePages: Record<Exclude<DashboardSectionId, "task" | "quan-tri">, ComponentType<{
   itemId: string
   profile: DashboardProfile
   filters?: Record<string, string | string[] | undefined>
 }>> = {
   "tong-quan": OverviewModule,
   personal: PersonalModule,
-  task: TaskModule,
   company: CompanyModule,
   freelance: FreelanceModule,
-  "quan-tri": SystemModule,
 }
 
 const taskShortcuts = new Map([
@@ -63,9 +63,17 @@ async function DashboardSection({
   if (taskShortcut) redirect(taskShortcut)
 
   const section = dashboardNavigation.find((entry) => entry.id === sectionId)
-  if (!section) notFound()
+  if (!section || !section.items.some(({ id }) => id === itemId)) notFound()
+  if (section.id === "quan-tri") {
+    if (!hasSystemItem(profile.access, itemId)) notFound()
+    return <SystemModule itemId={itemId} access={profile.access} />
+  }
+  if (section.id === "task") {
+    if (taskRecordFilter(profile.access, "read")?.length === 0) notFound()
+    return <TaskModule itemId={itemId} filters={await searchParams} access={profile.access} />
+  }
+  if (section.id !== "tong-quan" && !can(profile.access, "read", { scope: section.id })) notFound()
 
   const ModulePage = modulePages[section.id]
-  const filters = section.id === "task" ? await searchParams : undefined
-  return <ModulePage itemId={itemId} profile={profile} filters={filters} />
+  return <ModulePage itemId={itemId} profile={profile} />
 }

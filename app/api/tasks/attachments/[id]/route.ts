@@ -1,5 +1,8 @@
 import type { NextRequest } from "next/server"
 
+import { can } from "@/features/system/data/access"
+import { getAccess, writeAudit } from "@/features/system/services/access-store"
+import { taskRecordFilter, taskScope } from "@/features/task/data/task-access"
 import { taskIdSchema } from "@/features/task/data/task-commands"
 import { taskError, taskFirestoreError, taskRequestUser } from "@/features/task/services/task-request"
 import { getTaskAttachment } from "@/features/task/services/task-store"
@@ -11,7 +14,19 @@ export async function GET(request: NextRequest, { params }: RouteContext<"/api/t
   if (!taskIdSchema.safeParse(id).success) return taskError("Không tìm thấy tệp.", 404)
 
   try {
-    const file = await getTaskAttachment(user.uid, id)
+    const access = await getAccess(user)
+    if (taskRecordFilter(access, "read")?.length === 0 || taskRecordFilter(access, "export")?.length === 0) {
+      await writeAudit(user.uid, "task.download", id, taskScope, "denied").catch(console.error)
+      return taskError("Bạn chưa được cấp quyền tải tệp.", 403)
+    }
+    const file = await getTaskAttachment(user.uid, id, (record) => {
+      const target = { ...taskScope, record }
+      return can(access, "read", target) && can(access, "export", target)
+    })
+    if (file?.denied) {
+      await writeAudit(user.uid, "task.download", id, { ...taskScope, record: file.taskId }, "denied").catch(console.error)
+      return taskError("Không tìm thấy tệp.", 404)
+    }
     if (!file) return taskError("Không tìm thấy tệp.", 404)
     const body = new ReadableStream<Uint8Array>({
       start(controller) {

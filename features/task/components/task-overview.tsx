@@ -17,11 +17,12 @@ const dashboardBase = "/dashboard/task/"
 
 const deadlineRank = { overdue: 0, today: 1, soon: 2, week: 3, later: 4, none: 5, completed: 6 }
 
-export function TaskOverview({ workspace, busy, onOpen, execute }: {
+export function TaskOverview({ workspace, busy, onOpen, execute, canMarkRead }: {
   workspace: TaskWorkspace
   busy: boolean
   onOpen: (task: TaskView) => void
   execute: (command: TaskCommand) => Promise<boolean>
+  canMarkRead: boolean
 }) {
   const { tasks, warningDays, notifications, unreadCount } = workspace
   const count = (test: (task: TaskView) => boolean) => tasks.filter(test).length
@@ -81,7 +82,7 @@ export function TaskOverview({ workspace, busy, onOpen, execute }: {
           <CardContent className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 id="nhac-viec" className="flex items-center gap-2 font-semibold"><BellIcon className="size-4" /> Nhắc việc {unreadCount > 0 && <Badge variant="secondary">{unreadCount} chưa xem</Badge>}</h2>
-              {unreadCount > 0 && <Button size="sm" variant="ghost" disabled={busy} onClick={() => void execute({ action: "read" })}><CheckCheckIcon /> Đọc tất cả</Button>}
+              {canMarkRead && unreadCount > 0 && <Button size="sm" variant="ghost" disabled={busy} onClick={() => void execute({ action: "read" })}><CheckCheckIcon /> Đọc tất cả</Button>}
             </div>
             {notifications.length ? <ul className="max-h-96 divide-y overflow-y-auto">
               {notifications.map((notice) => {
@@ -91,7 +92,7 @@ export function TaskOverview({ workspace, busy, onOpen, execute }: {
                     {task ? <Button variant="link" title={notice.message} className="h-auto max-w-full justify-start overflow-hidden px-0 text-left whitespace-normal [display:-webkit-box] [-webkit-box-orient:vertical] [-webkit-line-clamp:2]" onClick={() => onOpen(task)}>{notice.message}</Button> : <p className="line-clamp-2">{notice.message}</p>}
                     <p className="text-xs text-muted-foreground">{formatInstant(notice.createdAt)}</p>
                   </div>
-                  {!notice.readAt && <Button size="sm" variant="outline" disabled={busy} onClick={() => void execute({ action: "read", id: notice.id })}>Đã xem</Button>}
+                  {canMarkRead && !notice.readAt && <Button size="sm" variant="outline" disabled={busy} onClick={() => void execute({ action: "read", id: notice.id })}>Đã xem</Button>}
                 </li>
               })}
             </ul> : <p className="text-muted-foreground">Chưa có thông báo nhắc việc.</p>}

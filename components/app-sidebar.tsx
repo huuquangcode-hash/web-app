@@ -3,6 +3,7 @@
 import { PanelsTopLeftIcon } from "lucide-react"
 import Link from "next/link"
 import type { ComponentProps } from "react"
+import type { DashboardLinks } from "@/features/system/services/access-store"
 
 import { NavMain } from "@/components/nav-main"
 import { NavUser, type NavUserProfile } from "@/components/nav-user"
@@ -20,8 +21,10 @@ import {
 
 export function AppSidebar({
   user,
+  links,
+  workspaceName,
   ...props
-}: ComponentProps<typeof Sidebar> & { user: NavUserProfile }) {
+}: ComponentProps<typeof Sidebar> & { user: NavUserProfile; links: DashboardLinks; workspaceName: string }) {
   const { isMobile, setOpenMobile } = useSidebar()
 
   return (
@@ -29,24 +32,24 @@ export function AppSidebar({
       <SidebarHeader>
         <SidebarMenu>
           <SidebarMenuItem>
-            <SidebarMenuButton asChild size="lg" tooltip="Không gian làm việc">
+            <SidebarMenuButton asChild size="lg" tooltip={workspaceName}>
               <Link href="/dashboard" prefetch={false} onClick={() => {
                 if (isMobile) setOpenMobile(false)
               }}>
                 <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-sidebar-primary text-sidebar-primary-foreground">
                   <PanelsTopLeftIcon aria-hidden="true" />
                 </span>
-                <span className="truncate font-semibold">Không gian làm việc</span>
+                <span className="truncate font-semibold">{workspaceName}</span>
               </Link>
             </SidebarMenuButton>
           </SidebarMenuItem>
         </SidebarMenu>
       </SidebarHeader>
       <SidebarContent>
-        <NavMain />
+        <NavMain links={links} />
       </SidebarContent>
       <SidebarFooter>
-        <NavUser user={user} />
+        <NavUser user={user} showNotifications={links.task} />
       </SidebarFooter>
       <SidebarRail />
     </Sidebar>

@@ -1,9 +1,10 @@
 import "server-only"
 
 import { randomUUID } from "node:crypto"
-import { FieldValue, type DocumentReference, type QueryDocumentSnapshot, type Transaction } from "firebase-admin/firestore"
+import { FieldPath, FieldValue, type DocumentReference, type QueryDocumentSnapshot, type Transaction } from "firebase-admin/firestore"
 
 import { getAppFirestore } from "@/lib/firestore-admin"
+import { getSystemSettings, logTransaction } from "@/features/system/services/access-store"
 
 import { addDays, daysBetween, deadlineBucket, latestReminder, vietnamDay, vietnamInstant } from "../data/task-dates"
 import {
@@ -72,7 +73,7 @@ async function materializeReminders(workspace: DocumentReference, rows: QueryDoc
   const notifications = workspace.collection("notifications")
   const candidates = rows.flatMap((row) => {
     const task = row.data() as TaskDocument
-    return reminderEvents(task, today, now).map(({ key, message }) => ({
+    return (task.deletedAt ? [] : reminderEvents(task, today, now)).map(({ key, message }) => ({
       taskRef: row.ref,
       updatedAt: task.updatedAt,
       ref: notifications.doc(taskDocumentKey(row.id, key)),
@@ -109,57 +110,87 @@ async function materializeReminders(workspace: DocumentReference, rows: QueryDoc
 export async function processTaskReminders(now = new Date()) {
   const workspaces = await getAppFirestore().collection(taskWorkspacesCollection).listDocuments()
   let created = 0
+  const reminders = await remindersEnabled()
   for (const workspace of workspaces) {
     const [tasks, expired] = await Promise.all([
       workspace.collection("tasks").where("status", "in", ["todo", "doing", "paused"]).get(),
       workspace.collection("blobs").where("references", "==", 0).limit(100).get(),
     ])
-    created += await materializeReminders(workspace, tasks.docs, now)
+    if (reminders) created += await materializeReminders(workspace, tasks.docs, now)
     if (!expired.empty) await cleanTaskBlobs(expired.docs.map((doc) => ({ ref: doc.ref, chunkCount: doc.get("chunkCount") })))
   }
   return created
 }
 
-export async function getTaskWorkspace(owner: string, now = new Date()): Promise<TaskWorkspace> {
+async function remindersEnabled() {
+  const settings = await Promise.all([getSystemSettings("system"), getSystemSettings("personal")])
+  return settings.every((value) => value?.notifications !== false)
+}
+
+export async function getTaskWorkspace(owner: string, now = new Date(), access: { read: string[] | null; restore: string[] | null } = { read: null, restore: [] }): Promise<TaskWorkspace> {
   const workspace = workspaceRef(owner)
   const settings = await ensureWorkspace(workspace)
-  const [rows, categories, members] = await Promise.all([
-    workspace.collection("tasks").orderBy("createdAt", "desc").get(),
+  const tasks = workspace.collection("tasks")
+  const [visible, categories, members] = await Promise.all([
+    access.read === null
+      ? tasks.orderBy("createdAt", "desc").get().then((rows) => rows.docs)
+      : Promise.all(splitBatches(access.read).map((ids) => tasks.where(FieldPath.documentId(), "in", ids).get()))
+        .then((rows) => rows.flatMap((row) => row.docs).sort((a, b) => String(b.get("createdAt")).localeCompare(String(a.get("createdAt"))))),
     optionsCollection(workspace, "category").get(),
     optionsCollection(workspace, "member").get(),
   ])
-  await materializeReminders(workspace, rows.docs, now)
+  const visibleIds = new Set(visible.filter((row) => !row.get("deletedAt")).map((row) => row.id))
+  if (visible.length && await remindersEnabled()) await materializeReminders(workspace, visible, now)
   const notifications = workspace.collection("notifications")
-  const [notices, unread] = await Promise.all([
-    notifications.orderBy("sortKey", "desc").limit(100).get(),
-    notifications.where("readAt", "==", null).count().get(),
-  ])
+  const matching = access.read === null ? [notifications] :
+    splitBatches([...visibleIds]).map((ids) => notifications.where("taskId", "in", ids))
+  const reads = await Promise.all(matching.map((query) => Promise.all([
+    query.orderBy("sortKey", "desc").limit(100).get(),
+    query.where("readAt", "==", null).count().get(),
+  ])))
+  const notices = reads.flatMap(([page]) => page.docs)
+    .sort((a, b) => String(b.get("sortKey")).localeCompare(String(a.get("sortKey")))).slice(0, 100)
   const today = vietnamDay(now)
   const namedOptions = (docs: QueryDocumentSnapshot[]) => docs.map((doc) => {
     const { id, name } = doc.data() as TaskOptionDocument
     return { id, name }
   })
-  const categoryIds = new Set(categories.docs.map((category) => category.id))
+  const categoryRefs = new Set(visible.filter((row) => visibleIds.has(row.id)).map((row) => row.get("categoryId")))
+  const memberRefs = new Set(visible.filter((row) => visibleIds.has(row.id)).map((row) => row.get("assigneeId")))
+  const allowedCategories = access.read === null ? categories.docs : categories.docs.filter((row) => categoryRefs.has(row.id))
+  const allowedMembers = access.read === null ? members.docs : members.docs.filter((row) => memberRefs.has(row.id))
+  const categoryIds = new Set(allowedCategories.map((category) => category.id))
   return {
     today,
     warningDays: settings.warningDays,
-    tasks: rows.docs.map((row) => {
+    tasks: visible.flatMap((row) => {
       const task = row.data() as TaskDocument
-      return {
+      if (task.deletedAt) return []
+      return [{
         id: row.id, ...task,
         categoryId: categoryIds.has(task.categoryId) ? task.categoryId : "",
         deadlineBucket: deadlineBucket(task, today),
         daysUntilDeadline: task.deadline ? daysBetween(today, task.deadline) : null,
-      }
+      }]
     }),
-    categories: namedOptions(categories.docs),
-    members: namedOptions(members.docs),
-    notifications: notices.docs.map((doc) => {
+    trash: visible.flatMap((row) => {
+      const { title, deletedAt } = row.data() as TaskDocument
+      return deletedAt && (access.restore === null || access.restore.includes(row.id)) ? [{ id: row.id, title, deletedAt }] : []
+    }),
+    categories: namedOptions(allowedCategories),
+    members: namedOptions(allowedMembers),
+    notifications: notices.map((doc) => {
       const { taskId, message, createdAt, readAt } = doc.data() as TaskNotificationDocument
       return { id: doc.id, taskId, message, createdAt, readAt }
     }),
-    unreadCount: unread.data().count,
+    unreadCount: reads.reduce((total, [, count]) => total + count.data().count, 0),
   }
+}
+
+function splitBatches(ids: string[]) {
+  const batches: string[][] = []
+  for (let i = 0; i < ids.length; i += 30) batches.push(ids.slice(i, i + 30))
+  return batches
 }
 
 export class TaskStoreError extends Error {
@@ -172,7 +203,7 @@ function nextTaskTimestamp(previous?: string) {
 
 async function requireTask(tx: Transaction, ref: DocumentReference, updatedAt?: string) {
   const task = (await tx.get(ref)).data() as TaskDocument | undefined
-  if (!task) throw new TaskStoreError("Không tìm thấy công việc.", 404)
+  if (!task || task.deletedAt) throw new TaskStoreError("Không tìm thấy công việc.", 404)
   if (updatedAt && task.updatedAt !== updatedAt) {
     throw new TaskStoreError("Công việc đã thay đổi. Tải lại dữ liệu trước khi lưu.", 409)
   }
@@ -234,15 +265,14 @@ export async function deleteTask(owner: string, id: string, updatedAt: string) {
   const workspace = workspaceRef(owner)
   const ref = workspace.collection("tasks").doc(id)
   const db = getAppFirestore()
-  const expired = await db.runTransaction(async (tx) => {
+  await db.runTransaction(async (tx) => {
     const task = (await tx.get(ref)).data() as TaskDocument | undefined
-    if (!task) return []
+    if (!task || task.deletedAt) return
     if (task.updatedAt !== updatedAt) throw new TaskStoreError("Công việc đã thay đổi. Tải lại dữ liệu trước khi lưu.", 409)
-    const expired = await removeAttachmentLinks(tx, workspace, await readAttachmentLinks(tx, workspace, id, task.attachments))
-    tx.delete(ref)
-    return expired
+    const now = nextTaskTimestamp(task.updatedAt)
+    tx.update(ref, { deletedAt: now, updatedAt: now })
+    logTransaction(tx, owner, "task.delete", id, { scope: "personal", record: id }, "success")
   })
-  if (expired.length) await cleanTaskBlobs(expired)
   const notices = workspace.collection("notifications").where("taskId", "==", id)
   for (;;) {
     const page = await notices.limit(200).get()
@@ -251,6 +281,16 @@ export async function deleteTask(owner: string, id: string, updatedAt: string) {
     page.docs.forEach((doc) => batch.delete(doc.ref))
     await batch.commit()
   }
+}
+
+export async function restoreTask(owner: string, id: string) {
+  const ref = workspaceRef(owner).collection("tasks").doc(id)
+  await getAppFirestore().runTransaction(async (tx) => {
+    const task = (await tx.get(ref)).data() as TaskDocument | undefined
+    if (!task?.deletedAt) throw new TaskStoreError("Không tìm thấy công việc trong thùng rác.", 404)
+    tx.update(ref, { deletedAt: null, updatedAt: nextTaskTimestamp(task.updatedAt) })
+    logTransaction(tx, owner, "task.restore", id, { scope: "personal", record: id }, "success")
+  })
 }
 
 export async function copyTask(owner: TaskOwner, id: string) {
@@ -311,7 +351,11 @@ export async function deleteTaskCategory(owner: string, id: string) {
 export async function setTaskWarningDays(owner: string, warningDays: number) {
   const workspace = workspaceRef(owner)
   await ensureWorkspace(workspace)
-  await workspace.update({ warningDays })
+  await getAppFirestore().runTransaction(async (tx) => {
+    const previous = (await tx.get(workspace)).get("warningDays")
+    tx.update(workspace, { warningDays })
+    logTransaction(tx, owner, "task.settings", owner, { scope: "personal" }, "success", { before: previous ?? null, after: warningDays })
+  })
 }
 
 export async function markTaskNotifications(owner: string, id?: string) {
@@ -342,6 +386,6 @@ export async function markTaskNotifications(owner: string, id?: string) {
   }
 }
 
-export function getTaskAttachment(owner: string, id: string) {
-  return readAttachment(workspaceRef(owner), id)
+export function getTaskAttachment(owner: string, id: string, allowed: (taskId: string) => boolean) {
+  return readAttachment(workspaceRef(owner), id, allowed)
 }

@@ -71,6 +71,7 @@ export type TaskWorkspace = {
   members: NamedItem[]
   notifications: TaskNotification[]
   unreadCount: number
+  trash?: { id: string; title: string; deletedAt: string }[]
 }
 
 export const blankTask: TaskInput = {

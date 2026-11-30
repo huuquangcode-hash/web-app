@@ -17,12 +17,20 @@ import { TaskOverview } from "./task-overview"
 import { TaskSettings, WarningSettings } from "./task-settings"
 import { TaskTable } from "./task-table"
 
-export function TaskWorkspace({ view, title, statusFilter = "", deadlineFilter = "" }: { view: string; title: string; statusFilter?: string; deadlineFilter?: string }) {
+type TaskPermissions = Record<"create" | "settings" | "members" | "export" | "removeFile" | "update" | "delete", boolean> & {
+  updateRecords: string[]; deleteRecords: string[]; exportRecords: string[]; removeFileRecords: string[]
+}
+
+export function TaskWorkspace({ view, title, statusFilter = "", deadlineFilter = "", permissions }: {
+  view: string; title: string; statusFilter?: string; deadlineFilter?: string; permissions: TaskPermissions
+}) {
   const { workspace, message, busy, refresh, execute } = useTaskWorkspace()
   const [editor, setEditor] = useState<TaskEditorSelection | null>(null)
 
   const openTask = useCallback((task: TaskView) => setEditor({ task }), [])
   const tasks = workspace ? workspace.tasks.filter((task) => matchesTaskList(task, view, workspace.warningDays)) : []
+  const allowsUpdate = (task: TaskView) => permissions.update || permissions.updateRecords.includes(task.id)
+  const allowsDelete = (task: TaskView) => permissions.delete || permissions.deleteRecords.includes(task.id)
 
   return (
     <>
@@ -33,7 +41,7 @@ export function TaskWorkspace({ view, title, statusFilter = "", deadlineFilter =
           <div className="flex gap-2">
             {view === "tong-quan" && <Button variant="outline" asChild><Link href="/dashboard/task/tat-ca">Xem danh sách</Link></Button>}
             <Button variant="outline" size="icon" aria-label="Tải lại công việc" onClick={() => void refresh()} disabled={busy}><RefreshCwIcon /></Button>
-            <Button disabled={!workspace || busy} onClick={() => setEditor({})}><PlusIcon /> Tạo công việc</Button>
+            {permissions.create && <Button disabled={!workspace || busy} onClick={() => setEditor({})}><PlusIcon /> Tạo công việc</Button>}
           </div>
         </div>
 
@@ -44,13 +52,29 @@ export function TaskWorkspace({ view, title, statusFilter = "", deadlineFilter =
           </Alert>
         )}
         {!workspace && !message && <p role="status" className="text-sm text-muted-foreground">Đang tải công việc…</p>}
-        {workspace && view === "tong-quan" && <TaskOverview workspace={workspace} busy={busy} onOpen={openTask} execute={execute} />}
-        {workspace && view === "danh-muc" && <TaskSettings workspace={workspace} execute={execute} busy={busy} />}
-        {workspace && view === "lich" && <TaskCalendar workspace={workspace} onCreate={(day) => setEditor({ day })} onOpen={(task, reschedule) => setEditor({ task, reschedule })} />}
+        {workspace && view === "tong-quan" && <>
+          <TaskOverview workspace={workspace} busy={busy} onOpen={openTask} execute={execute} canMarkRead={permissions.update} />
+          {!!workspace.trash?.length && <section className="space-y-2 rounded-lg border p-4">
+            <h2 className="font-semibold">Thùng rác</h2>
+            {workspace.trash.map((task) => <div key={task.id} className="flex flex-wrap items-center justify-between gap-2">
+              <span>{task.title}</span>
+              <Button variant="outline" size="sm" disabled={busy} onClick={() => void execute({ action: "restore", id: task.id })}>Khôi phục</Button>
+            </div>)}
+          </section>}
+        </>}
+        {workspace && view === "danh-muc" && <TaskSettings workspace={workspace} execute={execute} busy={busy} permissions={permissions} />}
+        {workspace && view === "lich" && <TaskCalendar workspace={workspace}
+          onCreate={permissions.create ? (day) => setEditor({ day }) : undefined}
+          onOpen={(task, reschedule) => setEditor({ task, reschedule: allowsUpdate(task) ? reschedule : undefined })}
+        />}
         {workspace && !["tong-quan", "danh-muc", "lich"].includes(view) && (
           <>
-            {view === "sap-toi" && <WarningSettings key={workspace.warningDays} days={workspace.warningDays} execute={execute} />}
-            <TaskTable key={`${view}:${statusFilter}:${deadlineFilter}`} workspace={workspace} tasks={tasks} planning={view === "ke-hoach"} initialStatus={statusFilter} initialDeadline={deadlineFilter} onOpen={openTask} completion={view === "tat-ca" ? { busy, update: (task, completed) => void execute({ action: "completion", id: task.id, updatedAt: task.updatedAt, completed }) } : undefined} />
+            {view === "sap-toi" && permissions.settings && <WarningSettings key={workspace.warningDays} days={workspace.warningDays} execute={execute} />}
+            <TaskTable key={`${view}:${statusFilter}:${deadlineFilter}`} workspace={workspace} tasks={tasks} planning={view === "ke-hoach"}
+              initialStatus={statusFilter} initialDeadline={deadlineFilter} onOpen={openTask}
+              completion={view === "tat-ca" ? { busy, allowed: allowsUpdate, update: (task, completed) =>
+                void execute({ action: "completion", id: task.id, updatedAt: task.updatedAt, completed }) } : undefined}
+            />
           </>
         )}
         {workspace && editor && <TaskEditor
@@ -60,6 +84,11 @@ export function TaskWorkspace({ view, title, statusFilter = "", deadlineFilter =
           members={workspace.members}
           today={workspace.today}
           busy={busy}
+          editable={editor.task ? allowsUpdate(editor.task) : permissions.create}
+          canCopy={permissions.create}
+          canDelete={!!editor.task && allowsDelete(editor.task)}
+          canDownload={permissions.export || !!editor.task && permissions.exportRecords.includes(editor.task.id)}
+          canRemoveFile={permissions.removeFile || !!editor.task && permissions.removeFileRecords.includes(editor.task.id)}
           onClose={() => setEditor(null)}
           onSave={async (input, files, removed) => {
             const current = editor.task && { id: editor.task.id, updatedAt: editor.task.updatedAt }

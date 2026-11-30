@@ -1,0 +1,88 @@
+import "server-only"
+
+import type { Transaction } from "firebase-admin/firestore"
+
+import { getAppFirestore } from "@/lib/firestore-admin"
+import type { FirebaseProfile } from "@/lib/firebase-session"
+import { taskRecordFilter } from "@/features/task/data/task-access"
+
+import { auditScopeKey, hasSystemItem, can, type Access, type AuditRow, type Grant, type Role, type Scope, type Settings, type Target } from "../data/access"
+
+export const superAdminEmail = "huuquang@admin.com"
+export const onlineWindowMs = 90_000
+export type AccountAccessDocument = { grants?: Grant[]; status?: "locked" | "deleted" | null; revoked?: boolean; sessionsAfter?: number }
+export const accountAccess = () => getAppFirestore().collection("accountAccess")
+export const rolesCollection = () => getAppFirestore().collection("accessRoles")
+export const auditCollection = () => getAppFirestore().collection("accessAudit")
+export const presenceCollection = () => getAppFirestore().collection("accountPresence")
+export const settingsCollection = () => getAppFirestore().collection("systemSettings")
+
+export async function getSystemSettings(scope: Scope) {
+  return (await settingsCollection().doc(scope).get()).data() as Settings | undefined
+}
+
+export function isSuperAdminIdentity(user: { uid: string; email?: string | null; emailVerified?: boolean }) {
+  return user.uid === process.env.FIREBASE_SUPER_ADMIN_UID && user.email?.toLowerCase() === superAdminEmail && user.emailVerified === true
+}
+
+export function isReservedIdentity(uid: string, email?: string) {
+  return uid === process.env.FIREBASE_SUPER_ADMIN_UID || email?.toLowerCase() === superAdminEmail
+}
+
+export async function getAccess(user: FirebaseProfile): Promise<Access> {
+  if (isSuperAdminIdentity(user)) return { uid: user.uid, superAdmin: true, state: "active", grants: [] }
+  const data = (await accountAccess().doc(user.uid).get()).data() as AccountAccessDocument | undefined
+  const grants = data?.grants ?? []
+  const refs = [...new Set(grants.map(({ roleId }) => roleId))].map((id) => rolesCollection().doc(id))
+  const roles = refs.length ? await getAppFirestore().getAll(...refs) : []
+  const byId = new Map(roles.filter((doc) => doc.exists).map((doc) => [doc.id, doc.data() as Role]))
+  const effective = grants.flatMap((grant) => {
+    const role = byId.get(grant.roleId)
+    return role && !role.retired && role.scope === grant.scope ? [{ ...grant, role }] : []
+  })
+  const state = data?.status ?? (
+    user.authTime < (data?.sessionsAfter ?? 0) ? "revoked" : effective.length ? "active" : data?.revoked ? "revoked" : "pending"
+  )
+  return { uid: user.uid, superAdmin: false, state, grants: effective }
+}
+
+export function dashboardLinks(access: Access) {
+  const taskRead = taskRecordFilter(access, "read")
+  return {
+    scopes: (["personal", "company", "freelance"] as const).filter((scope) => can(access, "read", { scope })),
+    task: taskRead === null || taskRead.length > 0,
+    system: ["tong-quan", "tai-khoan", "phan-quyen", "thanh-vien-khong-gian", "nhat-ky-hoat-dong", "cai-dat-he-thong"].filter((item) => hasSystemItem(access, item)),
+  }
+}
+
+export type DashboardLinks = ReturnType<typeof dashboardLinks>
+
+export function auditData(actor: string, action: string, subject: string, target: Target, result: AuditRow["result"],
+  details: Pick<AuditRow, "before" | "after" | "detail"> = {}) {
+  const { scope, project, record } = target
+  const keys = new Set([
+    auditScopeKey({ scope }), auditScopeKey({ scope, project }), auditScopeKey({ scope, record }), auditScopeKey(target),
+  ])
+  const audiences = [...keys].map((key) => action.startsWith("task.") ? `${actor}:${key}` : key)
+  return { at: new Date().toISOString(), actor, action, subject, target, result, audiences, ...details }
+}
+
+export function writeAudit(...args: Parameters<typeof auditData>) {
+  return auditCollection().add(auditData(...args))
+}
+
+export function logTransaction(tx: Transaction, ...args: Parameters<typeof auditData>) {
+  tx.create(auditCollection().doc(), auditData(...args))
+}
+
+export async function updatePresence(user: FirebaseProfile, active: boolean) {
+  const ref = presenceCollection().doc(user.uid)
+  const now = Date.now()
+  await getAppFirestore().runTransaction(async (tx) => {
+    const old = (await tx.get(ref)).get("sessions") as Record<string, number> | undefined
+    const sessions = Object.fromEntries(Object.entries(old ?? {}).filter(([, time]) => time > now - onlineWindowMs))
+    if (active) sessions[user.authTime] = now
+    else delete sessions[user.authTime]
+    tx.set(ref, { sessions })
+  })
+}

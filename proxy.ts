@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server"
 
-import { dashboardSessionCookie } from "@/lib/firebase-session"
+import { dashboardSessionCookie } from "@/lib/dashboard-session-cookie"
 
 export function proxy(request: NextRequest) {
   const isLoginPage = request.nextUrl.pathname === "/login"

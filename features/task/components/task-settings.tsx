@@ -15,13 +15,16 @@ import { Input } from "@/components/ui/input"
 import { optionNameSchema, warningSchema, type TaskCommand } from "../data/task-commands"
 import type { NamedItem, TaskWorkspace } from "../data/task-schema"
 
-function OptionList({ title, label, entries, kind, execute, busy }: {
+function OptionList({ title, label, entries, kind, execute, busy, create, update = false, remove = false }: {
   title: string
   label: string
   entries: NamedItem[]
   kind: "category" | "member"
   execute: (command: TaskCommand) => Promise<boolean>
   busy: boolean
+  create: boolean
+  update?: boolean
+  remove?: boolean
 }) {
   const id = useId()
   const [editing, setEditing] = useState<NamedItem | null>(null)
@@ -48,21 +51,21 @@ function OptionList({ title, label, entries, kind, execute, busy }: {
               <Badge variant="secondary" className="h-auto min-w-0 whitespace-normal">{entry.name}</Badge>
               {kind === "category" && (
                 <div className="ml-auto flex shrink-0 gap-1">
-                  <Button type="button" variant="ghost" size="icon-sm" disabled={busy} aria-label={`Sửa ${entry.name}`} onClick={() => {
+                  {update && <Button type="button" variant="ghost" size="icon-sm" disabled={busy} aria-label={`Sửa ${entry.name}`} onClick={() => {
                     setEditing(entry)
                     reset({ name: entry.name })
                     input.current?.focus()
-                  }}><PencilIcon /></Button>
-                  <Button type="button" variant="ghost" size="icon-sm" disabled={busy} className="text-destructive" aria-label={`Xóa ${entry.name}`} onClick={(event) => {
+                  }}><PencilIcon /></Button>}
+                  {remove && <Button type="button" variant="ghost" size="icon-sm" disabled={busy} className="text-destructive" aria-label={`Xóa ${entry.name}`} onClick={(event) => {
                     deleteTrigger.current = event.currentTarget
                     setDeleting(entry)
-                  }}><Trash2Icon /></Button>
+                  }}><Trash2Icon /></Button>}
                 </div>
               )}
             </li>
           ))}
         </ul>
-        <form onSubmit={handleSubmit(async ({ name }) => {
+        {(create || editing) && <form onSubmit={handleSubmit(async ({ name }) => {
           const command: TaskCommand = editing
             ? { action: "rename-category", id: editing.id, name }
             : { action: "option", kind, name }
@@ -80,7 +83,7 @@ function OptionList({ title, label, entries, kind, execute, busy }: {
             </div>
             <FieldError>{errors.name?.message}</FieldError>
           </Field>
-        </form>
+        </form>}
         <AlertDialog open={!!deleting} onOpenChange={(open) => { if (!open && !busy) setDeleting(null) }}>
           <AlertDialogContent onCloseAutoFocus={(event) => {
             event.preventDefault()
@@ -127,14 +130,17 @@ export function WarningSettings({ days, execute }: { days: number; execute: (com
   )
 }
 
-export function TaskSettings({ workspace, execute, busy }: { workspace: TaskWorkspace; execute: (command: TaskCommand) => Promise<boolean>; busy: boolean }) {
+export function TaskSettings({ workspace, execute, busy, permissions }: {
+  workspace: TaskWorkspace; execute: (command: TaskCommand) => Promise<boolean>; busy: boolean
+  permissions: { create: boolean; update: boolean; delete: boolean; members: boolean; settings: boolean }
+}) {
   return (
     <div className="grid gap-4 md:grid-cols-2">
-      <OptionList title="Danh mục" label="Tên danh mục mới" entries={workspace.categories} kind="category" execute={execute} busy={busy} />
-      <OptionList title="Người thực hiện" label="Tên thành viên gia đình" entries={[{ id: "self", name: "Bản thân" }, ...workspace.members]} kind="member" execute={execute} busy={busy} />
-      <Card>
+      <OptionList title="Danh mục" label="Tên danh mục mới" entries={workspace.categories} kind="category" execute={execute} busy={busy} create={permissions.create} update={permissions.update} remove={permissions.delete} />
+      <OptionList title="Người thực hiện" label="Tên thành viên gia đình" entries={[{ id: "self", name: "Bản thân" }, ...workspace.members]} kind="member" execute={execute} busy={busy} create={permissions.members} />
+      {permissions.settings && <Card>
         <CardContent><WarningSettings key={workspace.warningDays} days={workspace.warningDays} execute={execute} /></CardContent>
-      </Card>
+      </Card>}
     </div>
   )
 }

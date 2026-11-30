@@ -1,0 +1,148 @@
+import { z } from "zod"
+
+export const scopes = {
+  system: "Toàn hệ thống",
+  personal: "Cá nhân & Gia đình",
+  company: "Dự án Công ty",
+  freelance: "Dự án Freelance",
+} as const
+
+export const permissions = {
+  read: "Xem dữ liệu",
+  create: "Tạo",
+  update: "Sửa",
+  delete: "Xóa",
+  restore: "Khôi phục",
+  approve: "Duyệt",
+  export: "Xuất và tải tệp",
+  share: "Chia sẻ",
+  "delete.permanent": "Xóa vĩnh viễn",
+  "profile.update_own": "Sửa hồ sơ của mình",
+  "members.manage": "Quản lý thành viên",
+  "roles.manage": "Gán và thu hồi vai trò",
+  "settings.manage": "Quản lý cấu hình",
+  "accounts.read": "Xem tài khoản",
+  "accounts.manage": "Quản lý tài khoản",
+  "audit.read": "Xem nhật ký",
+  "system.dashboard.read": "Xem tổng quan quản trị",
+} as const
+
+export type Scope = keyof typeof scopes
+export type Permission = keyof typeof permissions
+export type Target = { scope: Scope; project?: string; record?: string }
+export type Role = {
+  id: string
+  name: string
+  description: string
+  scope: Scope
+  permissions: Permission[]
+  delegable: boolean
+  retired: boolean
+}
+export type Grant = { roleId: string; scope: Scope; project?: string; record?: string; by: string; at: string }
+export type Access = { uid: string; superAdmin: boolean; state: "pending" | "active" | "locked" | "revoked" | "deleted"; grants: (Grant & { role: Role })[] }
+
+export const systemItems = {
+  "tong-quan": ["system", "system.dashboard.read"],
+  "tai-khoan": ["system", "accounts.read"],
+  "phan-quyen": ["system", "roles.manage"],
+  "thanh-vien-khong-gian": ["system", "members.manage"],
+  "nhat-ky-hoat-dong": ["system", "audit.read"],
+  "cai-dat-he-thong": ["system", "settings.manage"],
+} as const
+
+export const scopeKeys = Object.keys(scopes) as Scope[]
+export const permissionKeys = Object.keys(permissions) as Permission[]
+export const accountStates = {
+  pending: "Chờ cấp quyền",
+  active: "Đang hoạt động",
+  locked: "Bị khóa",
+  revoked: "Đã thu hồi quyền",
+  deleted: "Đã xóa mềm",
+} as const
+
+export function can(access: Access, permission: Permission, target: Target) {
+  if (access.superAdmin) return true
+  if (access.state !== "active") return false
+  return access.grants.some(({ role, scope, project, record }) =>
+    !role.retired && role.permissions.includes(permission) &&
+    (scope === "system" || scope === target.scope) &&
+    (!project || project === target.project) && (!record || record === target.record)
+  )
+}
+
+export function hasSystemItem(access: Access, item: string) {
+  const entry = systemItems[item as keyof typeof systemItems]
+  if (!entry) return false
+  const [, permission] = entry
+  if (item === "tai-khoan") {
+    return can(access, "accounts.read", { scope: "system" }) || can(access, "accounts.manage", { scope: "system" })
+  }
+  if (item === "phan-quyen" || item === "thanh-vien-khong-gian" || item === "nhat-ky-hoat-dong" || item === "cai-dat-he-thong") {
+    return scopeKeys.some((scope) => can(access, permission, { scope })) ||
+      ((item === "phan-quyen" || item === "thanh-vien-khong-gian" || item === "nhat-ky-hoat-dong") && access.state === "active" &&
+        access.grants.some((grant) => can(access, permission, grant)))
+  }
+  return can(access, permission, { scope: "system" })
+}
+
+export function auditScopeKey({ scope, project, record }: Target) {
+  return JSON.stringify([scope, project ?? null, record ?? null])
+}
+
+export const roleTemplates: Record<string, Permission[]> = {
+  "Người chỉ xem": ["read"],
+  "Thành viên nghiệp vụ": ["read", "create", "update"],
+  "Quản lý không gian": ["read", "create", "update", "members.manage", "roles.manage"],
+  "Quản trị viên hệ thống": ["accounts.read", "accounts.manage", "roles.manage", "settings.manage", "audit.read", "system.dashboard.read"],
+}
+
+const key = z.string().trim().min(1).max(128).regex(/^[\p{L}\p{N}_-]+$/u)
+const name = z.string().trim().min(1, "Nhập tên.").max(100)
+export const scopeSchema = z.enum(["system", "personal", "company", "freelance"])
+export const roleInput = z.object({
+  name,
+  description: z.string().trim().max(500),
+  scope: scopeSchema,
+  permissions: z.array(z.custom<Permission>((p) => typeof p === "string" && permissionKeys.includes(p as Permission))).min(1, "Chọn ít nhất một quyền.").max(permissionKeys.length),
+  delegable: z.boolean(),
+})
+const target = z.object({
+  scope: scopeSchema,
+  project: key.optional(),
+  record: key.optional(),
+}).refine(({ scope, project, record }) => scope !== "system" || (!project && !record), "Phạm vi hệ thống không nhận dự án hoặc bản ghi.")
+
+export const accountInput = z.object({ name, email: z.email().trim().toLowerCase().max(250) })
+export const settingsInput = z.object({
+  name,
+  notifications: z.boolean(),
+  retentionDays: z.number().int().min(1).max(3650),
+  categories: z.string().trim().max(2000),
+})
+export const adminCommand = z.discriminatedUnion("action", [
+  accountInput.extend({ action: z.literal("create-account") }),
+  z.object({ action: z.literal("edit-account"), uid: key, name }),
+  z.object({ action: z.literal("account-state"), uid: key, state: z.enum(["locked", "deleted", "restore"]) }),
+  roleInput.extend({ action: z.literal("save-role"), id: key.optional() }),
+  z.object({ action: z.literal("retire-role"), id: key }),
+  z.object({ action: z.literal("grant"), uid: key.optional(), email: accountInput.shape.email.optional(), roleId: key, target })
+    .refine((value) => Boolean(value.uid) !== Boolean(value.email), "Chọn tài khoản hoặc nhập email."),
+  z.object({ action: z.literal("revoke"), uid: key, target }),
+  z.object({ action: z.literal("settings"), scope: scopeSchema, settings: settingsInput }),
+])
+
+export type AdminCommand = z.infer<typeof adminCommand>
+export type Settings = z.infer<typeof settingsInput>
+export type AccountRow = {
+  uid: string; name: string; email: string; createdAt: string; lastLogin: string; online: boolean
+  state: Access["state"]; superAdmin: boolean; grants: Grant[]
+}
+export type AuditRow = {
+  id: string; at: string; actor: string; action: string; subject: string; target: Target
+  result: "success" | "denied" | "failed" | "started"; detail?: string; before?: unknown; after?: unknown
+}
+export type AdminView = {
+  accounts?: AccountRow[]; roles?: Role[]; audit?: AuditRow[]; settings?: Partial<Record<Scope, Settings>>
+  totals?: { accounts: number; active: number; locked: number; pending: number; roles: number; permissions: number; members: Record<Scope, number> }
+}

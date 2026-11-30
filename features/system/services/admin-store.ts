@@ -1,0 +1,254 @@
+import "server-only"
+
+import type { UserRecord } from "firebase-admin/auth"
+import type { Query } from "firebase-admin/firestore"
+
+import { getAppAdminAuth, getAppFirestore } from "@/lib/firestore-admin"
+
+import { auditScopeKey, can, hasSystemItem, scopeKeys, type Access, type AccountRow, type AdminCommand, type AdminView, type AuditRow, type Grant, type Role, type Scope, type Settings, type Target } from "../data/access"
+import { accountAccess, auditCollection, isReservedIdentity, isSuperAdminIdentity, logTransaction, onlineWindowMs, presenceCollection, rolesCollection, settingsCollection, superAdminEmail, writeAudit, type AccountAccessDocument } from "./access-store"
+
+export class AdminError extends Error {
+  constructor(message: string, public status = 403) {
+    super(message)
+  }
+}
+
+const system = { scope: "system" } as const
+
+function check(allowed: boolean) {
+  if (!allowed) throw new AdminError("Bạn chưa được cấp quyền cho thao tác này.")
+}
+
+function sameTarget(grant: Grant, target: Target) {
+  return grant.scope === target.scope && grant.project === target.project && grant.record === target.record
+}
+
+function assertMutable(access: Access, user: UserRecord) {
+  check(user.uid !== access.uid && !isReservedIdentity(user.uid, user.email))
+}
+
+export function commandTarget(command: AdminCommand): Target {
+  if (command.action === "grant" || command.action === "revoke") return command.target
+  if (command.action === "save-role" || command.action === "settings") return { scope: command.scope }
+  return system
+}
+
+function delegationAllowed(access: Access, role: Role, target: Target) {
+  if (access.superAdmin) return true
+  return role.delegable && can(access, target.scope === "system" ? "accounts.manage" : "members.manage", target) &&
+    can(access, "roles.manage", target) &&
+    role.permissions.every((permission) => can(access, permission, target))
+}
+
+async function changeGrant(access: Access, command: Extract<AdminCommand, { action: "grant" | "revoke" }>) {
+  const { target, action } = command
+  check(can(access, "roles.manage", target) && can(access, target.scope === "system" ? "accounts.manage" : "members.manage", target))
+  const auth = getAppAdminAuth()
+  const user = action === "grant" && command.email ? await auth.getUserByEmail(command.email) : await auth.getUser(command.uid!)
+  const uid = user.uid
+  assertMutable(access, user)
+  const ref = accountAccess().doc(uid)
+  await getAppFirestore().runTransaction(async (tx) => {
+    const previous = (await tx.get(ref)).data() as AccountAccessDocument | undefined
+    check(previous?.status !== "deleted")
+    const current = previous?.grants ?? []
+    const replaced = current.find((grant) => sameTarget(grant, target))
+    const grants = current.filter((grant) => !sameTarget(grant, target))
+    if (replaced && !access.superAdmin) {
+      const oldRole = (await tx.get(rolesCollection().doc(replaced.roleId))).data() as Role | undefined
+      check(!!oldRole && delegationAllowed(access, oldRole, target))
+    }
+    if (action === "grant") {
+      const role = (await tx.get(rolesCollection().doc(command.roleId))).data() as Role | undefined
+      if (!role) throw new AdminError("Không tìm thấy vai trò.", 404)
+      check(!role.retired && role.scope === target.scope && delegationAllowed(access, role, target))
+      if (replaced?.roleId === role.id) return
+      if (grants.length >= 100) throw new AdminError("Tài khoản đã đạt giới hạn số phạm vi được cấp quyền.", 409)
+      grants.push({ ...target, roleId: role.id, by: access.uid, at: new Date().toISOString() })
+    } else if (!replaced) {
+      throw new AdminError("Không tìm thấy quyền đã gán trong phạm vi này.", 404)
+    }
+    const sessionsAfter = replaced ? Math.floor(Date.now() / 1000) + 1 : previous?.sessionsAfter ?? 0
+    tx.set(ref, { grants, roleIds: [...new Set(grants.map((grant) => grant.roleId))], revoked: grants.length === 0, sessionsAfter }, { merge: true })
+    logTransaction(tx, access.uid, action, uid, target, "success", {
+      before: replaced ?? null, after: grants.find((grant) => sameTarget(grant, target)) ?? null,
+    })
+  })
+}
+
+async function changeRole(access: Access, command: Extract<AdminCommand, { action: "save-role" | "retire-role" }>) {
+  check(access.superAdmin)
+  const ref = command.id ? rolesCollection().doc(command.id) : rolesCollection().doc()
+  await getAppFirestore().runTransaction(async (tx) => {
+    const before = (await tx.get(ref)).data() as Role | undefined
+    if (command.id && !before) throw new AdminError("Không tìm thấy vai trò.", 404)
+    let after: Role
+    if (command.action === "retire-role") {
+      if (!before) throw new AdminError("Không tìm thấy vai trò.", 404)
+      const assignments = await tx.get(accountAccess().where("roleIds", "array-contains", ref.id).limit(1))
+      if (!assignments.empty) throw new AdminError("Hãy chuyển thành viên sang vai trò khác trước khi ngừng sử dụng.", 409)
+      after = { ...before, retired: true }
+    } else {
+      if (before && (before.retired || before.scope !== command.scope)) throw new AdminError("Không thể đổi phạm vi hoặc sửa vai trò đã ngừng sử dụng.", 409)
+      if (/super[ -]*admin|quản trị viên cao nhất/iu.test(command.name)) throw new AdminError("Tên này dành riêng cho vai trò được bảo vệ.", 400)
+      const { name, description, scope, delegable, permissions } = command
+      after = { id: ref.id, name, description, scope, delegable, permissions: [...new Set(permissions)], retired: false }
+    }
+    tx.set(ref, after)
+    logTransaction(tx, access.uid, command.action, ref.id, { scope: after.scope }, "success", { before: before ?? null, after })
+  })
+}
+
+async function updateAccount(access: Access, command: Extract<AdminCommand, { action: "create-account" | "edit-account" | "account-state" }>) {
+  check(can(access, "accounts.manage", system))
+  const auth = getAppAdminAuth()
+  if (command.action === "create-account") {
+    check(command.email !== superAdminEmail)
+    await writeAudit(access.uid, command.action, command.email, system, "started")
+    const user = await auth.createUser({ email: command.email, displayName: command.name })
+    await writeAudit(access.uid, command.action, user.uid, system, "success", { after: { name: command.name, email: command.email } })
+    return
+  }
+  const user = await auth.getUser(command.uid)
+  assertMutable(access, user)
+  if (command.action === "edit-account") {
+    await writeAudit(access.uid, command.action, user.uid, system, "started", { before: user.displayName ?? "", after: command.name })
+    await auth.updateUser(user.uid, { displayName: command.name })
+    await writeAudit(access.uid, command.action, user.uid, system, "success", { before: user.displayName ?? "", after: command.name })
+    return
+  }
+  const ref = accountAccess().doc(user.uid)
+  await getAppFirestore().runTransaction(async (tx) => {
+    const before = (await tx.get(ref)).data() as AccountAccessDocument | undefined
+    const status = command.state === "restore" ? null : command.state
+    if (before?.status === "deleted" && status === "locked") throw new AdminError("Hãy khôi phục tài khoản trước.", 409)
+    tx.set(ref, { status, sessionsAfter: Math.floor(Date.now() / 1000) + 1 }, { merge: true })
+    logTransaction(tx, access.uid, command.action, user.uid, system, "success", {
+      before: before?.status ?? (user.disabled ? "locked" : null), after: status,
+    })
+  })
+  if (command.state === "restore" && user.disabled) {
+    await auth.updateUser(user.uid, { disabled: false })
+    await writeAudit(access.uid, command.action, user.uid, system, "success", { detail: "Đã mở khóa trong Firebase Authentication." })
+  }
+}
+
+export async function executeAdminCommand(access: Access, command: AdminCommand) {
+  switch (command.action) {
+    case "create-account": case "edit-account": case "account-state":
+      return updateAccount(access, command)
+    case "save-role": case "retire-role":
+      return changeRole(access, command)
+    case "grant": case "revoke":
+      return changeGrant(access, command)
+    case "settings": {
+      const target = { scope: command.scope }
+      check(can(access, "settings.manage", target))
+      const ref = settingsCollection().doc(target.scope)
+      return getAppFirestore().runTransaction(async (tx) => {
+        const before = (await tx.get(ref)).data() ?? null
+        tx.set(ref, command.settings)
+        logTransaction(tx, access.uid, command.action, target.scope, target, "success", { before, after: command.settings })
+      })
+    }
+  }
+}
+
+async function loadAccounts(access: Access, global: boolean, withMembers: boolean) {
+  const auth = getAppAdminAuth()
+  const docs = await accountAccess().get()
+  const visibleGrants = (grants: Grant[]) => global ? grants : grants.filter((grant) =>
+    can(access, "members.manage", grant) || can(access, "roles.manage", grant)
+  )
+  const byUid = new Map(docs.docs.map((doc) => [doc.id, doc.data() as AccountAccessDocument]))
+  const users: UserRecord[] = []
+  if (global) {
+    let token: string | undefined
+    do {
+      const page = await auth.listUsers(1000, token)
+      users.push(...page.users)
+      token = page.pageToken
+    } while (token)
+  } else {
+    const ids = [...byUid].filter(([, data]) => visibleGrants(data.grants ?? []).length).map(([uid]) => ({ uid }))
+    for (let i = 0; i < ids.length; i += 100) users.push(...(await auth.getUsers(ids.slice(i, i + 100))).users)
+  }
+  const rows: AccountRow[] = []
+  for (let i = 0; i < users.length; i += 100) {
+    const page = users.slice(i, i + 100)
+    const presence = await getAppFirestore().getAll(...page.map((user) => presenceCollection().doc(user.uid)))
+    page.forEach((user, j) => {
+      const metadata = byUid.get(user.uid)
+      const grants = visibleGrants(metadata?.grants ?? [])
+      if (withMembers && !grants.length && !isSuperAdminIdentity(user)) return
+      const sessions = presence[j].get("sessions") as Record<string, number> | undefined
+      const superAdmin = isSuperAdminIdentity(user)
+      const state = metadata?.status ?? (user.disabled ? "locked" : (grants.length || superAdmin) ? "active" : metadata?.revoked ? "revoked" : "pending")
+      const online = state !== "locked" && state !== "deleted" && Object.entries(sessions ?? {}).some(([authTime, time]) =>
+        Number(authTime) >= (metadata?.sessionsAfter ?? 0) && time > Date.now() - onlineWindowMs
+      )
+      rows.push({
+        uid: user.uid, name: user.displayName ?? "", email: user.email ?? "", createdAt: user.metadata.creationTime,
+        lastLogin: user.metadata.lastSignInTime, online, state, superAdmin, grants,
+      })
+    })
+  }
+  return rows.sort((a, b) => (a.name || a.email).localeCompare(b.name || b.email, "vi"))
+}
+
+export async function loadAdminView(access: Access, item: string, subject?: string): Promise<AdminView> {
+  check(hasSystemItem(access, item))
+  const globalAccounts = can(access, "accounts.read", system) || can(access, "accounts.manage", system)
+  if (item === "nhat-ky-hoat-dong") {
+    let query: Query = auditCollection()
+    if (subject) query = query.where("subject", "==", subject)
+    const base = query.orderBy("at", "desc").limit(100)
+    const queries: Query[] = []
+    if (can(access, "audit.read", system)) queries.push(base)
+    else {
+      const keys = new Set(access.grants.filter((grant) => can(access, "audit.read", grant)).flatMap((grant) => {
+        const key = auditScopeKey(grant)
+        return grant.scope === "personal" ? [key, `${access.uid}:${key}`] : [key]
+      }))
+      const values = [...keys]
+      for (let i = 0; i < values.length; i += 30) queries.push(base.where("audiences", "array-contains-any", values.slice(i, i + 30)))
+    }
+    const audit = await Promise.all(queries.map((part) => part.get()))
+    const rows = new Map(audit.flatMap((page) => page.docs.map((doc) => [doc.id, { ...doc.data(), id: doc.id } as AuditRow])))
+    return { audit: [...rows.values()].sort((a, b) => b.at.localeCompare(a.at)).slice(0, 100) }
+  }
+  if (item === "cai-dat-he-thong") {
+    const allowed = scopeKeys.filter((scope) => can(access, "settings.manage", { scope }))
+    const settings = await getAppFirestore().getAll(...allowed.map((scope) => settingsCollection().doc(scope)))
+    return { settings: Object.fromEntries(settings.map((doc) => [doc.id as Scope, doc.data() as Settings | undefined ?? {
+      name: "", notifications: true, retentionDays: 90, categories: "",
+    }])) }
+  }
+  const showAllAccounts = item === "tong-quan" || globalAccounts ||
+    ((item === "phan-quyen" || item === "thanh-vien-khong-gian") && (can(access, "roles.manage", system) || can(access, "members.manage", system)))
+  const [accounts, roles] = await Promise.all([
+    loadAccounts(access, showAllAccounts, item === "thanh-vien-khong-gian"),
+    rolesCollection().get(),
+  ])
+  const allRoles = roles.docs.map((doc) => doc.data() as Role)
+  const roleRows = allRoles.filter((role) =>
+    access.superAdmin || can(access, "roles.manage", { scope: role.scope }) ||
+    access.grants.some((grant) => grant.scope === role.scope && delegationAllowed(access, role, grant)) ||
+    accounts.some((account) => account.grants.some((grant) => grant.roleId === role.id))
+  )
+  if (item === "tong-quan") {
+    const recent = can(access, "audit.read", system) ? await auditCollection().orderBy("at", "desc").limit(10).get() : null
+    const rolesInUse = allRoles.filter((role) => !role.retired)
+    return {
+      totals: {
+        accounts: accounts.length, active: accounts.filter((user) => user.state === "active").length,
+        locked: accounts.filter((user) => user.state === "locked").length, pending: accounts.filter((user) => user.state === "pending").length,
+        roles: rolesInUse.length, permissions: new Set(rolesInUse.flatMap((role) => role.permissions)).size,
+        members: Object.fromEntries(scopeKeys.map((scope) => [scope, accounts.filter((user) => user.grants.some((grant) => grant.scope === scope)).length])) as Record<Scope, number>,
+      },
+      audit: recent?.docs.map((doc) => ({ ...doc.data(), id: doc.id }) as AuditRow),
+    }
+  }
+  return { accounts, roles: roleRows }
+}

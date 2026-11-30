@@ -38,7 +38,7 @@ export function TaskTable({ workspace, tasks, planning, initialStatus, initialDe
   initialStatus: string
   initialDeadline: string
   onOpen: (task: TaskView) => void
-  completion?: { busy: boolean; update: (task: TaskView, completed: boolean) => void }
+  completion?: { busy: boolean; allowed: (task: TaskView) => boolean; update: (task: TaskView, completed: boolean) => void }
 }) {
   const [query, setQuery] = useState("")
   const [status, setStatus] = useState(initialStatus)
@@ -154,13 +154,15 @@ export function TaskTable({ workspace, tasks, planning, initialStatus, initialDe
               <TableCell className="text-center tabular-nums text-muted-foreground">{pageIndex * pageSize + index + 1}</TableCell>
               {row.getAllCells().map((cell) => <TableCell key={cell.id}><FlexRender cell={cell} /></TableCell>)}
               {completion && (
-                <TableCell className="text-center">
-                  <Checkbox
-                    aria-label={`Hoàn thành công việc ${row.original.title}`}
-                    checked={row.original.status === "done"}
-                    disabled={completion.busy}
-                    onCheckedChange={(checked) => completion.update(row.original, checked === true)}
-                  />
+                <TableCell className="px-0 align-middle">
+                  <div className="flex items-center justify-center">
+                    <Checkbox
+                      aria-label={`Hoàn thành công việc ${row.original.title}`}
+                      checked={row.original.status === "done"}
+                      disabled={completion.busy || !completion.allowed(row.original)}
+                      onCheckedChange={(checked) => completion.update(row.original, checked === true)}
+                    />
+                  </div>
                 </TableCell>
               )}
             </TableRow>)}

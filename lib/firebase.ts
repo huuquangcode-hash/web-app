@@ -1,5 +1,5 @@
 import { getApps, initializeApp, type FirebaseOptions } from "firebase/app"
-import { getAuth, GoogleAuthProvider, signInWithPopup } from "firebase/auth"
+import { connectAuthEmulator, getAuth, GoogleAuthProvider, signInWithPopup } from "firebase/auth"
 
 const firebaseConfig = {
   apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY,
@@ -14,7 +14,12 @@ export function getFirebaseAuth() {
   const app = getApps().find(({ name }) => name === "[DEFAULT]") ??
     initializeApp(firebaseConfig)
 
-  return getAuth(app)
+  const auth = getAuth(app)
+  const emulator = process.env.NEXT_PUBLIC_FIREBASE_AUTH_EMULATOR_URL
+  if (emulator && typeof window !== "undefined" && ["localhost", "127.0.0.1"].includes(window.location.hostname) && !auth.emulatorConfig) {
+    connectAuthEmulator(auth, emulator, { disableWarnings: true })
+  }
+  return auth
 }
 
 export function signInWithGoogle(auth = getFirebaseAuth()) {

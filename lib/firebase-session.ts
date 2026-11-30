@@ -1,43 +1,30 @@
 import "server-only"
 
-export const dashboardSessionCookie = "dashboard_session"
+import { getAppAdminAuth } from "@/lib/firestore-admin"
 
-type FirebaseAccount = {
-  localId: string
-  disabled?: boolean
-  displayName?: string
-  email?: string
-  photoUrl?: string
-}
+export { dashboardSessionCookie } from "./dashboard-session-cookie"
 
 export async function getFirebaseUserProfile(token: string | undefined) {
-  const apiKey = process.env.NEXT_PUBLIC_FIREBASE_API_KEY
-  if (!apiKey || !token || token.length > 3800) return null
-
-  const url = new URL("https://identitytoolkit.googleapis.com/v1/accounts:lookup")
-  url.searchParams.set("key", apiKey)
-
+  if (!token || token.length > 3800) return null
   try {
-    const response = await fetch(url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ idToken: token }),
-      cache: "no-store",
-      signal: AbortSignal.timeout(5000),
-    })
-    if (!response.ok) return null
-
-    const result: { users?: FirebaseAccount[] } = await response.json()
-    const account = result.users?.[0]
-    if (typeof account?.localId !== "string" || account.disabled) return null
-
+    const auth = getAppAdminAuth()
+    const tokenData = await auth.verifyIdToken(token)
+    const account = await auth.getUser(tokenData.uid)
+    if (account.disabled || (account.tokensValidAfterTime && tokenData.auth_time * 1000 < Date.parse(account.tokensValidAfterTime))) return null
     return {
-      uid: account.localId,
+      uid: account.uid,
       name: account.displayName?.trim() || null,
       email: account.email?.trim() || null,
-      avatar: account.photoUrl?.trim() || null,
+      emailVerified: account.emailVerified && tokenData.email_verified === true && account.email === tokenData.email,
+      avatar: account.photoURL?.trim() || null,
+      authTime: tokenData.auth_time,
     }
-  } catch {
+  } catch (error) {
+    const code = typeof error === "object" && error && "code" in error ? error.code : undefined
+    if (typeof code === "string" && ["auth/id-token-expired", "auth/id-token-revoked", "auth/argument-error", "auth/invalid-id-token", "auth/user-disabled", "auth/user-not-found"].includes(code)) return null
+    console.error("[Auth] Không xác minh được phiên", { code })
     return null
   }
 }
+
+export type FirebaseProfile = NonNullable<Awaited<ReturnType<typeof getFirebaseUserProfile>>>

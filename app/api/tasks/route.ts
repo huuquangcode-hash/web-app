@@ -1,15 +1,31 @@
 import type { NextRequest } from "next/server"
 
+import { can, type Permission } from "@/features/system/data/access"
+import { getAccess, writeAudit } from "@/features/system/services/access-store"
+import { taskRecordFilter, taskScope as personal } from "@/features/task/data/task-access"
 import { isValidTaskUpload, maxUploadBytes, taskCommandSchema, taskUploadLimitMessage } from "@/features/task/data/task-commands"
 import { taskError, taskFirestoreError, taskRequestUser } from "@/features/task/services/task-request"
-import { addTaskOption, copyTask, deleteTask, deleteTaskCategory, getTaskWorkspace, markTaskNotifications, renameTaskCategory, saveTask, setTaskCompleted, setTaskWarningDays } from "@/features/task/services/task-store"
+import { addTaskOption, copyTask, deleteTask, deleteTaskCategory, getTaskWorkspace, markTaskNotifications, renameTaskCategory, restoreTask, saveTask, setTaskCompleted, setTaskWarningDays } from "@/features/task/services/task-store"
+
+const taskPermissions = {
+  delete: "delete", restore: "restore", copy: "create", completion: "update",
+  "rename-category": "update", "delete-category": "delete", settings: "settings.manage", read: "update",
+} satisfies Record<string, Permission>
+
+async function denied(uid: string, action: string, subject = "") {
+  await writeAudit(uid, `task.${action}`, subject, subject ? { ...personal, record: subject } : personal, "denied").catch(console.error)
+  return taskError("Bạn chưa được cấp quyền cho thao tác này.", 403)
+}
 
 export async function GET(request: NextRequest) {
   const user = await taskRequestUser(request)
   if (!user) return taskError("Phiên đã hết hạn. Hãy đăng nhập lại.", 401)
 
   try {
-    return Response.json(await getTaskWorkspace(user.uid), { headers: { "Cache-Control": "no-store" } })
+    const access = await getAccess(user)
+    const read = taskRecordFilter(access, "read")
+    if (read?.length === 0) return denied(user.uid, "view")
+    return Response.json(await getTaskWorkspace(user.uid, new Date(), { read, restore: taskRecordFilter(access, "restore") }), { headers: { "Cache-Control": "no-store" } })
   } catch (error) {
     return taskFirestoreError("load", error, "Máy chủ không tải được dữ liệu công việc. Hãy thử tải lại.")
   }
@@ -48,6 +64,19 @@ export async function POST(request: NextRequest) {
   const command = parsed.data
   let taskId: string | undefined
   try {
+    const access = await getAccess(user)
+    const read = taskRecordFilter(access, "read")
+    const permission = command.action === "save" ? (command.current ? "update" : "create")
+      : command.action === "option" ? (command.kind === "member" ? "members.manage" : "create")
+      : taskPermissions[command.action]
+    const record = command.action === "save" ? command.current?.id : "id" in command ? command.id : undefined
+    const recordAction = command.action === "save" || ["delete", "restore", "copy", "completion"].includes(command.action)
+    const target = record && recordAction ? { ...personal, record } : personal
+    if (!can(access, "read", target) || !can(access, permission, target) ||
+      (command.action === "copy" && !can(access, "create", personal)) ||
+      (command.action === "save" && command.removed.length > 0 && !can(access, "delete.permanent", target))) {
+      return denied(user.uid, command.action, record)
+    }
     switch (command.action) {
       case "save": {
         const uploads = await Promise.all(files.map(async (file) => ({
@@ -59,6 +88,9 @@ export async function POST(request: NextRequest) {
       }
       case "delete":
         await deleteTask(user.uid, command.id, command.updatedAt)
+        break
+      case "restore":
+        await restoreTask(user.uid, command.id)
         break
       case "copy":
         taskId = await copyTask(user, command.id)
@@ -82,7 +114,7 @@ export async function POST(request: NextRequest) {
         await markTaskNotifications(user.uid, command.id)
         break
     }
-    return Response.json({ taskId, workspace: await getTaskWorkspace(user.uid) }, { headers: { "Cache-Control": "no-store" } })
+    return Response.json({ taskId, workspace: await getTaskWorkspace(user.uid, new Date(), { read, restore: taskRecordFilter(access, "restore") }) }, { headers: { "Cache-Control": "no-store" } })
   } catch (error) {
     return taskFirestoreError(command.action, error, "Máy chủ gặp lỗi khi cập nhật công việc. Hãy tải lại danh sách để kiểm tra kết quả.")
   }

@@ -22,7 +22,7 @@ type CalendarMode = "day" | "week" | "month"
 export function TaskCalendar({ workspace, onOpen, onCreate }: {
   workspace: TaskWorkspace
   onOpen: (task: TaskView, anchor: ScheduleAnchor) => void
-  onCreate: (day: string) => void
+  onCreate?: (day: string) => void
 }) {
   const [mode, setMode] = useState<CalendarMode>("month")
   const [day, setDay] = useState(workspace.today)
@@ -91,7 +91,7 @@ export function TaskCalendar({ workspace, onOpen, onCreate }: {
         <CardContent>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="font-semibold">Công việc ngày {formatDay(day)}</h3>
-            <Button size="sm" variant="outline" onClick={() => onCreate(day)}><PlusIcon /> Thêm công việc</Button>
+            {onCreate && <Button size="sm" variant="outline" onClick={() => onCreate(day)}><PlusIcon /> Thêm công việc</Button>}
           </div>
           {highlighted.length ? <ul className="mt-3 divide-y">
             {highlighted.map((task) => <li key={task.id} className="flex flex-wrap items-center gap-2 py-2">

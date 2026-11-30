@@ -1,5 +1,6 @@
-import { NextResponse } from "next/server"
+import { NextResponse, type NextRequest } from "next/server"
 
+import { getAccess, updatePresence } from "@/features/system/services/access-store"
 import { dashboardSessionCookie, getFirebaseUserProfile } from "@/lib/firebase-session"
 
 export async function POST(request: Request) {
@@ -8,9 +9,13 @@ export async function POST(request: Request) {
     ? authorization.slice("Bearer ".length)
     : undefined
 
-  if (!idToken || !(await getFirebaseUserProfile(idToken))) {
+  if (!idToken) return new Response(null, { status: 401 })
+  const user = await getFirebaseUserProfile(idToken)
+  if (!user) {
     return new Response(null, { status: 401 })
   }
+  const { state } = await getAccess(user)
+  if (state === "locked" || state === "deleted") return new Response(null, { status: 403 })
 
   const response = new NextResponse(null, { status: 204 })
   response.cookies.set(dashboardSessionCookie, idToken, {
@@ -23,7 +28,9 @@ export async function POST(request: Request) {
   return response
 }
 
-export function DELETE() {
+export async function DELETE(request: NextRequest) {
+  const user = await getFirebaseUserProfile(request.cookies.get(dashboardSessionCookie)?.value)
+  if (user) await updatePresence(user, false).catch(console.error)
   const response = new NextResponse(null, { status: 204 })
   response.cookies.delete(dashboardSessionCookie)
   return response

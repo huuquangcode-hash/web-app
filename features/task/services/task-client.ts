@@ -6,6 +6,10 @@ async function parseResponse<T>(response: Response, operation: "tải" | "cập 
     window.location.replace("/login")
     throw new Error("Phiên đã hết hạn.")
   }
+  if (response.status === 403 && operation === "tải") {
+    window.location.replace("/dashboard")
+    throw new Error("Bạn chưa được cấp quyền xem công việc.")
+  }
   const result = await response.json().catch(() => null)
   if (!response.ok || result === null) {
     throw new Error(result?.error ?? `Không thể ${operation} công việc. API TASK trả về phản hồi không hợp lệ (HTTP ${response.status}).`)
