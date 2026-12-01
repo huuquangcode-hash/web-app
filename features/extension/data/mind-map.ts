@@ -4,11 +4,14 @@ import { documentId } from "./extension-schema"
 
 export const maxMindMapDepth = 6
 export const maxMindMapBranches = 150
+export const mindRootId = "mind-map-root"
+export const mindMapLayout = z.enum(["balanced", "right"])
+export type MindMapLayout = z.infer<typeof mindMapLayout>
 const canExportText = (value: string) => !/[\p{Surrogate}\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/u.test(value)
 const title = z.string().trim().min(1, "Hãy nhập tiêu đề.").max(160, "Tiêu đề tối đa 160 ký tự.")
   .refine(canExportText, "Tiêu đề chứa ký tự không thể xuất sang Word.")
 const branchSchema = z.object({
-  id: documentId,
+  id: documentId.refine((id) => id !== mindRootId, "Mã này dành cho chủ đề trung tâm."),
   parentId: documentId.nullable(),
   title,
   body: z.string().trim().max(1200, "Nội dung mỗi nhánh tối đa 1.200 ký tự.")
@@ -18,6 +21,7 @@ const branchSchema = z.object({
 export type MindBranch = z.infer<typeof branchSchema>
 export const mindMapInput = z.object({
   title,
+  layout: mindMapLayout.default("balanced"),
   branches: z.array(branchSchema).max(maxMindMapBranches, `Mỗi sơ đồ có tối đa ${maxMindMapBranches} nhánh.`),
 }).superRefine(({ branches }, ctx) => {
   const ids = new Set(branches.map(({ id }) => id))
@@ -41,8 +45,13 @@ export const mindMapCommand = z.discriminatedUnion("action", [
 export type MindMapInput = z.infer<typeof mindMapInput>
 export type MindMapCommand = z.infer<typeof mindMapCommand>
 export type MindMap = MindMapInput & { id: string; revision: number; updatedAt: string }
-export type MindMapSummary = Omit<MindMap, "branches"> & { branchCount: number }
-export type MindOutlineRow = { branch: MindBranch; depth: number; number: string; parents: string[] }
+export type MindMapSummary = Omit<MindMap, "branches" | "layout"> & { branchCount: number }
+export type MindOutlineRow = {
+  branch: MindBranch
+  depth: number
+  parents: string[]
+  heading: { depth: number; number: string } | null
+}
 
 export function mindBranchesByParent(branches: MindBranch[]) {
   const children = new Map<string | null, MindBranch[]>()
@@ -57,19 +66,26 @@ export function mindBranchesByParent(branches: MindBranch[]) {
 export function mindOutline(branches: MindBranch[]): MindOutlineRow[] {
   const children = mindBranchesByParent(branches)
   const rows: MindOutlineRow[] = []
-  function visit(parentId: string | null, parents: string[], numbers: number[]) {
-    children.get(parentId)?.forEach((branch, index) => {
-      const numbering = [...numbers, index + 1]
-      rows.push({ branch, depth: numbering.length, number: numbering.join("."), parents })
-      visit(branch.id, [...parents, branch.id], numbering)
-    })
+  function visit(parentId: string | null, parents: string[], numbers: number[], nextNumber: number) {
+    for (const branch of children.get(parentId) ?? []) {
+      const ancestors = [...parents, branch.id]
+      if (branch.title.trimStart().startsWith("- ")) {
+        rows.push({ branch, depth: ancestors.length, parents, heading: null })
+        nextNumber = visit(branch.id, ancestors, numbers, nextNumber)
+      } else {
+        const numbering = [...numbers, nextNumber++]
+        rows.push({ branch, depth: ancestors.length, parents, heading: { depth: numbering.length, number: numbering.join(".") } })
+        visit(branch.id, ancestors, numbering, 1)
+      }
+    }
+    return nextNumber
   }
-  visit(null, [], [])
+  visit(null, [], [], 1)
   return rows
 }
 
-export function summarizeMindMap({ branches, ...map }: MindMap): MindMapSummary {
-  return { ...map, branchCount: branches.length }
+export function summarizeMindMap({ id, title, revision, updatedAt, branches }: MindMap): MindMapSummary {
+  return { id, title, revision, updatedAt, branchCount: branches.length }
 }
 
 export const mindMapTemplates = {

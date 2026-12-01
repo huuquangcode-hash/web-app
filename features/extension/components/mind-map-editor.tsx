@@ -11,13 +11,15 @@ import { Label } from "@/components/ui/label"
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Textarea } from "@/components/ui/textarea"
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { cn } from "@/lib/utils"
 
-import { maxMindMapBranches, maxMindMapDepth, mindBranchesByParent, mindMapInput, mindOutline, type MindMap, type MindMapInput } from "../data/mind-map"
-import { mindRootId, moveMindBranch, type BranchPlacement } from "../data/mind-map-canvas"
+import { maxMindMapBranches, maxMindMapDepth, mindBranchesByParent, mindMapInput, mindOutline, mindRootId, type MindMap, type MindMapInput } from "../data/mind-map"
+import { mindRootSide, moveMindBranch, type BranchPlacement } from "../data/mind-map-canvas"
 import { MindMapCanvas } from "./mind-map-canvas"
 
 export const mindMapWordUrl = (id: string) => `/api/extension/mind-maps/word?${new URLSearchParams({ id })}`
+export const mindMapFileUrl = (id: string) => `/api/extension/mind-maps/file?${new URLSearchParams({ id })}`
 
 export function MindMapConfirm({ trigger, title, description, action }: {
   trigger: ReactNode; title: string; description: string; action: () => void
@@ -180,7 +182,7 @@ export function MindMapEditor({ initial, editable: initialEditable, canUpdate, c
     const roots = children.get(null) ?? []
     const parent = row?.branch.parentId ?? mindRootId
     const sideIndex = row ? roots.findIndex(({ id }) => id === (row.parents[0] ?? row.branch.id)) : 0
-    const left = sideIndex % 2 === 1
+    const left = mindRootSide(draft.layout, sideIndex) === -1
     const neighbours = row ? children.get(row.branch.parentId) ?? [] : []
     const index = neighbours.findIndex((branch) => branch.id === id)
     let destination: string | undefined
@@ -197,7 +199,7 @@ export function MindMapEditor({ initial, editable: initialEditable, canUpdate, c
         event.preventDefault(); setEditing(id); return
       case "ArrowUp": destination = neighbours[index - 1]?.id; break
       case "ArrowDown": destination = neighbours[index + 1]?.id; break
-      case "ArrowLeft": destination = row ? left ? children.get(id)?.[0]?.id : parent : roots[1]?.id; break
+      case "ArrowLeft": destination = row ? left ? children.get(id)?.[0]?.id : parent : roots.find((_, index) => mindRootSide(draft.layout, index) === -1)?.id; break
       case "ArrowRight": destination = row ? left ? parent : children.get(id)?.[0]?.id : roots[0]?.id; break
       default: return
     }
@@ -205,7 +207,7 @@ export function MindMapEditor({ initial, editable: initialEditable, canUpdate, c
     if (destination) focusBranch(destination)
   }
 
-  const wordReady = canExport && synced.map && !editing && !dirty && !saving && !!synced.map.branches.length
+  const exportable = canExport && !editing && !dirty && !saving ? synced.map : undefined
   const back = <Button variant="outline" size="sm" disabled={saving}><ArrowLeftIcon />Danh sách</Button>
   const canCollapse = !!selected && !!children.get(active)?.length
 
@@ -221,11 +223,19 @@ export function MindMapEditor({ initial, editable: initialEditable, canUpdate, c
               {dirty ? <MindMapConfirm trigger={back} title="Bỏ thay đổi chưa lưu?" description="Các thay đổi sau lần tự lưu gần nhất sẽ bị mất." action={close} />
                 : <Button variant="outline" size="sm" disabled={saving} onClick={close}><ArrowLeftIcon />Danh sách</Button>}
               <TabsList><TabsTrigger value="diagram"><GitBranchIcon />Sơ đồ</TabsTrigger><TabsTrigger value="outline"><ListTreeIcon />Dàn ý</TabsTrigger></TabsList>
+              {tab === "diagram" && <ToggleGroup type="single" aria-label="Bố cục sơ đồ" value={draft.layout} disabled={!editable} variant="outline" size="sm" spacing={0}
+                onValueChange={(layout) => {
+                  if (layout === "balanced" || layout === "right") change((before) => ({ ...before, layout }))
+                }}>
+                <ToggleGroupItem value="balanced">Hai bên</ToggleGroupItem>
+                <ToggleGroupItem value="right">Sang phải</ToggleGroupItem>
+              </ToggleGroup>}
               <span className="min-w-0 max-w-44 truncate px-1 font-medium sm:max-w-64" title={draft.title}>{draft.title || "Sơ đồ mới"}</span>
               <div className="ml-auto flex flex-wrap items-center gap-2">
                 {editable && <span role="status" className="text-xs text-muted-foreground">{saving ? "Đang lưu…" : failure ? "Lưu chưa thành công" : needsSave ? "Chưa lưu" : "Đã lưu"}</span>}
                 {editable && <Button variant="outline" size="sm" disabled={saving || !needsSave} onClick={() => void persist()}><SaveIcon />{failure ? "Thử lưu lại" : "Lưu"}</Button>}
-                {wordReady && <Button variant="outline" size="sm" asChild><a href={mindMapWordUrl(synced.map!.id)} download><FileDownIcon />Xuất Word</a></Button>}
+                {exportable && <Button variant="outline" size="sm" asChild><a href={mindMapFileUrl(exportable.id)} download><FileDownIcon />Xuất .mindmap</a></Button>}
+                {!!exportable?.branches.length && <Button variant="outline" size="sm" asChild><a href={mindMapWordUrl(exportable.id)} download><FileDownIcon />Xuất Word</a></Button>}
               </div>
             </div>
             {editable && <div className="flex shrink-0 flex-wrap items-center gap-1 border-b px-2 py-1.5">
@@ -241,7 +251,7 @@ export function MindMapEditor({ initial, editable: initialEditable, canUpdate, c
                 action={() => remove(active)} />}
             </div>}
             <div className="flex shrink-0 flex-wrap items-center gap-2 border-b px-2 py-1 text-xs text-muted-foreground">
-              {tab === "diagram" && editable && <span className="mr-auto">Tab thêm nhánh con · Enter thêm cùng cấp · Nhấp đúp để sửa · Kéo vào mép để sắp xếp hoặc vào giữa để chuyển cha</span>}
+              {tab === "diagram" && editable && <span className="mr-auto">Tab thêm nhánh con · Enter thêm cùng cấp · Nhấp đúp để sửa · Kéo thả để sắp xếp · Đặt <code>- </code>đầu tên để xuất thành nội dung Word</span>}
               {canCollapse && <Button size="sm" variant="ghost" onClick={() => setCollapsed((old) => {
                 const next = new Set(old)
                 if (next.has(active)) next.delete(active); else next.add(active)
@@ -256,7 +266,7 @@ export function MindMapEditor({ initial, editable: initialEditable, canUpdate, c
                 finishEdit={(value) => { if (editing && value !== undefined) updateTitle(editing, value); setEditing(undefined) }}
                 keyOnCard={keyOnCard} move={move} />
               {notes && selected && <div className="absolute top-3 right-3 z-10 w-[min(19rem,90%)] space-y-2 rounded-lg border bg-background p-3 shadow-sm">
-                <Label className="grid gap-2">Nội dung nhánh {selected.number}
+                <Label className="grid gap-2">Nội dung nhánh {selected.heading?.number}
                   <Textarea value={selected.branch.body} maxLength={1200} readOnly={!editable} className="min-h-32"
                     onChange={(event) => change((before) => ({ ...before, branches: before.branches.map((branch) => branch.id === active ? { ...branch, body: event.target.value } : branch) }))} />
                 </Label>
@@ -267,13 +277,13 @@ export function MindMapEditor({ initial, editable: initialEditable, canUpdate, c
                 <Label className="grid gap-2">Chủ đề trung tâm
                   <Input value={draft.title} maxLength={160} readOnly={!editable} onChange={(event) => updateTitle(mindRootId, event.target.value)} />
                 </Label>
-                {rows.map((row) => <section key={row.branch.id} className={cn("space-y-2 border-l p-2", active === row.branch.id && "border-primary")}
+                {rows.map((row, index) => <section key={row.branch.id} className={cn("space-y-2 border-l p-2", active === row.branch.id && "border-primary")}
                   style={{ marginInlineStart: (row.depth - 1) * 12 }}>
-                  <Label className="flex gap-2"><span className="shrink-0 text-xs text-muted-foreground">{row.number}</span>
-                    <Input aria-label={`Tên nhánh ${row.number}`} value={row.branch.title} maxLength={160}
+                  <Label className="flex gap-2"><span className="shrink-0 text-xs text-muted-foreground">{row.heading?.number ?? "Nội dung"}</span>
+                    <Input aria-label={`Tên nhánh, dòng ${index + 1}`} value={row.branch.title} maxLength={160}
                       readOnly={!editable} onFocus={() => select(row.branch.id)} onChange={(event) => updateTitle(row.branch.id, event.target.value)} />
                   </Label>
-                  <Textarea aria-label={`Nội dung nhánh ${row.number}`} placeholder="Nội dung nhánh" value={row.branch.body} maxLength={1200} readOnly={!editable}
+                  <Textarea aria-label={`Nội dung nhánh, dòng ${index + 1}`} placeholder="Nội dung nhánh" value={row.branch.body} maxLength={1200} readOnly={!editable}
                     onFocus={() => select(row.branch.id)} onChange={(event) => change((before) => ({
                       ...before, branches: before.branches.map((branch) => branch.id === row.branch.id ? { ...branch, body: event.target.value } : branch),
                     }))} />

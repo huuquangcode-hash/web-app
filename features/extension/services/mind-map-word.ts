@@ -8,6 +8,11 @@ const headings = [HeadingLevel.HEADING_1, HeadingLevel.HEADING_2, HeadingLevel.H
 const font = { font: "Times New Roman", color: "000000", size: 26 }
 const twips = (mm: number) => Math.round(mm * 1440 / 25.4)
 const outlineNumbering = "mind-map-outline"
+const bodyParagraph = (text: string) => new Paragraph({
+  text, alignment: AlignmentType.JUSTIFIED,
+  indent: { firstLine: twips(10) },
+  spacing: { after: 120, line: 300 },
+})
 const headingStyle = (level: number) => ({
   run: { ...font, bold: true, size: level === 0 ? 28 : 26 },
   paragraph: { outlineLevel: level, keepNext: true, keepLines: true, spacing: { before: 160, after: 100 } },
@@ -15,6 +20,7 @@ const headingStyle = (level: number) => ({
 
 export function createMindMapWord(map: MindMap) {
   const outline = mindOutline(map.branches)
+  const hasHeadings = outline.some(({ heading }) => heading !== null)
   const document = new Document({
     title: map.title,
     features: { updateFields: true },
@@ -60,18 +66,18 @@ export function createMindMapWord(map: MindMap) {
       },
       children: [
         new Paragraph({ heading: HeadingLevel.TITLE, text: map.title }),
-        new Paragraph({
-          alignment: AlignmentType.CENTER, keepNext: true, spacing: { before: 0, after: 120 },
-          children: [new TextRun({ ...font, size: 28, bold: true, text: "MỤC LỤC" })],
-        }),
-        new TableOfContents("Mục lục", { hyperlink: true, headingStyleRange: "1-6", beginDirty: true }),
-        ...outline.flatMap(({ branch, depth }) => [
-          new Paragraph({ heading: headings[depth - 1], text: branch.title, numbering: { reference: outlineNumbering, level: depth - 1 } }),
-          ...branch.body.split(/\r?\n/).filter(Boolean).map((text) => new Paragraph({
-            text, alignment: AlignmentType.JUSTIFIED,
-            indent: { firstLine: twips(10) },
-            spacing: { after: 120, line: 300 },
-          })),
+        ...(hasHeadings ? [
+          new Paragraph({
+            alignment: AlignmentType.CENTER, keepNext: true, spacing: { before: 0, after: 120 },
+            children: [new TextRun({ ...font, size: 28, bold: true, text: "MỤC LỤC" })],
+          }),
+          new TableOfContents("Mục lục", { hyperlink: true, headingStyleRange: "1-6", beginDirty: true }),
+        ] : []),
+        ...outline.flatMap(({ branch, heading }) => [
+          heading
+            ? new Paragraph({ heading: headings[heading.depth - 1], text: branch.title, numbering: { reference: outlineNumbering, level: heading.depth - 1 } })
+            : bodyParagraph(branch.title.trimStart()),
+          ...branch.body.split(/\r?\n/).filter(Boolean).map(bodyParagraph),
         ]),
       ],
     }],

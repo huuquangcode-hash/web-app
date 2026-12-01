@@ -1,7 +1,7 @@
 "use client"
 
 import { createColumnHelper } from "@tanstack/react-table"
-import { FileDownIcon, PlusIcon } from "lucide-react"
+import { FileDownIcon, FileUpIcon, PlusIcon } from "lucide-react"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { toast } from "sonner"
 
@@ -12,8 +12,9 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { WorkspaceTable, workspaceTableFeatures } from "@/features/shared/components/workspace-table"
 
 import { mindMapTemplates, summarizeMindMap, type MindMap, type MindMapCommand, type MindMapInput, type MindMapSummary } from "../data/mind-map"
+import { maxMindMapFileBytes, parseMindMapFile } from "../data/mind-map-file"
 import { extensionDate, extensionFetch } from "../services/extension-client"
-import { MindMapConfirm, MindMapEditor, mindMapWordUrl } from "./mind-map-editor"
+import { MindMapConfirm, MindMapEditor, mindMapFileUrl, mindMapWordUrl } from "./mind-map-editor"
 
 const column = createColumnHelper<typeof workspaceTableFeatures, MindMapSummary>()
 const endpoint = "mind-maps"
@@ -28,6 +29,7 @@ export function MindMapsPanel({ permissions }: { permissions: { create: boolean;
   const [reload, setReload] = useState(0)
   const [busy, setBusy] = useState(false)
   const pending = useRef(false)
+  const fileInput = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -72,6 +74,7 @@ export function MindMapsPanel({ permissions }: { permissions: { create: boolean;
     const preset = mindMapTemplates[template]
     setEditor({
       title: template === "blank" ? "" : preset.label,
+      layout: "balanced",
       branches: preset.branches.map((title) => ({ id: crypto.randomUUID(), parentId: null, title, body: "" })),
     })
   }
@@ -84,6 +87,22 @@ export function MindMapsPanel({ permissions }: { permissions: { create: boolean;
     setMaps((previous) => [summarizeMindMap(map), ...(previous ?? []).filter(({ id }) => id !== map.id)])
     return map
   }, [])
+
+  async function importMap(file: File) {
+    await perform(async () => {
+      if (file.size > maxMindMapFileBytes) throw new Error("Tệp sơ đồ phải có dung lượng tối đa 2 MiB.")
+      let text: string
+      try {
+        text = new TextDecoder("utf-8", { fatal: true }).decode(await file.arrayBuffer())
+      } catch {
+        throw new Error("Không đọc được tệp JSON UTF-8.")
+      }
+      const map = await saveEditor(parseMindMapFile(text))
+      setQuery("")
+      setEditor(map)
+      toast.success("Đã nhập sơ đồ mới.")
+    })
+  }
 
   if (editor) return (
     <MindMapEditor initial={editor} editable={"id" in editor ? permissions.update : permissions.create}
@@ -102,6 +121,9 @@ export function MindMapsPanel({ permissions }: { permissions: { create: boolean;
     column.display({ id: "actions", header: "Tác vụ", cell: ({ row: { original: item } }) => (
       <div className="flex flex-wrap gap-2">
         <Button variant="outline" size="sm" disabled={busy} onClick={() => void open(item.id)}>{permissions.update ? "Sửa" : "Xem"}</Button>
+        {permissions.export && <Button variant="outline" size="sm" asChild>
+          <a href={mindMapFileUrl(item.id)} download><FileDownIcon />Xuất .mindmap</a>
+        </Button>}
         {permissions.export && item.branchCount > 0 && <Button variant="outline" size="sm" asChild>
           <a href={mindMapWordUrl(item.id)} download><FileDownIcon />Xuất Word</a>
         </Button>}
@@ -116,6 +138,13 @@ export function MindMapsPanel({ permissions }: { permissions: { create: boolean;
       <div className="flex flex-wrap items-center gap-2">
         <Input aria-label="Tìm sơ đồ" className="w-full sm:max-w-60" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Tìm sơ đồ" />
         {permissions.create && <div className="flex flex-wrap gap-2 sm:ml-auto">
+          <Input ref={fileInput} type="file" accept=".mindmap,.json,application/json" className="hidden"
+            onChange={(event) => {
+              const file = event.currentTarget.files?.[0]
+              event.currentTarget.value = ""
+              if (file) void importMap(file)
+            }} />
+          <Button variant="outline" disabled={busy} onClick={() => fileInput.current?.click()}><FileUpIcon />Nhập .mindmap / JSON</Button>
           <NativeSelect aria-label="Mẫu sơ đồ" value={template} onChange={(event) => setTemplate(event.target.value as keyof typeof mindMapTemplates)}>
             {Object.entries(mindMapTemplates).map(([id, item]) => <NativeSelectOption key={id} value={id}>{item.label}</NativeSelectOption>)}
           </NativeSelect>

@@ -8,8 +8,8 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { cn } from "@/lib/utils"
 
-import { layoutMindMap, mindCardHeight, mindCardWidth, mindRootId, type BranchPlacement, type MindCard } from "../data/mind-map-canvas"
-import type { MindMapInput } from "../data/mind-map"
+import { mindRootId, type MindMapInput } from "../data/mind-map"
+import { layoutMindMap, mindCardHeight, mindCardWidth, type BranchPlacement, type MindCard } from "../data/mind-map-canvas"
 
 type View = { x: number; y: number; zoom: number }
 type CanvasProps = {
@@ -104,7 +104,9 @@ export function MindMapCanvas(props: CanvasProps) {
   const [view, setView] = useState<View>()
   const [dragged, setDragged] = useState<string>()
   const dndId = useId()
-  const layout = useMemo(() => layoutMindMap(props.draft.branches, props.collapsed), [props.draft.branches, props.collapsed])
+  const direction = props.draft.layout
+  const previousDirection = useRef(direction)
+  const layout = useMemo(() => layoutMindMap(props.draft.branches, props.collapsed, direction), [props.draft.branches, props.collapsed, direction])
   const root = layout.cards[0]
   const cards = new Map(layout.cards.map((card) => [card.id, card]))
   const activeCard = layout.cards.find((card) => card.id === props.active)
@@ -124,8 +126,10 @@ export function MindMapCanvas(props: CanvasProps) {
     const el = viewport.current
     if (!el) return
     const zoom = clampZoom(Math.min(1, el.clientWidth / layout.width, el.clientHeight / layout.height))
-    setView((current) => current ?? { x: el.clientWidth / 2 + (root.x - layout.width / 2) * zoom, y: el.clientHeight / 2, zoom })
-  }, [layout.width, layout.height, root.x])
+    const switched = previousDirection.current !== direction
+    previousDirection.current = direction
+    setView((current) => current && !switched ? current : { x: el.clientWidth / 2 + (root.x - layout.width / 2) * zoom, y: el.clientHeight / 2, zoom })
+  }, [direction, layout.width, layout.height, root.x])
 
   useLayoutEffect(() => {
     const el = viewport.current

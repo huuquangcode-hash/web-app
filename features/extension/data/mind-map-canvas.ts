@@ -1,6 +1,5 @@
-import { maxMindMapDepth, mindBranchesByParent, mindOutline, type MindBranch } from "./mind-map"
+import { maxMindMapDepth, mindBranchesByParent, mindOutline, mindRootId, type MindBranch, type MindMapLayout } from "./mind-map"
 
-export const mindRootId = "mind-map-root"
 export type BranchPlacement = "before" | "after" | "child"
 export const mindCardWidth = 184
 export const mindCardHeight = 62
@@ -28,12 +27,16 @@ export function moveMindBranch(branches: MindBranch[], id: string, targetId: str
 
 export type MindCard = { id: string; x: number; y: number; side: -1 | 0 | 1; branch?: MindBranch; parentId?: string }
 
-export function layoutMindMap(branches: MindBranch[], collapsed: ReadonlySet<string>) {
+export function mindRootSide(layout: MindMapLayout, index: number) {
+  return layout === "balanced" && index % 2 === 1 ? -1 : 1
+}
+
+export function layoutMindMap(branches: MindBranch[], collapsed: ReadonlySet<string>, layout: MindMapLayout) {
   const children = mindBranchesByParent(branches)
   const spans = new Map<string, number>()
   const roots = children.get(null) ?? []
-  const left = roots.filter((_, index) => index % 2 === 1)
-  const right = roots.filter((_, index) => index % 2 === 0)
+  const left = roots.filter((_, index) => mindRootSide(layout, index) === -1)
+  const right = roots.filter((_, index) => mindRootSide(layout, index) === 1)
   function measure(branch: MindBranch): number {
     const size = collapsed.has(branch.id) ? 1 : Math.max(1, (children.get(branch.id) ?? []).reduce((sum, child) => sum + measure(child), 0))
     spans.set(branch.id, size)
