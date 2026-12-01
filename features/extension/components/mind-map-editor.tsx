@@ -1,18 +1,21 @@
 "use client"
 
-import { ArrowLeftIcon, CornerDownRightIcon, FileDownIcon, GitBranchIcon, ListTreeIcon, PlusIcon, SaveIcon, Trash2Icon } from "lucide-react"
-import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
+import { ArrowDownIcon, ArrowLeftIcon, ArrowUpIcon, CornerDownRightIcon, FileDownIcon, GitBranchIcon, ListTreeIcon, PencilIcon, PlusIcon, Redo2Icon, SaveIcon, Trash2Icon, Undo2Icon } from "lucide-react"
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
 
 import { Alert } from "@/components/ui/alert"
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Textarea } from "@/components/ui/textarea"
 import { cn } from "@/lib/utils"
 
-import { maxMindMapBranches, maxMindMapDepth, mindBranchesByParent, mindMapInput, mindOutline, type MindBranch, type MindMap, type MindMapInput } from "../data/mind-map"
+import { maxMindMapBranches, maxMindMapDepth, mindBranchesByParent, mindMapInput, mindOutline, type MindMap, type MindMapInput } from "../data/mind-map"
+import { mindRootId, moveMindBranch, type BranchPlacement } from "../data/mind-map-canvas"
+import { MindMapCanvas } from "./mind-map-canvas"
 
 export const mindMapWordUrl = (id: string) => `/api/extension/mind-maps/word?${new URLSearchParams({ id })}`
 
@@ -30,168 +33,256 @@ export function MindMapConfirm({ trigger, title, description, action }: {
   )
 }
 
-function Diagram({ title, branches, selected, open }: { title: string; branches: MindBranch[]; selected?: string; open: (id: string) => void }) {
-  const children = mindBranchesByParent(branches)
+type MindMapSave = (input: MindMapInput, current?: Pick<MindMap, "id" | "revision">) => Promise<MindMap>
+type History = { present: MindMapInput; past: MindMapInput[]; future: MindMapInput[] }
 
-  function branchList(parentId: string | null): ReactNode {
-    const list = children.get(parentId)
-    if (!list?.length) return null
-    return <ul className="space-y-2 border-l border-border pl-4">
-      {list.map((branch) => (
-        <li key={branch.id} className="relative flex items-center gap-4 before:absolute before:top-1/2 before:-left-4 before:w-4 before:border-t before:border-border">
-          <Button type="button" size="sm" variant={selected === branch.id ? "secondary" : "outline"}
-            className="h-auto max-w-56 justify-start whitespace-normal py-1 text-left wrap-anywhere" onClick={() => open(branch.id)}>
-            {branch.title || "Nhánh chưa có tên"}
-          </Button>
-          {branchList(branch.id)}
-        </li>
-      ))}
-    </ul>
-  }
-
-  return <div className="overflow-auto rounded-lg border bg-muted/25 p-4">
-    <div className="flex min-h-28 w-max items-center gap-4">
-      <p className="max-w-56 rounded-lg bg-primary px-3 py-2 font-semibold wrap-anywhere text-primary-foreground">{title || "Chủ đề trung tâm"}</p>
-      {branchList(null)}
-    </div>
-  </div>
-}
-
-export function MindMapEditor({ initial, editable, canExport, busy, save, close }: {
-  initial: MindMap | MindMapInput; editable: boolean; canExport: boolean; busy: boolean
-  save: (input: MindMapInput, current?: Pick<MindMap, "id" | "revision">) => Promise<MindMap | undefined>; close: () => void
+export function MindMapEditor({ initial, editable: initialEditable, canUpdate, canExport, save, close }: {
+  initial: MindMap | MindMapInput; editable: boolean; canUpdate: boolean; canExport: boolean; save: MindMapSave; close: () => void
 }) {
-  const [title, setTitle] = useState(initial.title)
-  const [branches, setBranches] = useState(initial.branches)
-  const [saved, setSaved] = useState(initial)
-  const [active, select] = useState<string | undefined>(initial.branches[0]?.id)
-  const [tab, setTab] = useState("outline")
-  const [error, setError] = useState("")
-  const fieldRefs = useRef(new Map<string, HTMLInputElement>())
-  const focusId = useRef<string | null>(null)
-  const backRef = useRef<HTMLButtonElement>(null)
-  const rows = mindOutline(branches)
-  const selected = rows.find(({ branch }) => branch.id === active)
-  const dirty = title !== saved.title || branches !== saved.branches
-  const full = branches.length >= maxMindMapBranches
-  const disabled = busy || !editable
+  const [history, setHistory] = useState<History>({ present: initial, past: [], future: [] })
+  const draft = history.present
+  const [synced, setSynced] = useState<{ snapshot: MindMapInput; map?: MindMap }>({ snapshot: initial, map: "id" in initial ? initial : undefined })
+  const [saving, setSaving] = useState(false)
+  const [failure, setFailure] = useState<{ snapshot: MindMapInput; message: string }>()
+  const [activeId, select] = useState(mindRootId)
+  const [editing, setEditing] = useState<string | undefined>(initialEditable && !initial.title ? mindRootId : undefined)
+  const [tab, setTab] = useState("diagram")
+  const [notes, setNotes] = useState(false)
+  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set())
+  const writing = useRef(false)
+  const [showValidation, setShowValidation] = useState(false)
+  const rows = useMemo(() => mindOutline(draft.branches), [draft.branches])
+  const children = useMemo(() => mindBranchesByParent(draft.branches), [draft.branches])
+  const selected = rows.find(({ branch }) => branch.id === activeId)
+  const active = selected?.branch.id ?? mindRootId
+  const dirty = draft !== synced.snapshot
+  const needsSave = dirty || !synced.map
+  const editable = synced.map ? canUpdate : initialEditable && (!saving || canUpdate)
+  const parsed = useMemo(() => mindMapInput.safeParse(draft), [draft])
+  const validation = !parsed.success && (showValidation || dirty || !!draft.title.trim()) ? parsed.error.issues[0].message : ""
+  const full = draft.branches.length >= maxMindMapBranches
+  const canAddChild = editable && !full && (selected?.depth ?? 0) < maxMindMapDepth
+  const siblings = selected ? children.get(selected.branch.parentId) ?? [] : []
+  const siblingIndex = selected ? siblings.findIndex(({ id }) => id === active) : -1
 
-  useLayoutEffect(() => {
-    if (focusId.current && tab === "outline") {
-      const field = fieldRefs.current.get(focusId.current)
-      field?.focus()
-      field?.select()
-      focusId.current = null
+  const persist = useCallback(async () => {
+    if (!editable || !needsSave || writing.current) return
+    if (!parsed.success) { setShowValidation(true); return }
+    writing.current = true
+    setSaving(true)
+    setFailure(undefined)
+    try {
+      const map = await save(parsed.data, synced.map)
+      setSynced({ snapshot: draft, map })
+    } catch (error) {
+      setFailure({ snapshot: draft, message: error instanceof Error ? error.message : "Chưa lưu được sơ đồ." })
+    } finally {
+      writing.current = false
+      setSaving(false)
     }
-  })
+  }, [draft, editable, needsSave, parsed, save, synced.map])
 
-  function edit(id: string, patch: Pick<Partial<MindBranch>, "title" | "body">) {
-    setBranches((previous) => previous.map((branch) => branch.id === id ? { ...branch, ...patch } : branch))
-  }
+  useEffect(() => {
+    if (!editable || !needsSave || !parsed.success || saving || failure?.snapshot === draft) return
+    const timer = window.setTimeout(() => void persist(), 650)
+    return () => window.clearTimeout(timer)
+  }, [draft, editable, failure, needsSave, parsed.success, persist, saving])
 
-  function add(mode: "child" | "sibling" | "root", row = selected) {
-    if (disabled || full || (mode === "child" && (!row || row.depth >= maxMindMapDepth))) return
-    const id = crypto.randomUUID()
-    const parentId = mode === "root" || !row ? null : mode === "child" ? row.branch.id : row.branch.parentId
-    const branch = { id, parentId, title: "Nhánh mới", body: "" }
-    setBranches((previous) => {
-      if (mode !== "sibling" || !row) return [...previous, branch]
-      const location = previous.findIndex((item) => item.id === row.branch.id) + 1
-      return [...previous.slice(0, location), branch, ...previous.slice(location)]
+  useEffect(() => {
+    if (!dirty && !saving) return
+    function warn(event: BeforeUnloadEvent) { event.preventDefault(); event.returnValue = "" }
+    window.addEventListener("beforeunload", warn)
+    return () => window.removeEventListener("beforeunload", warn)
+  }, [dirty, saving])
+
+  function change(apply: (before: MindMapInput) => MindMapInput) {
+    if (!editable) return
+    setHistory((state) => {
+      const present = apply(state.present)
+      return present === state.present ? state : { present, past: [...state.past.slice(-49), state.present], future: [] }
     })
-    select(id)
-    setTab("outline")
-    focusId.current = id
   }
 
-  async function persist() {
-    if (disabled) return
-    const result = mindMapInput.safeParse({ title, branches })
-    if (!result.success) {
-      setError(result.error.issues[0].message)
-      return
-    }
-    setError("")
-    const map = await save(result.data, "id" in saved ? saved : undefined)
-    if (map) {
-      setSaved(map)
-      setTitle(map.title)
-      setBranches(map.branches)
-    }
+  function historyStep(redo: boolean) {
+    if (!editable) return
+    setHistory((state) => {
+      const next = redo ? state.future[0] : state.past.at(-1)
+      if (!next) return state
+      return redo ? { present: next, past: [...state.past, state.present], future: state.future.slice(1) }
+        : { present: next, past: state.past.slice(0, -1), future: [state.present, ...state.future] }
+    })
+  }
+
+  function expand(id: string) {
+    setCollapsed((previous) => {
+      if (!previous.has(id)) return previous
+      const next = new Set(previous)
+      next.delete(id)
+      return next
+    })
+  }
+
+  function focusBranch(id: string) {
+    const row = rows.find(({ branch }) => branch.id === id)
+    for (const parent of row?.parents ?? []) expand(parent)
+    select(id)
+  }
+
+  function add(mode: "child" | "sibling", id = active) {
+    const row = rows.find(({ branch }) => branch.id === id)
+    if (!editable || full || (mode === "child" && (row?.depth ?? 0) >= maxMindMapDepth) || (mode === "sibling" && !row)) return
+    const branch = { id: crypto.randomUUID(), parentId: mode === "child" ? row?.branch.id ?? null : row?.branch.parentId ?? null, title: "Nhánh mới", body: "" }
+    change((before) => {
+      const position = mode === "child" ? before.branches.length : before.branches.findIndex((item) => item.id === id) + 1
+      return { ...before, branches: [...before.branches.slice(0, position), branch, ...before.branches.slice(position)] }
+    })
+    expand(id)
+    select(branch.id)
+    setTab("diagram")
+    setEditing(branch.id)
+  }
+
+  function move(id: string, target: string | null, placement: BranchPlacement) {
+    const branches = moveMindBranch(draft.branches, id, target, placement)
+    if (!branches || branches === draft.branches) return
+    change((before) => ({ ...before, branches }))
+    if (placement === "child" && target) expand(target)
+    select(id)
+  }
+
+  function remove(id: string) {
+    const row = rows.find(({ branch }) => branch.id === id)
+    if (!row) return
+    const removed = new Set(rows.filter(({ branch, parents }) => branch.id === id || parents.includes(id)).map(({ branch }) => branch.id))
+    change((before) => ({ ...before, branches: before.branches.filter(({ id }) => !removed.has(id)) }))
+    select(row.branch.parentId ?? mindRootId)
+  }
+
+  function updateTitle(id: string, value: string) {
+    if (id === mindRootId) change((before) => before.title === value ? before : { ...before, title: value })
+    else change((before) => before.branches.find((item) => item.id === id)?.title === value ? before : {
+      ...before, branches: before.branches.map((branch) => branch.id === id ? { ...branch, title: value } : branch),
+    })
   }
 
   function shortcut(event: KeyboardEvent<HTMLDivElement>) {
-    if (event.defaultPrevented || event.nativeEvent.isComposing || event.keyCode === 229) return
-    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s" && editable) {
-      event.preventDefault()
-      void persist()
-    }
+    if (event.defaultPrevented || event.nativeEvent.isComposing || event.keyCode === 229 || !(event.ctrlKey || event.metaKey)) return
+    const key = event.key.toLowerCase()
+    if (!editable) return
+    if (key === "s") { event.preventDefault(); void persist() }
+    if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return
+    if (key === "z" || key === "y") { event.preventDefault(); historyStep(key === "y" || event.shiftKey) }
   }
 
+  function keyOnCard(event: KeyboardEvent<HTMLButtonElement>, id: string) {
+    if (event.nativeEvent.isComposing || event.keyCode === 229 || event.shiftKey || event.ctrlKey || event.metaKey || event.altKey) return
+    const row = rows.find(({ branch }) => branch.id === id)
+    const roots = children.get(null) ?? []
+    const parent = row?.branch.parentId ?? mindRootId
+    const sideIndex = row ? roots.findIndex(({ id }) => id === (row.parents[0] ?? row.branch.id)) : 0
+    const left = sideIndex % 2 === 1
+    const neighbours = row ? children.get(row.branch.parentId) ?? [] : []
+    const index = neighbours.findIndex((branch) => branch.id === id)
+    let destination: string | undefined
+    switch (event.key) {
+      case "Tab":
+        if (!editable || full || (row?.depth ?? 0) >= maxMindMapDepth) return
+        event.preventDefault(); add("child", id); return
+      case "Enter":
+        if (!editable || full || !row) return
+        event.preventDefault(); add("sibling", id); return
+      case " ":
+      case "F2":
+        if (!editable) return
+        event.preventDefault(); setEditing(id); return
+      case "ArrowUp": destination = neighbours[index - 1]?.id; break
+      case "ArrowDown": destination = neighbours[index + 1]?.id; break
+      case "ArrowLeft": destination = row ? left ? children.get(id)?.[0]?.id : parent : roots[1]?.id; break
+      case "ArrowRight": destination = row ? left ? parent : children.get(id)?.[0]?.id : roots[0]?.id; break
+      default: return
+    }
+    event.preventDefault()
+    if (destination) focusBranch(destination)
+  }
+
+  const wordReady = canExport && synced.map && !editing && !dirty && !saving && !!synced.map.branches.length
+  const back = <Button variant="outline" size="sm" disabled={saving}><ArrowLeftIcon />Danh sách</Button>
+  const canCollapse = !!selected && !!children.get(active)?.length
+
   return (
-    <div className="space-y-4" onKeyDown={shortcut}>
-      <div className="flex flex-wrap items-center gap-2">
-        {dirty ? <MindMapConfirm title="Bỏ thay đổi chưa lưu?" description="Các chỉnh sửa kể từ lần lưu gần nhất sẽ bị mất." action={close}
-          trigger={<Button variant="outline" ref={backRef} disabled={busy}><ArrowLeftIcon />Danh sách</Button>} />
-          : <Button variant="outline" ref={backRef} disabled={busy} onClick={close}><ArrowLeftIcon />Danh sách</Button>}
-        {canExport && "id" in saved && !!saved.branches.length && !dirty && <Button variant="outline" asChild>
-          <a href={mindMapWordUrl(saved.id)} download><FileDownIcon />Xuất Word</a>
-        </Button>}
-        {editable && <Button className="ml-auto" disabled={busy || (!dirty && "id" in saved)} onClick={() => void persist()}><SaveIcon />Lưu sơ đồ</Button>}
-      </div>
-      {error && <Alert variant="destructive">{error}</Alert>}
-      <Label className="grid gap-2">Chủ đề trung tâm
-        <Input maxLength={160} placeholder="Tên sơ đồ tư duy" value={title} readOnly={!editable} disabled={busy} onChange={(event) => setTitle(event.target.value)} />
-      </Label>
-      {editable && <p className="text-xs text-muted-foreground">Trong ô tên nhánh, <kbd>Tab</kbd> thêm nhánh con, <kbd>Enter</kbd> thêm nhánh ngang hàng, <kbd>Esc</kbd> thoát ô. <kbd>Ctrl</kbd>+<kbd>S</kbd> lưu sơ đồ.</p>}
-      <Tabs value={tab} onValueChange={setTab}>
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <TabsList><TabsTrigger value="outline"><ListTreeIcon />Dàn ý</TabsTrigger><TabsTrigger value="diagram"><GitBranchIcon />Sơ đồ</TabsTrigger></TabsList>
-          {editable && <div className="flex flex-wrap gap-2">
-            <Button size="sm" variant="outline" disabled={busy || full} onClick={() => add("root")}><PlusIcon />Nhánh cấp 1</Button>
-            <Button size="sm" variant="outline" disabled={busy || full || !selected || selected.depth >= maxMindMapDepth} onClick={() => add("child")}><CornerDownRightIcon />Nhánh con</Button>
-            <Button size="sm" variant="outline" disabled={busy || full || !selected} onClick={() => add("sibling")}><PlusIcon />Nhánh ngang hàng</Button>
-          </div>}
-        </div>
-        <TabsContent value="outline">
-          <div className="grid gap-3 md:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
-            <div className="max-h-[60vh] space-y-1 overflow-auto rounded-lg border p-2">
-              {rows.length ? rows.map((row) => (
-                <div key={row.branch.id} className={cn("flex items-center gap-2 rounded-md p-1", active === row.branch.id && "bg-muted")}
-                  style={{ paddingInlineStart: 4 + (row.depth - 1) * 10 }}>
-                  <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{row.number}</span>
-                  <Input aria-label={`Tên nhánh ${row.number}`} value={row.branch.title} maxLength={160}
-                    readOnly={!editable} disabled={busy} className="min-w-0"
-                    ref={(node) => { if (node) fieldRefs.current.set(row.branch.id, node); else fieldRefs.current.delete(row.branch.id) }}
-                    onFocus={() => select(row.branch.id)} onChange={(event) => edit(row.branch.id, { title: event.target.value })}
-                    onKeyDown={(event) => {
-                      if (event.nativeEvent.isComposing || event.keyCode === 229) return
-                      if (event.key === "Escape") { event.preventDefault(); backRef.current?.focus() }
-                      if (disabled || event.shiftKey || event.ctrlKey || event.metaKey || event.altKey) return
-                      if (event.key === "Enter" && !full) { event.preventDefault(); add("sibling", row) }
-                      if (event.key === "Tab" && !full && row.depth < maxMindMapDepth) { event.preventDefault(); add("child", row) }
-                    }} />
-                </div>
-              )) : <p className="p-3 text-sm text-muted-foreground">Chưa có nhánh nào.</p>}
+    <Sheet open>
+      <SheetContent showCloseButton={false} onEscapeKeyDown={(event) => event.preventDefault()}
+        className="gap-0 border-0 bg-background data-[side=right]:w-full data-[side=right]:sm:max-w-none">
+        <SheetTitle className="sr-only">Trình chỉnh sửa Sơ đồ tư duy</SheetTitle>
+        <SheetDescription className="sr-only">Chỉnh sửa ngay trên khung vẽ hoặc trong dàn ý.</SheetDescription>
+        <div className="flex min-h-0 flex-1 flex-col" onKeyDown={shortcut}>
+          <Tabs value={tab} onValueChange={(value) => { setEditing(undefined); setTab(value) }} className="min-h-0 flex-1 gap-0">
+            <div className="flex shrink-0 flex-wrap items-center gap-2 border-b p-2">
+              {dirty ? <MindMapConfirm trigger={back} title="Bỏ thay đổi chưa lưu?" description="Các thay đổi sau lần tự lưu gần nhất sẽ bị mất." action={close} />
+                : <Button variant="outline" size="sm" disabled={saving} onClick={close}><ArrowLeftIcon />Danh sách</Button>}
+              <TabsList><TabsTrigger value="diagram"><GitBranchIcon />Sơ đồ</TabsTrigger><TabsTrigger value="outline"><ListTreeIcon />Dàn ý</TabsTrigger></TabsList>
+              <span className="min-w-0 max-w-44 truncate px-1 font-medium sm:max-w-64" title={draft.title}>{draft.title || "Sơ đồ mới"}</span>
+              <div className="ml-auto flex flex-wrap items-center gap-2">
+                {editable && <span role="status" className="text-xs text-muted-foreground">{saving ? "Đang lưu…" : failure ? "Lưu chưa thành công" : needsSave ? "Chưa lưu" : "Đã lưu"}</span>}
+                {editable && <Button variant="outline" size="sm" disabled={saving || !needsSave} onClick={() => void persist()}><SaveIcon />{failure ? "Thử lưu lại" : "Lưu"}</Button>}
+                {wordReady && <Button variant="outline" size="sm" asChild><a href={mindMapWordUrl(synced.map!.id)} download><FileDownIcon />Xuất Word</a></Button>}
+              </div>
             </div>
-            {selected && <div className="space-y-2 rounded-lg border p-3">
-              <Label className="grid gap-2">Nội dung nhánh {selected.number}
-                <Textarea value={selected.branch.body} maxLength={1200} readOnly={!editable} disabled={busy}
-                  className="min-h-36" onChange={(event) => edit(selected.branch.id, { body: event.target.value })} />
-              </Label>
-              {editable && <MindMapConfirm title="Xóa nhánh?" description="Nhánh đang chọn và các nhánh con sẽ bị xóa khỏi sơ đồ."
-                trigger={<Button size="sm" variant="outline" disabled={busy}><Trash2Icon />Xóa nhánh</Button>} action={() => {
-                  const remove = new Set(rows.filter((row) => row.branch.id === selected.branch.id || row.parents.includes(selected.branch.id)).map((row) => row.branch.id))
-                  setBranches((previous) => previous.filter((branch) => !remove.has(branch.id)))
-                  select(selected.branch.parentId ?? rows.find((row) => !remove.has(row.branch.id))?.branch.id)
-                }} />}
+            {editable && <div className="flex shrink-0 flex-wrap items-center gap-1 border-b px-2 py-1.5">
+              <Button size="sm" variant="ghost" disabled={!canAddChild} onClick={() => add("child")}><CornerDownRightIcon />Nhánh con</Button>
+              <Button size="sm" variant="ghost" disabled={!selected || full} onClick={() => add("sibling")}><PlusIcon />Cùng cấp</Button>
+              <Button size="icon-sm" variant="ghost" title="Sửa tên" aria-label="Sửa tên đã chọn" onClick={() => { setTab("diagram"); setEditing(active) }}><PencilIcon /></Button>
+              <Button size="icon-sm" variant="ghost" disabled={!history.past.length} title="Hoàn tác" aria-label="Hoàn tác" onClick={() => historyStep(false)}><Undo2Icon /></Button>
+              <Button size="icon-sm" variant="ghost" disabled={!history.future.length} title="Làm lại" aria-label="Làm lại" onClick={() => historyStep(true)}><Redo2Icon /></Button>
+              <Button size="icon-sm" variant="ghost" disabled={siblingIndex <= 0} title="Đưa nhánh lên" aria-label="Đưa nhánh lên" onClick={() => move(active, siblings[siblingIndex - 1].id, "before")}><ArrowUpIcon /></Button>
+              <Button size="icon-sm" variant="ghost" disabled={siblingIndex < 0 || siblingIndex >= siblings.length - 1} title="Đưa nhánh xuống" aria-label="Đưa nhánh xuống" onClick={() => move(active, siblings[siblingIndex + 1].id, "after")}><ArrowDownIcon /></Button>
+              {selected && <MindMapConfirm title="Xóa nhánh?" description="Nhánh đang chọn và các nhánh con sẽ bị xóa khỏi sơ đồ."
+                trigger={<Button size="icon-sm" variant="ghost" title="Xóa nhánh" aria-label="Xóa nhánh"><Trash2Icon /></Button>}
+                action={() => remove(active)} />}
             </div>}
-          </div>
-        </TabsContent>
-        <TabsContent value="diagram">
-          <Diagram title={title} branches={branches} selected={active} open={(id) => { select(id); setTab("outline"); focusId.current = id }} />
-        </TabsContent>
-      </Tabs>
-    </div>
+            <div className="flex shrink-0 flex-wrap items-center gap-2 border-b px-2 py-1 text-xs text-muted-foreground">
+              {tab === "diagram" && editable && <span className="mr-auto">Tab thêm nhánh con · Enter thêm cùng cấp · Nhấp đúp để sửa · Kéo vào mép để sắp xếp hoặc vào giữa để chuyển cha</span>}
+              {canCollapse && <Button size="sm" variant="ghost" onClick={() => setCollapsed((old) => {
+                const next = new Set(old)
+                if (next.has(active)) next.delete(active); else next.add(active)
+                return next
+              })}>{collapsed.has(active) ? "Mở nhánh" : "Thu gọn nhánh"}</Button>}
+              {selected && tab === "diagram" && <Button size="sm" variant="outline" aria-pressed={notes} onClick={() => setNotes(!notes)}>Nội dung nhánh</Button>}
+            </div>
+            {(failure || validation) && <Alert className="shrink-0 rounded-none" variant="destructive">{validation || failure?.message}</Alert>}
+            <TabsContent value="diagram" className="relative min-h-0 data-[state=active]:flex">
+              <MindMapCanvas draft={draft} active={active} editing={editing} editable={editable} collapsed={collapsed}
+                select={focusBranch} beginEdit={(id) => { if (editable) { select(id); setEditing(id) } }}
+                finishEdit={(value) => { if (editing && value !== undefined) updateTitle(editing, value); setEditing(undefined) }}
+                keyOnCard={keyOnCard} move={move} />
+              {notes && selected && <div className="absolute top-3 right-3 z-10 w-[min(19rem,90%)] space-y-2 rounded-lg border bg-background p-3 shadow-sm">
+                <Label className="grid gap-2">Nội dung nhánh {selected.number}
+                  <Textarea value={selected.branch.body} maxLength={1200} readOnly={!editable} className="min-h-32"
+                    onChange={(event) => change((before) => ({ ...before, branches: before.branches.map((branch) => branch.id === active ? { ...branch, body: event.target.value } : branch) }))} />
+                </Label>
+              </div>}
+            </TabsContent>
+            <TabsContent value="outline" className="min-h-0 overflow-auto p-3">
+              <div className="mx-auto max-w-5xl space-y-3">
+                <Label className="grid gap-2">Chủ đề trung tâm
+                  <Input value={draft.title} maxLength={160} readOnly={!editable} onChange={(event) => updateTitle(mindRootId, event.target.value)} />
+                </Label>
+                {rows.map((row) => <section key={row.branch.id} className={cn("space-y-2 border-l p-2", active === row.branch.id && "border-primary")}
+                  style={{ marginInlineStart: (row.depth - 1) * 12 }}>
+                  <Label className="flex gap-2"><span className="shrink-0 text-xs text-muted-foreground">{row.number}</span>
+                    <Input aria-label={`Tên nhánh ${row.number}`} value={row.branch.title} maxLength={160}
+                      readOnly={!editable} onFocus={() => select(row.branch.id)} onChange={(event) => updateTitle(row.branch.id, event.target.value)} />
+                  </Label>
+                  <Textarea aria-label={`Nội dung nhánh ${row.number}`} placeholder="Nội dung nhánh" value={row.branch.body} maxLength={1200} readOnly={!editable}
+                    onFocus={() => select(row.branch.id)} onChange={(event) => change((before) => ({
+                      ...before, branches: before.branches.map((branch) => branch.id === row.branch.id ? { ...branch, body: event.target.value } : branch),
+                    }))} />
+                </section>)}
+              </div>
+            </TabsContent>
+          </Tabs>
+        </div>
+      </SheetContent>
+    </Sheet>
   )
 }

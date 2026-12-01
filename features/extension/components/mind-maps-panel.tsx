@@ -2,7 +2,7 @@
 
 import { createColumnHelper } from "@tanstack/react-table"
 import { FileDownIcon, PlusIcon } from "lucide-react"
-import { useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { toast } from "sonner"
 
 import { Alert } from "@/components/ui/alert"
@@ -76,19 +76,18 @@ export function MindMapsPanel({ permissions }: { permissions: { create: boolean;
     })
   }
 
+  const saveEditor = useCallback(async (input: MindMapInput, current?: Pick<MindMap, "id" | "revision">) => {
+    const command: MindMapCommand = current ? { action: "update", id: current.id, revision: current.revision, input } : { action: "create", input }
+    const result = await extensionFetch<MindMapResult>(endpoint, { body: command })
+    if (!result.map) throw new Error("Máy chủ chưa trả về sơ đồ đã lưu.")
+    const map = result.map
+    setMaps((previous) => [summarizeMindMap(map), ...(previous ?? []).filter(({ id }) => id !== map.id)])
+    return map
+  }, [])
+
   if (editor) return (
     <MindMapEditor initial={editor} editable={"id" in editor ? permissions.update : permissions.create}
-      canExport={permissions.export} busy={busy} close={() => setEditor(undefined)}
-      save={(input, current) => {
-        if (current) {
-          if (!permissions.update) return Promise.resolve(undefined)
-          return mutate({ action: "update", id: current.id, revision: current.revision, input })
-        }
-        return mutate({ action: "create", input }).then((map) => {
-          if (map) setEditor(map)
-          return map
-        })
-      }} />
+      canUpdate={permissions.update} canExport={permissions.export} close={() => setEditor(undefined)} save={saveEditor} />
   )
   if (error) return <div className="space-y-2"><Alert variant="destructive">{error}</Alert>
     <Button variant="outline" onClick={() => { setError(""); setReload((value) => value + 1) }}>Thử lại</Button></div>

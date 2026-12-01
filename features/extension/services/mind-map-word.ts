@@ -36,8 +36,8 @@ export function createMindMapWord(map: MindMap) {
       config: [{
         reference: outlineNumbering,
         levels: headings.map((_, level) => ({
-          level, format: LevelFormat.DECIMAL,
-          text: Array.from({ length: level + 1 }, (_, index) => `%${index + 1}`).join(".") + ".",
+          level, format: level === 0 ? LevelFormat.UPPER_ROMAN : LevelFormat.DECIMAL,
+          text: level === 0 ? "%1." : Array.from({ length: level }, (_, index) => `%${index + 2}`).join(".") + ".",
           alignment: AlignmentType.LEFT,
           style: { paragraph: { indent: { left: 480 + level * 320, hanging: 480 } } },
         })),
