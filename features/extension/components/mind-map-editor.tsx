@@ -52,6 +52,7 @@ export function MindMapEditor({ initial, editable: initialEditable, canUpdate, c
   const [notes, setNotes] = useState(false)
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set())
   const writing = useRef(false)
+  const deleteTrigger = useRef<HTMLButtonElement>(null)
   const [showValidation, setShowValidation] = useState(false)
   const rows = useMemo(() => mindOutline(draft.branches), [draft.branches])
   const children = useMemo(() => mindBranchesByParent(draft.branches), [draft.branches])
@@ -193,6 +194,11 @@ export function MindMapEditor({ initial, editable: initialEditable, canUpdate, c
       case "Enter":
         if (!editable || full || !row) return
         event.preventDefault(); add("sibling", id); return
+      case "Delete":
+        if (!editable || !row || id !== active || event.repeat) return
+        event.preventDefault()
+        deleteTrigger.current?.click()
+        return
       case " ":
       case "F2":
         if (!editable) return
@@ -247,11 +253,11 @@ export function MindMapEditor({ initial, editable: initialEditable, canUpdate, c
               <Button size="icon-sm" variant="ghost" disabled={siblingIndex <= 0} title="Đưa nhánh lên" aria-label="Đưa nhánh lên" onClick={() => move(active, siblings[siblingIndex - 1].id, "before")}><ArrowUpIcon /></Button>
               <Button size="icon-sm" variant="ghost" disabled={siblingIndex < 0 || siblingIndex >= siblings.length - 1} title="Đưa nhánh xuống" aria-label="Đưa nhánh xuống" onClick={() => move(active, siblings[siblingIndex + 1].id, "after")}><ArrowDownIcon /></Button>
               {selected && <MindMapConfirm title="Xóa nhánh?" description="Nhánh đang chọn và các nhánh con sẽ bị xóa khỏi sơ đồ."
-                trigger={<Button size="icon-sm" variant="ghost" title="Xóa nhánh" aria-label="Xóa nhánh"><Trash2Icon /></Button>}
+                trigger={<Button ref={deleteTrigger} size="icon-sm" variant="ghost" title="Xóa nhánh (Delete)" aria-label="Xóa nhánh" aria-keyshortcuts="Delete"><Trash2Icon /></Button>}
                 action={() => remove(active)} />}
             </div>}
             <div className="flex shrink-0 flex-wrap items-center gap-2 border-b px-2 py-1 text-xs text-muted-foreground">
-              {tab === "diagram" && editable && <span className="mr-auto">Tab thêm nhánh con · Enter thêm cùng cấp · Nhấp đúp để sửa · Kéo thả để sắp xếp · Đặt <code>- </code>đầu tên để xuất thành nội dung Word</span>}
+              {tab === "diagram" && editable && <span className="mr-auto">Tab thêm nhánh con · Enter thêm cùng cấp · Delete xóa nhánh · Nhấp đúp để sửa · Kéo thả để sắp xếp · Đặt <code>- </code>đầu tên để xuất thành nội dung Word</span>}
               {canCollapse && <Button size="sm" variant="ghost" onClick={() => setCollapsed((old) => {
                 const next = new Set(old)
                 if (next.has(active)) next.delete(active); else next.add(active)
