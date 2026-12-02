@@ -1,0 +1,180 @@
+"use client"
+
+import { BellIcon, CakeIcon, DownloadIcon, PlusIcon, RefreshCwIcon, Trash2Icon } from "lucide-react"
+import { useEffect, useRef, useState } from "react"
+import { toast } from "sonner"
+
+import { Alert } from "@/components/ui/alert"
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog"
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
+import { WorkspaceTable, type WorkspaceColumn } from "@/features/shared/components/workspace-table"
+import { formatDay } from "@/features/task/data/task-dates"
+
+import { familyFileLimit, familyReminderDays, familyReminders, generationLabels, genderLabels, licenseKeys, licenseLabels, type FamilyCommand, type FamilyDocument, type FamilyMember, type FamilyMemberInput, type FamilyWorkspace } from "../data/family"
+import { personalNavigation } from "../data/navigation"
+import { familyFetch, familyFileUrl, type FamilyPermissions } from "../services/family-client"
+import { FamilyFiles, type FamilyConfirm } from "./family-files"
+import { FamilyMemberForm } from "./family-member-form"
+import { FamilyAvatar, FamilyTree } from "./family-tree"
+
+type FamilyView = (typeof personalNavigation.items)[number]["id"]
+const emptyCell = "—"
+const masked = (value: string) => value ? `••••${value.slice(-4)}` : emptyCell
+
+export function FamilyPanel({ view, permissions }: { view: FamilyView; permissions: FamilyPermissions }) {
+  const [workspace, setWorkspace] = useState<FamilyWorkspace>()
+  const [loadError, setLoadError] = useState("")
+  const [reload, setReload] = useState(0)
+  const [selection, select] = useState<string | "new">()
+  const [busy, setBusy] = useState(false)
+  const [confirm, setConfirm] = useState<FamilyConfirm>()
+  const pending = useRef(false)
+
+  useEffect(() => {
+    const controller = new AbortController()
+    void familyFetch<FamilyWorkspace>("", undefined, controller.signal).then((data) => {
+      if (!controller.signal.aborted) {
+        setWorkspace(data)
+        setLoadError("")
+      }
+    }).catch((error: Error) => { if (!controller.signal.aborted) setLoadError(error.message) })
+    return () => controller.abort()
+  }, [reload])
+
+  async function perform<T>(operation: () => Promise<T>, message: string, after?: (result: T) => void) {
+    if (pending.current) return false
+    pending.current = true
+    setBusy(true)
+    try {
+      const result = await operation()
+      after?.(result)
+      await familyFetch<FamilyWorkspace>().then((data) => {
+        setWorkspace(data)
+        setLoadError("")
+      }).catch(() => setLoadError("Thay đổi đã lưu. Hãy tải lại để xem dữ liệu mới."))
+      toast.success(message)
+      return true
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Không lưu được thay đổi.")
+      return false
+    } finally {
+      setBusy(false)
+      pending.current = false
+    }
+  }
+
+  function request(command: FamilyCommand) {
+    return familyFetch<{ id?: string }>("", command)
+  }
+
+  function removeFile(id: string, label: string) {
+    setConfirm({ title: "Xóa tệp?", description: label, action: () => perform(() => request({ action: "removeFile", id }), "Đã xóa tệp.") })
+  }
+
+  if (!workspace) return loadError ? <div className="space-y-2">
+    <Alert variant="destructive">{loadError}</Alert>
+    <Button variant="outline" onClick={() => setReload(reload + 1)}>Thử lại</Button>
+  </div> : <p role="status" className="text-sm text-muted-foreground">Đang tải dữ liệu gia đình…</p>
+
+  const { members, documents, today } = workspace
+  const member = members.find(({ id }) => id === selection) ?? null
+  const owners = new Map(members.map((item) => [item.id, item]))
+  const memberFiles = documents.filter(({ memberId }) => memberId === member?.id)
+
+  function save(input: FamilyMemberInput) {
+    const command: FamilyCommand = member ? { action: "update", id: member.id, input } : { action: "create", input }
+    return perform(() => request(command), member ? "Đã lưu hồ sơ." : "Đã thêm thành viên.", ({ id }) => { if (id) select(id) })
+  }
+
+  async function upload(form: FormData) {
+    const file = form.get("file")
+    if (file instanceof File && file.size > familyFileLimit) {
+      toast.error("Tệp tối đa 3 MiB.")
+      return false
+    }
+    return perform(() => familyFetch("/file", form), "Đã lưu tệp.")
+  }
+
+  const memberColumns: WorkspaceColumn<FamilyMember>[] = [
+    { id: "name", header: "Thành viên", cell: ({ row: { original: item } }) => <Button variant="link" className="h-auto px-0 font-semibold" onClick={() => select(item.id)}>
+      <FamilyAvatar member={item} />{item.name}
+    </Button> },
+    { id: "generation", header: "Thế hệ", cell: ({ row }) => generationLabels[row.original.generation] },
+    { id: "role", header: "Vai trò", cell: ({ row }) => row.original.role || emptyCell },
+    { id: "relationship", header: "Quan hệ với chủ webapp", cell: ({ row }) => row.original.relationship || emptyCell },
+    { id: "parents", header: "Cha mẹ", cell: ({ row }) => row.original.parentIds.map((id) => owners.get(id)?.name).filter(Boolean).join(", ") || emptyCell },
+    { id: "birth", header: "Ngày sinh", cell: ({ row }) => formatDay(row.original.birthDate) },
+    { id: "gender", header: "Giới tính", cell: ({ row }) => genderLabels[row.original.gender] },
+    { id: "email", header: "Email", cell: ({ row }) => row.original.email || emptyCell },
+    { id: "phones", header: "Điện thoại", cell: ({ row }) => [row.original.phone, row.original.alternatePhone].filter(Boolean).join(" / ") || emptyCell },
+    ...licenseKeys.map((key): WorkspaceColumn<FamilyMember> => ({ id: key, header: licenseLabels[key], cell: ({ row }) => masked(row.original[key].number) })),
+    { id: "documents", header: "Tài liệu", cell: ({ row }) => documents.filter((doc) => doc.memberId === row.original.id).length },
+  ]
+  const documentColumns: WorkspaceColumn<FamilyDocument>[] = [
+    { id: "document", header: "Tài liệu", cell: ({ row }) => <div><p className="font-medium">{row.original.title}</p><p className="text-xs text-muted-foreground">{row.original.name}</p></div> },
+    { id: "owner", header: "Thành viên", cell: ({ row }) => <Button variant="link" className="px-0" onClick={() => select(row.original.memberId)}>{owners.get(row.original.memberId)?.name}</Button> },
+    { id: "expiry", header: "Ngày hết hạn", cell: ({ row }) => formatDay(row.original.expiresOn) },
+    { id: "size", header: "Dung lượng", cell: ({ row }) => `${(row.original.size / 1024).toLocaleString("vi", { maximumFractionDigits: 1 })} KiB` },
+    { id: "actions", header: "Tác vụ", cell: ({ row: { original: doc } }) => <div className="flex gap-1">
+      {permissions.download && <Button variant="outline" size="sm" asChild><a href={familyFileUrl(doc.id)} download><DownloadIcon />Tải tệp</a></Button>}
+      {permissions.update && <Button variant="ghost" size="icon-sm" aria-label={`Xóa ${doc.title}`} disabled={busy} onClick={() => removeFile(doc.id, doc.title)}><Trash2Icon /></Button>}
+    </div> },
+  ]
+  const reminders = view === "ngay-sinh-su-kien" ? familyReminders(workspace) : []
+
+  return <div className="space-y-4">
+    <div className="flex flex-wrap items-center justify-end gap-2">
+      <Button variant="outline" size="sm" disabled={busy} onClick={() => setReload(reload + 1)}><RefreshCwIcon />Tải lại</Button>
+      {permissions.create && (view === "so-do-to-chuc" || view === "thanh-vien-gia-dinh") && <Button size="sm" onClick={() => select("new")}><PlusIcon />Thêm thành viên</Button>}
+    </div>
+    {loadError && <Alert variant="destructive">{loadError}</Alert>}
+    {view === "so-do-to-chuc" && <FamilyTree members={members} open={select} />}
+    {view === "thanh-vien-gia-dinh" && <WorkspaceTable data={members} columns={memberColumns} label="Danh sách thành viên gia đình" empty="Chưa có thành viên." />}
+    {view === "tai-lieu-ca-nhan" && <WorkspaceTable data={documents} columns={documentColumns} label="Tài liệu các thành viên" empty="Chưa có tài liệu. Có thể đính kèm tệp từ hồ sơ của từng thành viên." />}
+    {view === "ngay-sinh-su-kien" && <section className="space-y-3">
+      <p className="text-sm text-muted-foreground">Sinh nhật và giấy tờ đến hạn trong {familyReminderDays} ngày tới, cùng giấy tờ đã hết hạn.</p>
+      {!reminders.length && <p className="rounded-lg border border-dashed p-6 text-center text-muted-foreground">Không có nhắc nhở trong khoảng này.</p>}
+      {reminders.map(({ id, member, kind, title, days, date }) => {
+        const Icon = kind === "birthday" ? CakeIcon : BellIcon
+        return <div key={id} className="flex items-center gap-3 rounded-lg border p-3">
+          <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+          <div className="min-w-0 flex-1">
+            <p className="break-words font-medium">{title}</p>
+            <Button variant="link" className="h-auto px-0" onClick={() => select(member.id)}>{member.name}</Button>
+          </div>
+          <div className="shrink-0 text-right">
+            <Badge variant={days < 0 ? "destructive" : "secondary"}>{days < 0 ? "Đã hết hạn" : days === 0 ? "Hôm nay" : `Còn ${days} ngày`}</Badge>
+            <p className="mt-1 text-xs text-muted-foreground">{formatDay(date)}</p>
+          </div>
+        </div>
+      })}
+    </section>}
+    <Sheet open={!!selection} onOpenChange={(open) => { if (!open && !busy) select(undefined) }}>
+      <SheetContent className="w-full overflow-y-auto data-[side=right]:sm:max-w-2xl">
+        <SheetHeader><SheetTitle>{member ? "Thông tin cá nhân" : "Thêm thành viên"}</SheetTitle>
+          <SheetDescription>{member?.name ?? "Nhập thông tin để thêm hồ sơ vào gia phả."}</SheetDescription></SheetHeader>
+        <div className="space-y-5 px-4 pb-5">
+          {(member || selection === "new") && <FamilyMemberForm key={selection} member={member} members={members} today={today} busy={busy}
+            editable={member ? permissions.update : permissions.create} save={save} />}
+          {member && <FamilyFiles key={member.id} member={member} documents={memberFiles} today={today} permissions={permissions} busy={busy} upload={upload} remove={removeFile} />}
+          {member && permissions.delete && <Button variant="destructive" type="button" disabled={busy} onClick={() => setConfirm({
+            title: "Xóa thành viên?",
+            description: `Hồ sơ và tất cả tài liệu của ${member.name} sẽ bị xóa vĩnh viễn.`,
+            action: () => perform(() => request({ action: "delete", id: member.id }), "Đã xóa thành viên.", () => select(undefined)),
+          })}><Trash2Icon />Xóa thành viên</Button>}
+        </div>
+      </SheetContent>
+    </Sheet>
+    <AlertDialog open={!!confirm} onOpenChange={(open) => { if (!open) setConfirm(undefined) }}>
+      <AlertDialogContent>
+        <AlertDialogHeader><AlertDialogTitle>{confirm?.title}</AlertDialogTitle><AlertDialogDescription>{confirm?.description}</AlertDialogDescription></AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>Hủy</AlertDialogCancel>
+          <AlertDialogAction variant="destructive" onClick={() => void confirm?.action()}>Xác nhận</AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  </div>
+}

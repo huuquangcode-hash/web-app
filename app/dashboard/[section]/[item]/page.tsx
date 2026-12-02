@@ -16,12 +16,11 @@ import { dashboardHref, dashboardNavigation, type DashboardSectionId } from "@/l
 
 import { requireDashboardUser } from "../../session"
 
-const modulePages: Record<Exclude<DashboardSectionId, "task" | "quan-tri" | "tien-ich" | "freelance" | "tong-quan">, ComponentType<{
+const modulePages: Record<Exclude<DashboardSectionId, "task" | "quan-tri" | "tien-ich" | "freelance" | "tong-quan" | "personal">, ComponentType<{
   itemId: string
   profile: DashboardProfile
   filters?: Record<string, string | string[] | undefined>
 }>> = {
-  personal: PersonalModule,
   company: CompanyModule,
 }
 
@@ -50,6 +49,10 @@ async function DashboardSection({
   const { section: sectionId, item: itemId } = await params
   if (sectionId === "personal" && itemId === "task") {
     redirect(dashboardHref("task", "sap-toi"))
+  }
+  if (sectionId === "personal" && itemId === "ho-so-ca-nhan") redirect("/dashboard/ho-so")
+  if (sectionId === "personal" && (itemId === "giay-to-tuy-than" || itemId === "bao-hiem")) {
+    redirect(dashboardHref("personal", "tai-lieu-ca-nhan"))
   }
   const section = dashboardNavigation.find((entry) => entry.id === sectionId)
   if (section?.id === "tong-quan") {
@@ -80,6 +83,7 @@ async function DashboardSection({
     return <ExtensionModule itemId={itemId} access={profile.access} filters={await searchParams} />
   }
   if (!can(profile.access, "read", { scope: section.id })) notFound()
+  if (section.id === "personal") return <PersonalModule itemId={itemId} access={profile.access} />
 
   const ModulePage = modulePages[section.id]
   return <ModulePage itemId={itemId} profile={profile} />

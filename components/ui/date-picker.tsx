@@ -23,6 +23,7 @@ type DatePickerProps = Omit<ComponentProps<typeof Button>, "value" | "onChange" 
   onChange: (date: string) => void
   today: string
   clearable?: boolean
+  yearRange?: { start: number; end: number }
 }
 
 export function DatePicker({
@@ -30,6 +31,7 @@ export function DatePicker({
   onChange,
   today,
   clearable = true,
+  yearRange,
   className,
   ...props
 }: DatePickerProps) {
@@ -87,8 +89,8 @@ export function DatePicker({
             labelNext: () => "Tháng sau",
             labelDayButton: (...args) => labelDayButton(...args).replace(/^Today, /, "Hôm nay, ").replace(/, selected$/, ", đã chọn"),
           }}
-          startMonth={new TZDate(year - 20, 0, 1, timeZone)}
-          endMonth={new TZDate(year + 20, 11, 1, timeZone)}
+          startMonth={new TZDate(yearRange?.start ?? year - 20, 0, 1, timeZone)}
+          endMonth={new TZDate(yearRange?.end ?? year + 20, 11, 1, timeZone)}
           onSelect={(day) => choose(format(day, "yyyy-MM-dd"))}
         />
         {clearable && value && (
