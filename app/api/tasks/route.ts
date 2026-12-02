@@ -5,10 +5,10 @@ import { getAccess, writeAudit } from "@/features/system/services/access-store"
 import { canReadSharedTaskOverview, taskRecordFilter, taskScope as personal } from "@/features/task/data/task-access"
 import { isValidTaskUpload, maxUploadBytes, taskCommandSchema, taskUploadLimitMessage } from "@/features/task/data/task-commands"
 import { taskError, taskFirestoreError, taskRequestUser } from "@/features/task/services/task-request"
-import { addTaskOption, copyTask, deleteTask, deleteTaskCategory, getTaskWorkspace, markTaskNotifications, renameTaskCategory, restoreTask, saveTask, setTaskCompleted, setTaskWarningDays } from "@/features/task/services/task-store"
+import { addTaskOption, copyTask, deleteTask, deleteTaskCategory, getTaskWorkspace, markTaskNotifications, purgeTask, renameTaskCategory, restoreTask, saveTask, setTaskCompleted, setTaskWarningDays } from "@/features/task/services/task-store"
 
 const taskPermissions = {
-  delete: "delete", restore: "restore", copy: "create", completion: "update",
+  delete: "delete", restore: "restore", purge: "delete.permanent", copy: "create", completion: "update",
   "rename-category": "update", "delete-category": "delete", settings: "settings.manage", read: "update",
 } satisfies Record<string, Permission>
 
@@ -21,6 +21,7 @@ function loadWorkspace(access: Access, read: ReturnType<typeof taskRecordFilter>
   return getTaskWorkspace(access.uid, new Date(), {
     read,
     restore: taskRecordFilter(access, "restore"),
+    purge: taskRecordFilter(access, "delete.permanent"),
     sharedOverviewOwner: canReadSharedTaskOverview(access) ? process.env.FIREBASE_SUPER_ADMIN_UID : undefined,
   })
 }
@@ -78,7 +79,7 @@ export async function POST(request: NextRequest) {
       : command.action === "option" ? (command.kind === "member" ? "members.manage" : "create")
       : taskPermissions[command.action]
     const record = command.action === "save" ? command.current?.id : "id" in command ? command.id : undefined
-    const recordAction = command.action === "save" || ["delete", "restore", "copy", "completion"].includes(command.action)
+    const recordAction = command.action === "save" || ["delete", "restore", "purge", "copy", "completion"].includes(command.action)
     const target = record && recordAction ? { ...personal, record } : personal
     if (!can(access, "read", target) || !can(access, permission, target) ||
       (command.action === "copy" && !can(access, "create", personal)) ||
@@ -99,6 +100,9 @@ export async function POST(request: NextRequest) {
         break
       case "restore":
         await restoreTask(user.uid, command.id)
+        break
+      case "purge":
+        await purgeTask(user.uid, command.id, command.deletedAt)
         break
       case "copy":
         taskId = await copyTask(user, command.id)

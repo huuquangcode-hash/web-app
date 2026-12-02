@@ -5,6 +5,7 @@ import Link from "next/link"
 import { useCallback, useState } from "react"
 
 import { Alert, AlertDescription } from "@/components/ui/alert"
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
 import { SiteHeader } from "@/components/site-header"
 
@@ -58,7 +59,23 @@ export function TaskWorkspace({ view, title, section = "Nhiệm vụ - TASK", st
             <h2 className="font-semibold">Thùng rác</h2>
             {workspace.trash.map((task) => <div key={task.id} className="flex flex-wrap items-center justify-between gap-2">
               <span>{task.title}</span>
-              <Button variant="outline" size="sm" disabled={busy} onClick={() => void execute({ action: "restore", id: task.id })}>Khôi phục</Button>
+              <div className="flex flex-wrap gap-2">
+                {task.canRestore !== false && <Button variant="outline" size="sm" disabled={busy} onClick={() => void execute({ action: "restore", id: task.id })}>Khôi phục</Button>}
+                {task.canPurge && <AlertDialog>
+                  <AlertDialogTrigger asChild><Button variant="destructive" size="sm" disabled={busy}>Xóa vĩnh viễn</Button></AlertDialogTrigger>
+                  <AlertDialogContent>
+                    <AlertDialogHeader>
+                      <AlertDialogTitle>Xóa vĩnh viễn công việc?</AlertDialogTitle>
+                      <AlertDialogDescription>Công việc “{task.title}” và các tệp đính kèm của công việc này sẽ không thể khôi phục.</AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                      <AlertDialogCancel>Hủy</AlertDialogCancel>
+                      <AlertDialogAction variant="destructive" disabled={busy}
+                        onClick={() => void execute({ action: "purge", id: task.id, deletedAt: task.deletedAt })}>Xóa vĩnh viễn</AlertDialogAction>
+                    </AlertDialogFooter>
+                  </AlertDialogContent>
+                </AlertDialog>}
+              </div>
             </div>)}
           </section>}
         </>}

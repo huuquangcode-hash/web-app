@@ -13,6 +13,7 @@ export const taskCommandSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("save"), input: taskSchema, removed: z.array(id).max(4), current: z.object({ id, updatedAt: date }).optional() }),
   z.object({ action: z.literal("delete"), id, updatedAt: date }),
   z.object({ action: z.literal("restore"), id }),
+  z.object({ action: z.literal("purge"), id, deletedAt: date }),
   z.object({ action: z.literal("copy"), id }),
   z.object({ action: z.literal("completion"), id, updatedAt: date, completed: z.boolean() }),
   z.object({ action: z.literal("option"), kind: z.enum(["category", "member"]), name: optionNameSchema.shape.name }),

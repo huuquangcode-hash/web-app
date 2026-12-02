@@ -146,7 +146,7 @@ async function loadSharedOverview(owner: string, today: string): Promise<TaskWor
 }
 
 export async function getTaskWorkspace(owner: string, now = new Date(), access: {
-  read: string[] | null; restore: string[] | null; sharedOverviewOwner?: string
+  read: string[] | null; restore: string[] | null; purge?: string[] | null; sharedOverviewOwner?: string
 } = { read: null, restore: [] }): Promise<TaskWorkspace> {
   const workspace = workspaceRef(owner)
   const today = vietnamDay(now)
@@ -196,7 +196,10 @@ export async function getTaskWorkspace(owner: string, now = new Date(), access: 
     }),
     trash: visible.flatMap((row) => {
       const { title, deletedAt } = row.data() as TaskDocument
-      return deletedAt && (access.restore === null || access.restore.includes(row.id)) ? [{ id: row.id, title, deletedAt }] : []
+      if (!deletedAt) return []
+      const canRestore = access.restore === null || access.restore.includes(row.id)
+      const canPurge = access.purge === null || !!access.purge?.includes(row.id)
+      return canRestore || canPurge ? [{ id: row.id, title, deletedAt, canRestore, canPurge }] : []
     }),
     categories: namedOptions(allowedCategories),
     members: namedOptions(allowedMembers),
@@ -313,6 +316,36 @@ export async function restoreTask(owner: string, id: string) {
     tx.update(ref, { deletedAt: null, updatedAt: nextTaskTimestamp(task.updatedAt) })
     logTransaction(tx, owner, "task.restore", id, { scope: "personal", record: id }, "success")
   })
+}
+
+export async function purgeTask(owner: string, id: string, deletedAt: string) {
+  const workspace = workspaceRef(owner)
+  const ref = workspace.collection("tasks").doc(id)
+  const notices = workspace.collection("notifications").where("taskId", "==", id).limit(200)
+  const db = getAppFirestore()
+  for (;;) {
+    const result = await db.runTransaction(async (tx) => {
+      const task = (await tx.get(ref)).data() as TaskDocument | undefined
+      if (!task) return { done: true, expired: null } as const
+      if (!task.deletedAt || task.deletedAt !== deletedAt) {
+        throw new TaskStoreError("Công việc đã thay đổi hoặc đã được khôi phục. Hãy tải lại Thùng rác.", 409)
+      }
+      const page = await tx.get(notices)
+      if (!page.empty) {
+        for (const notice of page.docs) tx.delete(notice.ref)
+        return { done: false } as const
+      }
+      const links = await readAttachmentLinks(tx, workspace, id, task.attachments ?? [])
+      const expired = await removeAttachmentLinks(tx, workspace, links)
+      tx.delete(ref)
+      logTransaction(tx, owner, "task.purge", id, { scope: "personal", record: id }, "success")
+      return { done: true, expired } as const
+    })
+    if (result.done) {
+      if (result.expired?.length) await cleanTaskBlobs(result.expired)
+      return
+    }
+  }
 }
 
 export async function copyTask(owner: TaskOwner, id: string) {

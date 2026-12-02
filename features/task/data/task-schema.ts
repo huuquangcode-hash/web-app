@@ -72,7 +72,7 @@ export type TaskWorkspace = {
   notifications: TaskNotification[]
   unreadCount: number
   sharedOverview?: { categories: NamedItem[]; upcomingCount: number }
-  trash?: { id: string; title: string; deletedAt: string }[]
+  trash?: { id: string; title: string; deletedAt: string; canRestore: boolean; canPurge: boolean }[]
 }
 
 export const blankTask: TaskInput = {
