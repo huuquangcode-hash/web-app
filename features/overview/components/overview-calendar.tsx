@@ -11,7 +11,7 @@ export function OverviewCalendar({ access }: { access: Access }) {
   }
 
   return (
-    <DashboardModulePage section="Tổng quan" title="Lịch công việc" wide>
+    <DashboardModulePage section="Tổng quan" title="Lịch công việc">
       <p className="mb-4 text-sm text-muted-foreground">Tài khoản chưa có quyền xem công việc trên lịch.</p>
       <TaskCalendar workspace={{ today: vietnamDay(), tasks: [], categories: [] }} />
     </DashboardModulePage>

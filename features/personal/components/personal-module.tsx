@@ -13,7 +13,7 @@ export function PersonalModule({ itemId, access }: { itemId: string; access: Acc
   if (!item) notFound()
 
   return (
-    <DashboardModulePage section={personalNavigation.title} title={item.title} wide={item.id !== "ngay-sinh-su-kien"}>
+    <DashboardModulePage section={personalNavigation.title} title={item.title}>
       <FamilyPanel view={item.id} permissions={{
         create: can(access, "create", { scope: "personal" }),
         update: can(access, "update", { scope: "personal" }),

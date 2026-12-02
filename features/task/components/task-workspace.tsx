@@ -7,7 +7,7 @@ import { useCallback, useState } from "react"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
-import { SiteHeader } from "@/components/site-header"
+import { DashboardModulePage } from "@/features/shared/components/dashboard-module-page"
 
 import { matchesTaskList } from "../data/task-lists"
 import type { TaskView } from "../data/task-schema"
@@ -34,17 +34,13 @@ export function TaskWorkspace({ view, title, section = "Nhiệm vụ - TASK", st
   const allowsDelete = (task: TaskView) => permissions.delete || permissions.deleteRecords.includes(task.id)
 
   return (
-    <>
-      <SiteHeader section={section} />
-      <div className="mx-auto w-full max-w-7xl space-y-5 p-4 md:p-8">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h1 className="text-2xl font-semibold tracking-tight md:text-3xl">{title}</h1>
-          <div className="flex gap-2">
+    <DashboardModulePage section={section} title={title} actions={
+          <div className="flex flex-wrap items-center gap-2">
             {view === "tong-quan" && <Button variant="outline" asChild><Link href="/dashboard/task/tat-ca">Xem danh sách</Link></Button>}
             <Button variant="outline" size="icon" aria-label="Tải lại công việc" onClick={() => void refresh()} disabled={busy}><RefreshCwIcon /></Button>
             {view !== "nhac-viec" && permissions.create && <Button disabled={!workspace || busy} onClick={() => setEditor({})}><PlusIcon /> Tạo công việc</Button>}
           </div>
-        </div>
+    }>
 
         {message && (
           <Alert variant="destructive">
@@ -126,7 +122,6 @@ export function TaskWorkspace({ view, title, section = "Nhiệm vụ - TASK", st
             if (editor.task && await execute({ action: "delete", id: editor.task.id, updatedAt: editor.task.updatedAt })) setEditor(null)
           }}
         />}
-      </div>
-    </>
+    </DashboardModulePage>
   )
 }

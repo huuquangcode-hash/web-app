@@ -19,7 +19,7 @@ export function ExtensionModule({ itemId, access, filters }: {
   const update = can(access, "update", scope)
   const permissions = { create: can(access, "create", scope), update, delete: can(access, "delete", scope) }
   return (
-    <DashboardModulePage section={extensionNavigation.title} title={item.title} wide={item.id === "so-do-tu-duy"}>
+    <DashboardModulePage section={extensionNavigation.title} title={item.title}>
       {item.id === "ghi-chu" ? (
         <NotesPanel key={access.uid} permissions={permissions} />
       ) : item.id === "so-do-tu-duy" ? (
