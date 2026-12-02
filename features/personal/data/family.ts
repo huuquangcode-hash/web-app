@@ -14,6 +14,8 @@ export const familyMemberInput = z.object({
   generation: z.literal(generations),
   role: text(80),
   relationship: text(100),
+  spouseId: z.union([z.literal(""), documentId]).optional(),
+  siblingOrder: z.number().int().min(1).max(100).nullable().optional(),
   parentIds: z.array(documentId).max(2).refine((ids) => new Set(ids).size === ids.length, "Cha và mẹ phải là hai thành viên khác nhau."),
   birthDate: familyDay,
   gender: z.enum(["unspecified", "female", "male", "other"]),
@@ -29,7 +31,7 @@ export type FamilyMember = FamilyMemberInput & { id: string; photoId: string | n
 
 export function newFamilyMember(): FamilyMemberInput {
   return {
-    name: "", generation: 1, role: "", relationship: "", parentIds: [], birthDate: "",
+    name: "", generation: 1, role: "", relationship: "", spouseId: "", siblingOrder: null, parentIds: [], birthDate: "",
     gender: "unspecified", email: "", phone: "", alternatePhone: "",
     identity: { number: "", expiresOn: "" }, carLicense: { number: "", expiresOn: "" }, motorcycleLicense: { number: "", expiresOn: "" },
   }
@@ -62,6 +64,15 @@ export function familyLinkError(members: FamilyMember[], id: string, input: Fami
   if (invalidParent) return "Cha hoặc mẹ phải thuộc hàng thế hệ liền trước."
   if (members.some((member) => member.parentIds.includes(id) && member.generation !== input.generation + 1)) {
     return "Hãy bỏ liên kết của các con trước khi chuyển thành viên sang thế hệ khác."
+  }
+  if (input.spouseId) {
+    const spouse = members.find((member) => member.id === input.spouseId)
+    if (!spouse || spouse.id === id || spouse.generation !== input.generation) {
+      return "Vợ hoặc chồng phải là thành viên khác trong cùng thế hệ."
+    }
+    if (spouse.spouseId && spouse.spouseId !== id) {
+      return "Thành viên này đã liên kết với vợ hoặc chồng khác. Hãy gỡ liên kết đó trước."
+    }
   }
 }
 

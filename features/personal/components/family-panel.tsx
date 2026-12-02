@@ -103,6 +103,7 @@ export function FamilyPanel({ view, permissions }: { view: FamilyView; permissio
     </Button> },
     { id: "generation", header: "Thế hệ", cell: ({ row }) => generationLabels[row.original.generation] },
     { id: "role", header: "Vai trò", cell: ({ row }) => row.original.role || emptyCell },
+    { id: "spouse", header: "Vợ / Chồng", cell: ({ row }) => owners.get(row.original.spouseId ?? "")?.name || emptyCell },
     { id: "relationship", header: "Quan hệ với chủ webapp", cell: ({ row }) => row.original.relationship || emptyCell },
     { id: "parents", header: "Cha mẹ", cell: ({ row }) => row.original.parentIds.map((id) => owners.get(id)?.name).filter(Boolean).join(", ") || emptyCell },
     { id: "birth", header: "Ngày sinh", cell: ({ row }) => formatDay(row.original.birthDate) },

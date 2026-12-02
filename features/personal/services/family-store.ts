@@ -6,7 +6,8 @@ import { ExtensionError } from "@/features/extension/services/extension-request"
 import { vietnamDay } from "@/features/task/data/task-dates"
 import { getAppFirestore } from "@/lib/firestore-admin"
 
-import { familyDocumentLimit, familyLinkError, familyMemberLimit, type FamilyCommand, type FamilyDocument, type FamilyMember, type FamilyWorkspace } from "../data/family"
+import { familyDocumentLimit, familyLinkError, familyMemberLimit, generations, type FamilyCommand, type FamilyDocument, type FamilyMember, type FamilyWorkspace } from "../data/family"
+import { orderedFamilyGeneration } from "../data/family-order"
 
 const chunkBytes = 640 * 1024
 type StoredMember = Omit<FamilyMember, "id">
@@ -20,12 +21,12 @@ function workspace(uid: string) {
 export async function loadFamily(uid: string): Promise<FamilyWorkspace> {
   const root = workspace(uid)
   return root.firestore.runTransaction(async (tx) => {
-    const members = await tx.get(root.collection("members"))
+    const snapshot = await tx.get(root.collection("members"))
     const documents = await tx.get(root.collection("files").where("kind", "==", "document"))
+    const members = snapshot.docs.map((doc) => ({ ...doc.data() as StoredMember, id: doc.id }))
     return {
       today: vietnamDay(),
-      members: members.docs.map((doc) => ({ ...doc.data() as StoredMember, id: doc.id }))
-        .sort((a, b) => a.generation - b.generation || a.name.localeCompare(b.name, "vi")),
+      members: generations.flatMap((generation) => orderedFamilyGeneration(members.filter((member) => member.generation === generation))),
       documents: documents.docs.map((doc) => {
         const { memberId, title, expiresOn, name, size } = doc.data() as StoredFile
         return { id: doc.id, memberId, title, expiresOn, name, size }
@@ -65,6 +66,7 @@ export async function changeFamily(uid: string, command: FamilyCommand) {
     const members = existing.docs.map((doc) => ({ ...doc.data() as StoredMember, id: doc.id }))
     const ref = command.action === "create" ? memberCollection.doc() : memberCollection.doc(command.id)
     const current = members.find(({ id }) => id === ref.id)
+    const previousSpouse = members.find((member) => member.id === current?.spouseId && member.spouseId === ref.id)
     if (command.action !== "create" && !current) throw missingMember()
     if (command.action === "delete") {
       if (members.some(({ parentIds }) => parentIds.includes(ref.id))) {
@@ -72,15 +74,23 @@ export async function changeFamily(uid: string, command: FamilyCommand) {
       }
       const attachments = await tx.get(files.where("memberId", "==", ref.id))
       for (const file of attachments.docs) deleteFile(tx, file.ref, (file.data() as StoredFile).chunks)
+      if (previousSpouse) tx.update(memberCollection.doc(previousSpouse.id), { spouseId: "" })
       tx.delete(ref)
       tx.set(root, { updatedAt: new Date() })
       return {}
     }
     if (command.action === "create" && members.length >= familyMemberLimit) throw new ExtensionError("Đã đạt giới hạn số thành viên.", 409)
     if (command.input.birthDate > vietnamDay()) throw new ExtensionError("Ngày sinh không được nằm trong tương lai.", 400)
-    const issue = familyLinkError(members, ref.id, command.input)
+    const input = {
+      ...command.input,
+      spouseId: command.input.spouseId ?? current?.spouseId ?? "",
+      siblingOrder: command.input.siblingOrder === undefined ? current?.siblingOrder ?? null : command.input.siblingOrder,
+    }
+    const issue = familyLinkError(members, ref.id, input)
     if (issue) throw new ExtensionError(issue, 400)
-    tx.set(ref, { ...command.input, photoId: current?.photoId ?? null } satisfies StoredMember)
+    if (previousSpouse && previousSpouse.id !== input.spouseId) tx.update(memberCollection.doc(previousSpouse.id), { spouseId: "" })
+    if (input.spouseId) tx.update(memberCollection.doc(input.spouseId), { spouseId: ref.id })
+    tx.set(ref, { ...input, photoId: current?.photoId ?? null } satisfies StoredMember)
     tx.set(root, { updatedAt: new Date() })
     return { id: ref.id }
   })

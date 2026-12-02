@@ -38,6 +38,8 @@ export function FamilyMemberForm({ member, members, today, editable, busy, save 
   const generation = useWatch({ control: form.control, name: "generation" })
   const parents = useWatch({ control: form.control, name: "parentIds" })
   const candidates = members.filter((item) => item.id !== member?.id && item.generation === generation - 1)
+  const spouseCandidates = members.filter((item) => item.id !== member?.id && item.generation === generation &&
+    (!item.spouseId || item.spouseId === member?.id))
   const currentYear = Number(today.slice(0, 4))
   const birthYear = Number(form.getValues("birthDate").slice(0, 4)) || currentYear
   const errors = form.formState.errors
@@ -68,10 +70,25 @@ export function FamilyMemberForm({ member, members, today, editable, busy, save 
               if (value) {
                 form.setValue("generation", value)
                 form.setValue("parentIds", [])
+                form.setValue("spouseId", "")
               }
             }}>
             {generations.map((value) => <NativeSelectOption key={value} value={value}>{generationLabels[value]}</NativeSelectOption>)}
           </NativeSelect>
+        </FamilyField>
+        <FamilyField id={`${uid}-order`} label="Thứ tự trong thế hệ">
+          <Controller control={form.control} name="siblingOrder" render={({ field }) => <Input id={`${uid}-order`}
+            type="number" min={1} max={100} step={1} value={field.value ?? ""} readOnly={!editable} placeholder="Tự sắp theo vai"
+            aria-describedby={`${uid}-order-help`} aria-invalid={!!errors.siblingOrder}
+            onChange={(event) => field.onChange(event.target.value === "" ? null : event.target.valueAsNumber)} />} />
+          <p id={`${uid}-order-help`} className="text-xs text-muted-foreground">Nhập 1, 2, 3… cho người đứng trước trong mỗi cặp.</p>
+        </FamilyField>
+        <FamilyField id={`${uid}-spouse`} label="Vợ / Chồng">
+          <Controller control={form.control} name="spouseId" render={({ field }) => <NativeSelect id={`${uid}-spouse`} className="w-full"
+            value={field.value ?? ""} onChange={field.onChange} disabled={!editable}>
+            <NativeSelectOption value="">Chưa liên kết</NativeSelectOption>
+            {spouseCandidates.map(({ id, name }) => <NativeSelectOption key={id} value={id}>{name}</NativeSelectOption>)}
+          </NativeSelect>} />
         </FamilyField>
         {generation > 1 && [0, 1].map((slot) => <FamilyField id={`${uid}-parent-${slot}`} key={slot} label={slot === 0 ? "Cha hoặc mẹ" : "Cha hoặc mẹ thứ hai"}>
           <NativeSelect id={`${uid}-parent-${slot}`} className="w-full" value={parents[slot] ?? ""} disabled={!editable || (slot === 1 && !parents[0])}
