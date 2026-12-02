@@ -14,13 +14,19 @@ export function FamilyAvatar({ member, fullHeight = false }: { member: FamilyMem
   </Avatar>
 }
 
-const cardWidth = 226
-const cardGap = 30
+const cardWidth = 122
+const cardGap = 22
 const step = cardWidth + cardGap
 const labelWidth = 106
 
 type Position = { member: FamilyMember; center: number }
 type FamilyBranch = { key: string; pairCenter?: number; from: number[]; to: number[] }
+
+function nameLines(name: string) {
+  const words = name.trim().split(/\s+/)
+  if (words.length <= 2) return words
+  return [words[0], words.slice(1, -1).join(" "), words.at(-1)!]
+}
 
 function branchesBetween(parents: Position[], children: Position[]): FamilyBranch[] {
   const byId = new Map(parents.map((item) => [item.member.id, item]))
@@ -88,7 +94,7 @@ export function FamilyTree({ members, open }: { members: FamilyMember[]; open: (
                 const spouse = row[i + 1]?.member
                 if (!spouse || member.spouseId !== spouse.id || spouse.spouseId !== member.id) return null
                 const coupleX = center + step / 2
-                return <div key={member.id} aria-hidden="true" className="pointer-events-none absolute inset-y-0"
+                return <div key={`couple-${member.id}`} aria-hidden="true" className="pointer-events-none absolute inset-y-0"
                   style={{ left: coupleX - cardGap / 2, width: cardGap }}>
                   <span className="absolute inset-x-0 top-1/2 h-0.5 bg-primary/65" />
                   {trunks.has(coupleX) && <span className="absolute top-1/2 bottom-0 left-1/2 w-0.5 -translate-x-1/2 bg-primary/45" />}
@@ -96,13 +102,16 @@ export function FamilyTree({ members, open }: { members: FamilyMember[]; open: (
               })}
               {row.map(({ member }) => (
                 <Button key={member.id} type="button" size="default" variant="outline"
-                  className="relative z-10 h-auto shrink-0 items-stretch justify-start gap-0 bg-card p-0 text-left whitespace-normal shadow-sm"
+                  aria-label={member.name}
+                  className="relative z-10 h-auto shrink-0 flex-col items-stretch justify-start gap-0 bg-card p-0 text-center whitespace-normal shadow-sm"
                   style={{ width: cardWidth }}
                   onClick={() => open(member.id)}>
-                  <span className="relative w-19 shrink-0 self-stretch overflow-hidden rounded-l-[inherit]"><FamilyAvatar member={member} fullHeight /></span>
-                  <span className="flex min-w-0 flex-1 flex-col justify-center gap-0.5 px-2.5 py-3">
-                    <span className="block font-semibold wrap-anywhere">{member.name}</span>
-                    <span className="block text-xs font-normal wrap-anywhere text-muted-foreground">{member.role || member.relationship || generationLabels[generation]}</span>
+                  <span className="relative h-20 shrink-0 overflow-hidden rounded-t-[inherit]"><FamilyAvatar member={member} fullHeight /></span>
+                  <span className="flex min-w-0 flex-1 flex-col justify-center gap-1 px-2.5 py-2">
+                    <span className="block font-semibold leading-tight wrap-anywhere">
+                      {nameLines(member.name).map((line, index) => <span key={index} className="block">{line}</span>)}
+                    </span>
+                    <span className="block text-xs font-normal wrap-anywhere text-muted-foreground">{member.relationship || member.role || generationLabels[generation]}</span>
                   </span>
                 </Button>
               ))}

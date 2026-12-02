@@ -1,6 +1,6 @@
 "use client"
 
-import { BellIcon, CakeIcon, DownloadIcon, PlusIcon, RefreshCwIcon, Trash2Icon } from "lucide-react"
+import { BellIcon, CakeIcon, DownloadIcon, PencilIcon, PlusIcon, RefreshCwIcon, Trash2Icon } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 import { toast } from "sonner"
 
@@ -22,6 +22,11 @@ import { FamilyAvatar, FamilyTree } from "./family-tree"
 type FamilyView = (typeof personalNavigation.items)[number]["id"]
 const emptyCell = "—"
 const masked = (value: string) => value ? `••••${value.slice(-4)}` : emptyCell
+const parentOrder = { male: 0, unspecified: 1, other: 1, female: 2 } as const
+
+function stacked(values: string[]) {
+  return values.length ? <div className="space-y-0.5">{values.map((value, index) => <div key={index}>{value}</div>)}</div> : emptyCell
+}
 
 export function FamilyPanel({ view, permissions }: { view: FamilyView; permissions: FamilyPermissions }) {
   const [workspace, setWorkspace] = useState<FamilyWorkspace>()
@@ -88,6 +93,14 @@ export function FamilyPanel({ view, permissions }: { view: FamilyView; permissio
     return perform(() => request(command), member ? "Đã lưu hồ sơ." : "Đã thêm thành viên.", ({ id }) => { if (id) select(id) })
   }
 
+  function confirmDelete(item: FamilyMember) {
+    setConfirm({
+      title: "Xóa thành viên?",
+      description: `Hồ sơ và tất cả tài liệu của ${item.name} sẽ bị xóa vĩnh viễn.`,
+      action: () => perform(() => request({ action: "delete", id: item.id }), "Đã xóa thành viên.", () => select(undefined)),
+    })
+  }
+
   async function upload(form: FormData) {
     const file = form.get("file")
     if (file instanceof File && file.size > familyFileLimit) {
@@ -98,21 +111,33 @@ export function FamilyPanel({ view, permissions }: { view: FamilyView; permissio
   }
 
   const memberColumns: WorkspaceColumn<FamilyMember>[] = [
-    { id: "name", header: "Thành viên", cell: ({ row: { original: item } }) => <Button variant="link" className="h-auto px-0 font-semibold" onClick={() => select(item.id)}>
+    { id: "name", header: () => <>
+      Thành viên
+      <span aria-hidden="true" className="invisible grid h-0 w-max overflow-hidden pl-12 font-semibold">
+        {members.map((item) => <span key={item.id} className="col-start-1 row-start-1 whitespace-nowrap">{item.name}</span>)}
+      </span>
+    </>, cell: ({ row: { original: item } }) => <Button variant="link" className="h-auto gap-2 px-0 font-semibold whitespace-nowrap" onClick={() => select(item.id)}>
       <FamilyAvatar member={item} />{item.name}
     </Button> },
     { id: "generation", header: "Thế hệ", cell: ({ row }) => generationLabels[row.original.generation] },
-    { id: "role", header: "Vai trò", cell: ({ row }) => row.original.role || emptyCell },
     { id: "spouse", header: "Vợ / Chồng", cell: ({ row }) => owners.get(row.original.spouseId ?? "")?.name || emptyCell },
     { id: "relationship", header: "Quan hệ với chủ webapp", cell: ({ row }) => row.original.relationship || emptyCell },
-    { id: "parents", header: "Cha mẹ", cell: ({ row }) => row.original.parentIds.map((id) => owners.get(id)?.name).filter(Boolean).join(", ") || emptyCell },
+    { id: "parents", header: "Cha mẹ", cell: ({ row }) => stacked(row.original.parentIds
+      .flatMap((id) => { const parent = owners.get(id); return parent ? [parent] : [] })
+      .sort((a, b) => parentOrder[a.gender] - parentOrder[b.gender]).map(({ name }) => name)) },
     { id: "birth", header: "Ngày sinh", cell: ({ row }) => formatDay(row.original.birthDate) },
     { id: "gender", header: "Giới tính", cell: ({ row }) => genderLabels[row.original.gender] },
     { id: "email", header: "Email", cell: ({ row }) => row.original.email || emptyCell },
-    { id: "phones", header: "Điện thoại", cell: ({ row }) => [row.original.phone, row.original.alternatePhone].filter(Boolean).join(" / ") || emptyCell },
+    { id: "phones", header: "Điện thoại", cell: ({ row }) => stacked([row.original.phone, row.original.alternatePhone].filter(Boolean)) },
     ...licenseKeys.map((key): WorkspaceColumn<FamilyMember> => ({ id: key, header: licenseLabels[key], cell: ({ row }) => masked(row.original[key].number) })),
     { id: "documents", header: "Tài liệu", cell: ({ row }) => documents.filter((doc) => doc.memberId === row.original.id).length },
   ]
+  if (permissions.update || permissions.delete) memberColumns.push({
+    id: "actions", header: "Tác vụ", cell: ({ row: { original: item } }) => <div className="flex gap-1">
+      {permissions.update && <Button variant="outline" size="sm" disabled={busy} aria-label={`Sửa ${item.name}`} onClick={() => select(item.id)}><PencilIcon />Sửa</Button>}
+      {permissions.delete && <Button variant="destructive" size="sm" disabled={busy} aria-label={`Xóa ${item.name}`} onClick={() => confirmDelete(item)}><Trash2Icon />Xóa</Button>}
+    </div>,
+  })
   const documentColumns: WorkspaceColumn<FamilyDocument>[] = [
     { id: "document", header: "Tài liệu", cell: ({ row }) => <div><p className="font-medium">{row.original.title}</p><p className="text-xs text-muted-foreground">{row.original.name}</p></div> },
     { id: "owner", header: "Thành viên", cell: ({ row }) => <Button variant="link" className="px-0" onClick={() => select(row.original.memberId)}>{owners.get(row.original.memberId)?.name}</Button> },
@@ -160,11 +185,7 @@ export function FamilyPanel({ view, permissions }: { view: FamilyView; permissio
           {(member || selection === "new") && <FamilyMemberForm key={selection} member={member} members={members} today={today} busy={busy}
             editable={member ? permissions.update : permissions.create} save={save} />}
           {member && <FamilyFiles key={member.id} member={member} documents={memberFiles} today={today} permissions={permissions} busy={busy} upload={upload} remove={removeFile} />}
-          {member && permissions.delete && <Button variant="destructive" type="button" disabled={busy} onClick={() => setConfirm({
-            title: "Xóa thành viên?",
-            description: `Hồ sơ và tất cả tài liệu của ${member.name} sẽ bị xóa vĩnh viễn.`,
-            action: () => perform(() => request({ action: "delete", id: member.id }), "Đã xóa thành viên.", () => select(undefined)),
-          })}><Trash2Icon />Xóa thành viên</Button>}
+          {member && permissions.delete && <Button variant="destructive" type="button" disabled={busy} onClick={() => confirmDelete(member)}><Trash2Icon />Xóa thành viên</Button>}
         </div>
       </SheetContent>
     </Sheet>

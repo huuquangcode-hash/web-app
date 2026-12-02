@@ -15,7 +15,6 @@ import { familyMemberInput, generations, generationLabels, genderLabels, license
 
 const contactFields = [
   { key: "name", label: "Họ và tên", type: "text", maxLength: 120 },
-  { key: "role", label: "Vai trò trong gia phả", type: "text", maxLength: 80, placeholder: "Ví dụ ông ngoại, con gái, cháu trai" },
   { key: "relationship", label: "Quan hệ với chủ webapp", type: "text", maxLength: 100 },
   { key: "email", label: "Email", type: "email", maxLength: 254 },
   { key: "phone", label: "Số điện thoại", type: "tel", maxLength: 35 },

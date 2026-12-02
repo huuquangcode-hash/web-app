@@ -2,18 +2,17 @@ import type { FamilyMember } from "./family"
 
 const vietnameseOrdinals = ["nhất", "hai", "ba", "tư", "năm", "sáu", "bảy", "tám", "chín", "mười"]
 
-function titleOrder(member: FamilyMember) {
-  if (member.siblingOrder != null) return member.siblingOrder
-  const title = member.role.toLocaleLowerCase("vi").trim() + " " + member.relationship.toLocaleLowerCase("vi").trim()
+function roleOrder(value: string) {
+  const title = value.toLocaleLowerCase("vi").trim()
   if (/(^|\s)(đầu|cả|trưởng)(\s|$)/u.test(title)) return 1
   const ordinal = title.match(/(?:^|\s)thứ\s+(\d{1,2}|nhất|hai|ba|tư|năm|sáu|bảy|tám|chín|mười)(?=\s|$)/u)?.[1]
   if (ordinal) return Number(ordinal) || vietnameseOrdinals.indexOf(ordinal) + 1
   if (/(^|\s)thứ(\s|$)/u.test(title)) return 2
   if (/(^|\s)(út|chủ webapp)(\s|$)/u.test(title)) return 101
-  return 100
 }
 
 function compareFamilyOrder(a: FamilyMember, b: FamilyMember) {
+  const titleOrder = (member: FamilyMember) => member.siblingOrder ?? roleOrder(member.relationship) ?? roleOrder(member.role) ?? 100
   return titleOrder(a) - titleOrder(b) ||
     Number(!a.birthDate) - Number(!b.birthDate) ||
     a.birthDate.localeCompare(b.birthDate) ||
@@ -21,7 +20,7 @@ function compareFamilyOrder(a: FamilyMember, b: FamilyMember) {
 }
 
 function isSpouseRole(member: FamilyMember) {
-  return /(?:^|\s)(?:vợ|chồng|rể|dâu)(?=\s|$)/u.test(`${member.role} ${member.relationship}`.toLocaleLowerCase("vi"))
+  return /(?:^|\s)(?:vợ|chồng|rể|dâu)(?=\s|$)/u.test((member.relationship || member.role).toLocaleLowerCase("vi"))
 }
 
 export function orderedFamilyGeneration(members: FamilyMember[]): FamilyMember[] {

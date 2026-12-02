@@ -10,7 +10,7 @@ export function FreelanceModule({ itemId, projectId }: { itemId: string; project
   if (!item) notFound()
 
   return (
-    <DashboardModulePage section={freelanceNavigation.title} title={item.title} wide={item.id === "du-an" || item.id === "tong-quan"}>
+    <DashboardModulePage section={freelanceNavigation.title} title={item.title} wide>
       <FreelanceWorkspaceView key={itemId} view={item.id} initialProjectId={projectId} />
     </DashboardModulePage>
   )
