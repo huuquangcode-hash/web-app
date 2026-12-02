@@ -125,5 +125,8 @@
     }
   html {
     @apply font-sans;
-    }
+  }
+  html:has([data-dashboard-section="FREELANCE"]) {
+    scrollbar-gutter: stable;
+  }
 }
