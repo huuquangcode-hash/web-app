@@ -6,7 +6,6 @@ import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, 
 import { Alert } from "@/components/ui/alert"
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
@@ -290,9 +289,10 @@ export function MindMapEditor({ initial, editable: initialEditable, canUpdate, c
                 select={focusBranch} beginEdit={(id) => { if (editable) { select(id); setEditing(id) } }}
                 finishEdit={(value) => { if (editing && value !== undefined) updateTitle(editing, value); setEditing(undefined) }}
                 keyOnCard={keyOnCard} move={move} />
-              {notes && selected && <div className="absolute top-3 right-3 z-10 w-[min(19rem,90%)] space-y-2 rounded-lg border bg-background p-3 shadow-sm">
+              {notes && selected && <div className="absolute top-3 right-3 z-10 max-h-[calc(100%-1.5rem)] w-[min(24rem,90%)] space-y-2 overflow-y-auto rounded-lg border bg-background p-3 shadow-sm">
+                <p className="font-semibold whitespace-pre-wrap wrap-anywhere">{selected.branch.title}</p>
                 <Label className="grid gap-2">Nội dung nhánh {selected.heading?.number}
-                  <Textarea value={selected.branch.body} maxLength={1200} readOnly={!editable} className="min-h-32"
+                  <Textarea value={selected.branch.body} maxLength={1200} readOnly={!editable} className="min-h-32 resize-none wrap-anywhere"
                     onChange={(event) => change((before) => ({ ...before, branches: before.branches.map((branch) => branch.id === active ? { ...branch, body: event.target.value } : branch) }))} />
                 </Label>
               </div>}
@@ -300,15 +300,15 @@ export function MindMapEditor({ initial, editable: initialEditable, canUpdate, c
             <TabsContent value="outline" className="min-h-0 overflow-auto p-3">
               <div className="mx-auto max-w-5xl space-y-3">
                 <Label className="grid gap-2">Chủ đề trung tâm
-                  <Input value={draft.title} maxLength={160} readOnly={!editable} onChange={(event) => updateTitle(mindRootId, event.target.value)} />
+                  <Textarea className="min-h-9 resize-none wrap-anywhere" value={draft.title} maxLength={160} readOnly={!editable} onChange={(event) => updateTitle(mindRootId, event.target.value)} />
                 </Label>
                 {rows.map((row, index) => <section key={row.branch.id} className={cn("space-y-2 border-l p-2", active === row.branch.id && "border-primary")}
                   style={{ marginInlineStart: (row.depth - 1) * 12 }}>
-                  <Label className="flex gap-2"><span className="shrink-0 text-xs text-muted-foreground">{row.heading?.number ?? "Nội dung"}</span>
-                    <Input aria-label={`Tên nhánh, dòng ${index + 1}`} value={row.branch.title} maxLength={160}
+                  <Label className="flex items-start gap-2"><span className="max-w-1/3 wrap-anywhere text-xs text-muted-foreground">{row.heading?.number ?? "Nội dung"}</span>
+                    <Textarea className="min-h-9 min-w-0 resize-none wrap-anywhere" aria-label={`Tên nhánh, dòng ${index + 1}`} value={row.branch.title} maxLength={160}
                       readOnly={!editable} onFocus={() => select(row.branch.id)} onChange={(event) => updateTitle(row.branch.id, event.target.value)} />
                   </Label>
-                  <Textarea aria-label={`Nội dung nhánh, dòng ${index + 1}`} placeholder="Nội dung nhánh" value={row.branch.body} maxLength={1200} readOnly={!editable}
+                  <Textarea className="resize-none wrap-anywhere" aria-label={`Nội dung nhánh, dòng ${index + 1}`} placeholder="Nội dung nhánh" value={row.branch.body} maxLength={1200} readOnly={!editable}
                     onFocus={() => select(row.branch.id)} onChange={(event) => change((before) => ({
                       ...before, branches: before.branches.map((branch) => branch.id === row.branch.id ? { ...branch, body: event.target.value } : branch),
                     }))} />

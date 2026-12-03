@@ -7,6 +7,7 @@ import { extensionNavigation } from "../data/navigation"
 import { DrivePanel } from "./drive-panel"
 import { MindMapsPanel } from "./mind-maps-panel"
 import { NotesPanel } from "./notes-panel"
+import { PersonalDocumentsPanel } from "./personal-documents-panel"
 
 export function ExtensionModule({ itemId, access, filters }: {
   itemId: string
@@ -24,6 +25,8 @@ export function ExtensionModule({ itemId, access, filters }: {
         <NotesPanel key={access.uid} permissions={permissions} />
       ) : item.id === "so-do-tu-duy" ? (
         <MindMapsPanel key={access.uid} permissions={{ ...permissions, export: can(access, "export", scope) }} />
+      ) : item.id === "tai-lieu-cua-toi" ? (
+        <PersonalDocumentsPanel key={access.uid} permissions={permissions} />
       ) : (
         <DrivePanel key={access.uid} manage={update} result={typeof filters["ket-noi"] === "string" ? filters["ket-noi"] : undefined} />
       )}

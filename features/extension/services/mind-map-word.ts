@@ -2,9 +2,9 @@ import "server-only"
 
 import { AlignmentType, Document, Header, HeadingLevel, LevelFormat, Packer, PageNumber, Paragraph, TableOfContents, TextRun } from "docx"
 
-import { mindOutline, type MindMap } from "../data/mind-map"
+import { maxMindMapDepth, mindOutline, type MindMap } from "../data/mind-map"
 
-const headings = [HeadingLevel.HEADING_1, HeadingLevel.HEADING_2, HeadingLevel.HEADING_3, HeadingLevel.HEADING_4, HeadingLevel.HEADING_5, HeadingLevel.HEADING_6] as const
+const headings = Array.from({ length: maxMindMapDepth }, (_, index) => `Heading${index + 1}`)
 const font = { font: "Times New Roman", color: "000000", size: 26 }
 const twips = (mm: number) => Math.round(mm * 1440 / 25.4)
 const outlineNumbering = "mind-map-outline"
@@ -32,6 +32,10 @@ export function createMindMapWord(map: MindMap) {
         heading4: headingStyle(3), heading5: headingStyle(4), heading6: headingStyle(5),
       },
       paragraphStyles: [
+        ...headings.slice(6).map((id, index) => ({
+          id, name: `Heading ${index + 7}`, basedOn: "Normal", next: "Normal", quickFormat: true,
+          ...headingStyle(index + 6),
+        })),
         ...headings.map((_, level) => ({
           id: `TOC${level + 1}`, name: `toc ${level + 1}`, basedOn: "Normal",
           run: font, paragraph: { indent: { left: level * 160 }, spacing: { after: 60, line: 300 } },
@@ -71,11 +75,11 @@ export function createMindMapWord(map: MindMap) {
             alignment: AlignmentType.CENTER, keepNext: true, spacing: { before: 0, after: 120 },
             children: [new TextRun({ ...font, size: 28, bold: true, text: "MỤC LỤC" })],
           }),
-          new TableOfContents("Mục lục", { hyperlink: true, headingStyleRange: "1-6", beginDirty: true }),
+          new TableOfContents("Mục lục", { hyperlink: true, headingStyleRange: `1-${maxMindMapDepth}`, beginDirty: true }),
         ] : []),
         ...outline.flatMap(({ branch, heading }) => [
           heading
-            ? new Paragraph({ heading: headings[heading.depth - 1], text: branch.title, numbering: { reference: outlineNumbering, level: heading.depth - 1 } })
+            ? new Paragraph({ style: headings[heading.depth - 1], text: branch.title, numbering: { reference: outlineNumbering, level: heading.depth - 1 } })
             : bodyParagraph(branch.title.trimStart()),
           ...branch.body.split(/\r?\n/).filter(Boolean).map(bodyParagraph),
         ]),

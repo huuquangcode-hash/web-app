@@ -2,7 +2,7 @@ import { z } from "zod"
 
 import { documentId } from "./extension-schema"
 
-export const maxMindMapDepth = 6
+export const maxMindMapDepth = 9
 export const maxMindMapBranches = 150
 export const mindRootId = "mind-map-root"
 export const mindMapLayout = z.enum(["balanced", "right"])

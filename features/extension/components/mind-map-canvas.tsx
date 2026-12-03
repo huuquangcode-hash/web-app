@@ -2,14 +2,14 @@
 
 import { DndContext, DragOverlay, PointerSensor, pointerWithin, useDraggable, useDroppable, useSensor, useSensors } from "@dnd-kit/core"
 import { GripVerticalIcon, MaximizeIcon, MinusIcon, PlusIcon } from "lucide-react"
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react"
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react"
 
 import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
+import { Textarea } from "@/components/ui/textarea"
 import { cn } from "@/lib/utils"
 
 import { mindRootId, type MindMapInput } from "../data/mind-map"
-import { layoutMindMap, mindCardHeight, mindCardWidth, type BranchPlacement, type MindCard } from "../data/mind-map-canvas"
+import { layoutMindMap, mindCardWidth, minMindCardHeight, type BranchPlacement, type MindCard } from "../data/mind-map-canvas"
 
 type View = { x: number; y: number; zoom: number }
 type CanvasProps = {
@@ -40,12 +40,12 @@ function InlineTitle({ title, finish }: { title: string; finish: (value?: string
     committed.current = true
     finish(text)
   }
-  return <Input className="h-full w-full border-primary bg-background text-foreground" autoFocus aria-label="Sửa tên nhánh" maxLength={160}
+  return <Textarea className="min-h-10 w-full resize-none border-primary bg-background wrap-anywhere text-foreground" autoFocus aria-label="Sửa tên nhánh" maxLength={160}
     value={value} onFocus={(event) => { event.currentTarget.setSelectionRange(value.length, value.length) }}
     onChange={(event) => setValue(event.target.value)} onBlur={() => done(value)}
     onKeyDown={(event) => {
       if (event.nativeEvent.isComposing || event.keyCode === 229) return
-      if (event.key === "Enter" || event.key === "Escape") {
+      if ((event.key === "Enter" && !event.shiftKey) || event.key === "Escape") {
         event.preventDefault()
         event.stopPropagation()
         done(event.key === "Enter" ? value : undefined)
@@ -53,26 +53,34 @@ function InlineTitle({ title, finish }: { title: string; finish: (value?: string
     }} />
 }
 
-function CanvasCard({ card, root, title, active, editing, editable, dragging, collapsed, select, beginEdit, finishEdit, keyOnCard, register }: {
+function CanvasCard({ card, root, title, active, editing, editable, dragging, collapsed, select, beginEdit, finishEdit, keyOnCard, register, registerCard }: {
   card: MindCard; root: MindCard; title: string; active: boolean; editing: boolean; editable: boolean; dragging: boolean; collapsed: boolean
   select: () => void; beginEdit: () => void; finishEdit: CanvasProps["finishEdit"]; keyOnCard: (event: KeyboardEvent<HTMLButtonElement>) => void
   register: (node: HTMLButtonElement | null) => void
+  registerCard: (id: string, node: HTMLDivElement | null) => void
 }) {
   const isRoot = !card.branch
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, isDragging } = useDraggable({ id: card.id, disabled: !editable || isRoot || editing })
+  const setCardRef = useCallback((node: HTMLDivElement | null) => {
+    setNodeRef(node)
+    registerCard(card.id, node)
+  }, [card.id, registerCard, setNodeRef])
+  const body = card.branch?.body
+  const content = body && <span className="mt-1 block text-xs leading-relaxed font-normal whitespace-pre-wrap wrap-anywhere">{body}</span>
   return (
-    <div ref={setNodeRef} style={{ left: card.x - root.x - mindCardWidth / 2, top: card.y - root.y - mindCardHeight / 2, width: mindCardWidth, height: mindCardHeight }}
+    <div ref={setCardRef} data-card-id={card.id} style={{ left: card.x - root.x - mindCardWidth / 2, top: card.y - root.y - card.height / 2, width: mindCardWidth, minHeight: minMindCardHeight }}
       className={cn("absolute flex items-stretch rounded-xl border bg-card shadow-sm", isRoot && "border-primary bg-primary text-primary-foreground",
         !isRoot && active && "border-primary ring-2 ring-primary/30", isDragging && "opacity-35")}>
-      {editing ? <InlineTitle key={card.id} title={title} finish={finishEdit} /> : <>
+      {editing ? <div className="w-full p-2"><InlineTitle key={card.id} title={title} finish={finishEdit} />{content}</div> : <>
         {!isRoot && editable && <Button type="button" ref={setActivatorNodeRef} {...attributes} {...listeners}
           variant="ghost" size="icon-sm" tabIndex={-1} title="Kéo nhánh" aria-label={`Kéo nhánh ${title}`}
-          className="m-1 self-center touch-none cursor-grab text-muted-foreground active:cursor-grabbing"><GripVerticalIcon /></Button>}
+          className="m-1 mt-2 self-start touch-none cursor-grab text-muted-foreground active:cursor-grabbing"><GripVerticalIcon /></Button>}
         <button data-map-node={card.id} ref={register} type="button" tabIndex={active ? 0 : -1} aria-pressed={active}
-          className="min-w-0 flex-1 rounded-lg px-2 text-left text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="min-w-0 flex-1 rounded-lg px-2 py-2.5 text-left text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring"
           title={title} onClick={select} onDoubleClick={beginEdit} onKeyDown={keyOnCard}>
-          <span className="line-clamp-2 wrap-anywhere">{title || "Chủ đề trung tâm"}</span>
-          {collapsed && <span className="text-xs opacity-70">Đã thu gọn</span>}
+          <span className="block whitespace-pre-wrap wrap-anywhere">{title || "Chủ đề trung tâm"}</span>
+          {content}
+          {collapsed && <span className="mt-1 block text-xs opacity-70">Đã thu gọn</span>}
         </button>
       </>}
       {dragging && <>
@@ -100,20 +108,46 @@ function Connector({ from, to, root }: { from: MindCard; to: MindCard; root: Min
 export function MindMapCanvas(props: CanvasProps) {
   const viewport = useRef<HTMLDivElement>(null)
   const nodes = useRef(new Map<string, HTMLButtonElement>())
+  const cardNodes = useRef(new Map<string, HTMLDivElement>())
+  const observer = useRef<ResizeObserver>(null)
+  const [heights, setHeights] = useState<ReadonlyMap<string, number>>(() => new Map())
   const pan = useRef<{ pointer: number; x: number; y: number; origin: View } | null>(null)
   const [view, setView] = useState<View>()
   const [dragged, setDragged] = useState<string>()
   const dndId = useId()
   const direction = props.draft.layout
   const previousDirection = useRef(direction)
-  const layout = useMemo(() => layoutMindMap(props.draft.branches, props.collapsed, direction), [props.draft.branches, props.collapsed, direction])
+  const layout = useMemo(() => layoutMindMap(props.draft.branches, props.collapsed, direction, heights), [props.draft.branches, props.collapsed, direction, heights])
   const root = layout.cards[0]
   const cards = new Map(layout.cards.map((card) => [card.id, card]))
   const activeCard = layout.cards.find((card) => card.id === props.active)
   const activeX = activeCard ? activeCard.x - root.x : 0
   const activeY = activeCard ? activeCard.y - root.y : 0
+  const activeHeight = activeCard?.height ?? root.height
   const ready = view !== undefined
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }))
+
+  const registerCard = useCallback((id: string, node: HTMLDivElement | null) => {
+    const previous = cardNodes.current.get(id)
+    if (previous) observer.current?.unobserve(previous)
+    if (node) {
+      cardNodes.current.set(id, node)
+      observer.current?.observe(node)
+    } else cardNodes.current.delete(id)
+  }, [])
+
+  useLayoutEffect(() => {
+    const resize = new ResizeObserver((entries) => {
+      const changes = entries.map(({ target }) => {
+        const element = target as HTMLDivElement
+        return [element.dataset.cardId!, Math.max(minMindCardHeight, element.offsetHeight)] as const
+      })
+      setHeights((previous) => changes.every(([id, height]) => previous.get(id) === height) ? previous : new Map([...previous, ...changes]))
+    })
+    observer.current = resize
+    for (const node of cardNodes.current.values()) resize.observe(node)
+    return () => { resize.disconnect(); observer.current = null }
+  }, [])
 
   function fit() {
     const el = viewport.current
@@ -140,12 +174,12 @@ export function MindMapCanvas(props: CanvasProps) {
       const screenX = current.x + activeX * current.zoom
       const screenY = current.y + activeY * current.zoom
       const guardX = Math.min(el.clientWidth / 2, mindCardWidth * current.zoom / 2 + 12)
-      const guardY = Math.min(el.clientHeight / 2, mindCardHeight * current.zoom / 2 + 12)
+      const guardY = Math.min(el.clientHeight / 2, activeHeight * current.zoom / 2 + 12)
       const targetX = Math.max(guardX, Math.min(el.clientWidth - guardX, screenX))
       const targetY = Math.max(guardY, Math.min(el.clientHeight - guardY, screenY))
       return targetX === screenX && targetY === screenY ? current : { ...current, x: current.x + targetX - screenX, y: current.y + targetY - screenY }
     })
-  }, [activeX, activeY, props.active, props.editing, ready])
+  }, [activeX, activeY, activeHeight, props.active, props.editing, ready])
 
   function zoomAt(zoom: number, x: number, y: number) {
     setView((previous) => {
@@ -208,7 +242,8 @@ export function MindMapCanvas(props: CanvasProps) {
                 title={card.branch?.title ?? props.draft.title} active={card.id === props.active} editing={card.id === props.editing}
                 editable={props.editable} dragging={!!dragged} collapsed={props.collapsed.has(card.id)} select={() => props.select(card.id)}
                 beginEdit={() => props.beginEdit(card.id)} finishEdit={props.finishEdit} keyOnCard={(event) => props.keyOnCard(event, card.id)}
-                register={(node) => { if (node) nodes.current.set(card.id, node); else nodes.current.delete(card.id) }} />)}
+                register={(node) => { if (node) nodes.current.set(card.id, node); else nodes.current.delete(card.id) }}
+                registerCard={registerCard} />)}
             </div>
           </div>}
         </div>
@@ -218,7 +253,7 @@ export function MindMapCanvas(props: CanvasProps) {
           <Button size="icon-sm" variant="ghost" aria-label="Phóng to" onClick={() => zoomCenter(1.25)}><PlusIcon /></Button>
           <Button size="icon-sm" variant="ghost" aria-label="Vừa khít khung vẽ" title="Vừa khít" onClick={fit}><MaximizeIcon /></Button>
         </div>
-        <DragOverlay dropAnimation={null}>{dragged && <div className="max-w-48 rounded-lg border bg-card p-2 text-sm shadow-md">
+        <DragOverlay dropAnimation={null}>{dragged && <div className="max-w-60 rounded-lg border bg-card p-2 text-sm whitespace-pre-wrap wrap-anywhere shadow-md">
           {cards.get(dragged)?.branch?.title}
         </div>}</DragOverlay>
       </div>

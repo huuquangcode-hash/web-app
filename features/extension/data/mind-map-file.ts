@@ -46,25 +46,20 @@ type StudioNode = {
   isCollapsed: boolean
   collapsed: boolean
   children: StudioNode[]
-  subtopics: StudioNode[]
+  subtopics?: StudioNode[]
 }
 
 const layoutFromStudio = (mode: string): MindMapLayout => mode === "tree-right" || mode === "right" ? "right" : "balanced"
 const unescapeTopic = (text: string) => text.replaceAll("&lt;", "<").replaceAll("&gt;", ">").replaceAll("&amp;", "&")
 
-function studioNode(id: string, text: string, collapsed: boolean, children: StudioNode[]): StudioNode {
-  return { id, text, topic: text, title: text, isCollapsed: collapsed, collapsed, children, subtopics: children }
+function studioNode(id: string, text: string, collapsed: boolean, children: StudioNode[], duplicateChildren = true): StudioNode {
+  return { id, text, topic: text, title: text, isCollapsed: collapsed, collapsed, children, ...(duplicateChildren && { subtopics: children }) }
 }
 
 export function streamMindMapFile(map: MindMapInput) {
   const childBranches = mindBranchesByParent(map.branches)
-  function encode(branch: MindBranch): StudioNode {
-    return studioNode(branch.id, branch.title, branch.collapsed ?? false, (childBranches.get(branch.id) ?? []).map(encode))
-  }
-
   const suggestedRoot = map.studio?.rootId ?? "root"
   const rootId = map.branches.some(({ id }) => id === suggestedRoot) ? mindRootId : suggestedRoot
-  const root = studioNode(rootId, map.title, map.rootCollapsed ?? false, (childBranches.get(null) ?? []).map(encode))
   const originalLayout = map.studio?.layoutMode
   const layoutMode = originalLayout && layoutFromStudio(originalLayout) === map.layout ? originalLayout
     : map.layout === "right" ? "tree-right" : "mindmap"
@@ -82,12 +77,27 @@ export function streamMindMapFile(map: MindMapInput) {
 
   // Encode the expanded tree once and reuse its bytes for the three aliases.
   const encoder = new TextEncoder()
+  function expandedBytes(id: string, title: string, isCollapsed: boolean, parentId: string | null): number {
+    const list = childBranches.get(parentId) ?? []
+    const own = encoder.encode(JSON.stringify(studioNode(id, title, isCollapsed, []))).length
+    const descendants = list.reduce((sum, branch) =>
+      sum + expandedBytes(branch.id, branch.title, branch.collapsed ?? false, branch.id), 0)
+    return own + 2 * (descendants + Math.max(0, list.length - 1))
+  }
+  // Deep trees can exceed the import cap when every descendant is duplicated.
+  const prefix = encoder.encode(header.slice(0, -1) + ',"root":')
+  const dataAlias = encoder.encode(',"data":')
+  const mapAlias = encoder.encode(',"mindmap":')
+  const suffix = encoder.encode("}\n")
+  const envelopeBytes = prefix.length + dataAlias.length + mapAlias.length + suffix.length
+  const duplicateChildren = expandedBytes(rootId, map.title, map.rootCollapsed ?? false, null) * 3 + envelopeBytes <= maxMindMapFileBytes
+  function encode(branch: MindBranch): StudioNode {
+    return studioNode(branch.id, branch.title, branch.collapsed ?? false, (childBranches.get(branch.id) ?? []).map(encode), duplicateChildren)
+  }
+  const root = studioNode(rootId, map.title, map.rootCollapsed ?? false, (childBranches.get(null) ?? []).map(encode), duplicateChildren)
   const tree = encoder.encode(JSON.stringify(root))
   const parts = [
-    encoder.encode(header.slice(0, -1) + ',"root":'), tree,
-    encoder.encode(',"data":'), tree,
-    encoder.encode(',"mindmap":'), tree,
-    encoder.encode("}\n"),
+    prefix, tree, dataAlias, tree, mapAlias, tree, suffix,
   ]
   const chunkSize = 64 * 1024
   let part = 0
