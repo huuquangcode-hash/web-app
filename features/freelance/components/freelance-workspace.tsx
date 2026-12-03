@@ -9,6 +9,7 @@ import { Alert } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
+import { DashboardPageActions } from "@/features/shared/components/dashboard-page-header"
 
 import { vietnamDay } from "../data/freelance-calculations"
 import type { FreelanceWorkspace, ProjectView } from "../data/freelance-schema"
@@ -74,14 +75,16 @@ export function FreelanceWorkspaceView({ view, initialProjectId }: { view: Freel
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-end justify-between gap-2">
-        {!isProjectList && project ? <Label className="grid gap-2">Dự án đang xem
+      <DashboardPageActions>
+        <Button variant="outline" size="sm" disabled={busy} onClick={refreshWorkspace}><RefreshCwIcon />Tải lại</Button>
+      </DashboardPageActions>
+      {!isProjectList && project && <div className="flex flex-wrap items-end gap-2">
+        <Label className="grid gap-2">Dự án đang xem
           <NativeSelect value={project.id} disabled={busy} onChange={(event) => setSelection({ routeProject: initialProjectId, id: event.target.value })}>
             {workspace.projects.map(({ id, name }) => <NativeSelectOption value={id} key={id}>{name}</NativeSelectOption>)}
           </NativeSelect>
-        </Label> : <span />}
-        <Button variant="outline" size="sm" disabled={busy} onClick={refreshWorkspace}><RefreshCwIcon />Tải lại</Button>
-      </div>
+        </Label>
+      </div>}
       {isProjectList ? <FreelanceProjects workspace={workspace} overview={view === "tong-quan"} busy={busy} execute={execute} />
         : project ? <>
           <nav aria-label="Chi tiết dự án" className="flex flex-wrap gap-2">

@@ -14,8 +14,9 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 
 import { formatDay, isApproaching } from "../data/task-dates"
+import { priorityRank } from "../data/task-lists"
 import { priorities, statuses, type TaskView, type TaskWorkspace } from "../data/task-schema"
-import { deadlineLabels, PriorityBadge, priorityRank, TaskDeadlineBadge, TaskStatusBadge } from "./task-badges"
+import { deadlineLabels, PriorityBadge, TaskDeadlineBadge, TaskStatusBadge } from "./task-badges"
 import { TaskCategoryFilter } from "./task-category-filter"
 
 const features = tableFeatures({
@@ -31,16 +32,17 @@ function searchText(value: string) {
   return value.toLocaleLowerCase("vi-VN").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d")
 }
 
-export function TaskTable({ workspace, tasks, planning, initialStatus, initialDeadline, onOpen, completion }: {
+export function TaskTable({ workspace, tasks, planning, initialStatus, initialDeadline, initialQuery, onOpen, completion }: {
   workspace: TaskWorkspace
   tasks: TaskView[]
   planning: boolean
   initialStatus: string
   initialDeadline: string
+  initialQuery: string
   onOpen: (task: TaskView) => void
   completion?: { busy: boolean; allowed: (task: TaskView) => boolean; update: (task: TaskView, completed: boolean) => void }
 }) {
-  const [query, setQuery] = useState("")
+  const [query, setQuery] = useState(initialQuery)
   const [status, setStatus] = useState(initialStatus)
   const [category, setCategory] = useState("")
   const [priority, setPriority] = useState("")

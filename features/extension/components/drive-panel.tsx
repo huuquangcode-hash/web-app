@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button"
 import type { DriveAccount } from "../data/extension-schema"
 import { extensionDate, extensionFetch } from "../services/extension-client"
 import { DriveExplorer, formatDriveBytes } from "./drive-explorer"
+import { DashboardPageActions } from "@/features/shared/components/dashboard-page-header"
 import { WorkspaceTable as ExtensionTable, workspaceTableFeatures as extensionTableFeatures } from "@/features/shared/components/workspace-table"
 
 const column = createColumnHelper<typeof extensionTableFeatures, DriveAccount>()
@@ -124,10 +125,10 @@ export function DrivePanel({ manage, result }: { manage: boolean; result?: strin
     <div className="space-y-4">
       {message && <Alert variant={result === "connected" || result === "cancelled" ? "default" : "destructive"}>{message}</Alert>}
       {!data.configured && <Alert>Máy chủ chưa cấu hình kết nối Google Drive.</Alert>}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-base font-semibold">Tài khoản đã kết nối</h2>
-        {manage && <Button disabled={busy || !data.configured} onClick={() => void connect()}><LinkIcon /> Kết nối tài khoản Google</Button>}
-      </div>
+      {manage && <DashboardPageActions>
+        <Button size="sm" disabled={busy || !data.configured} onClick={() => void connect()}><LinkIcon />Kết nối tài khoản Google</Button>
+      </DashboardPageActions>}
+      <h2 className="text-base font-semibold">Tài khoản đã kết nối</h2>
       <ExtensionTable label="Danh sách tài khoản Google Drive" data={data.accounts} columns={columns} empty="Chưa kết nối tài khoản Google Drive nào." />
       {data.configured && active && <DriveExplorer key={active.id} account={active} />}
     </div>

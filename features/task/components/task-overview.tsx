@@ -10,12 +10,11 @@ import { cn } from "@/lib/utils"
 
 import type { TaskCommand } from "../data/task-commands"
 import { formatDay, formatInstant, isApproaching } from "../data/task-dates"
+import { priorityTasks } from "../data/task-lists"
 import type { TaskView, TaskWorkspace } from "../data/task-schema"
-import { PriorityBadge, priorityRank, taskAppearance, TaskDeadlineBadge, TaskStatusBadge, type TaskAppearance } from "./task-badges"
+import { PriorityBadge, taskAppearance, TaskDeadlineBadge, TaskStatusBadge, type TaskAppearance } from "./task-badges"
 
 const dashboardBase = "/dashboard/task/"
-
-const deadlineRank = { overdue: 0, today: 1, soon: 2, week: 3, later: 4, none: 5, completed: 6 }
 
 type TaskOverviewProps = {
   workspace: TaskWorkspace
@@ -38,9 +37,7 @@ export function TaskOverview({ workspace, busy, onOpen, execute, canMarkRead }: 
     { title: "Quá hạn", count: count((task) => task.deadlineBucket === "overdue"), route: "qua-han", tone: "overdue" },
     { title: "Đã hoàn thành", count: count((task) => task.status === "done"), route: "hoan-thanh", tone: "done" },
   ]
-  const attention = tasks.filter((task) => task.status !== "done" && (
-    isApproaching(task, warningDays) || task.deadlineBucket === "overdue" || priorityRank[task.priority] >= priorityRank.high
-  )).sort((a, b) => deadlineRank[a.deadlineBucket] - deadlineRank[b.deadlineBucket] || priorityRank[b.priority] - priorityRank[a.priority] || a.deadline.localeCompare(b.deadline)).slice(0, 8)
+  const attention = priorityTasks(workspace).slice(0, 8)
 
   return (
     <div className="space-y-6">

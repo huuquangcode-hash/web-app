@@ -22,8 +22,8 @@ type TaskPermissions = Record<"create" | "settings" | "members" | "export" | "re
   updateRecords: string[]; deleteRecords: string[]; exportRecords: string[]; removeFileRecords: string[]
 }
 
-export function TaskWorkspace({ view, title, section = "Nhiệm vụ - TASK", statusFilter = "", deadlineFilter = "", permissions }: {
-  view: string; title: string; section?: string; statusFilter?: string; deadlineFilter?: string; permissions: TaskPermissions
+export function TaskWorkspace({ view, title, section = "Nhiệm vụ - TASK", statusFilter = "", deadlineFilter = "", searchFilter = "", permissions }: {
+  view: string; title: string; section?: string; statusFilter?: string; deadlineFilter?: string; searchFilter?: string; permissions: TaskPermissions
 }) {
   const { workspace, message, busy, refresh, execute } = useTaskWorkspace()
   const [editor, setEditor] = useState<TaskEditorSelection | null>(null)
@@ -91,8 +91,8 @@ export function TaskWorkspace({ view, title, section = "Nhiệm vụ - TASK", st
             )}
             {view === "ke-hoach" && workspace.sharedOverview && <h2 className="font-semibold">Công việc của tôi</h2>}
             {view === "sap-toi" && permissions.settings && <WarningSettings key={workspace.warningDays} days={workspace.warningDays} execute={execute} />}
-            <TaskTable key={`${view}:${statusFilter}:${deadlineFilter}`} workspace={workspace} tasks={tasks} planning={view === "ke-hoach"}
-              initialStatus={statusFilter} initialDeadline={deadlineFilter} onOpen={openTask}
+            <TaskTable key={JSON.stringify([view, statusFilter, deadlineFilter, searchFilter])} workspace={workspace} tasks={tasks} planning={view === "ke-hoach"}
+              initialStatus={statusFilter} initialDeadline={deadlineFilter} initialQuery={searchFilter} onOpen={openTask}
               completion={view === "tat-ca" ? { busy, allowed: allowsUpdate, update: (task, completed) =>
                 void execute({ action: "completion", id: task.id, updatedAt: task.updatedAt, completed }) } : undefined}
             />

@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils"
 export const workspaceTableFeatures = tableFeatures({ rowPaginationFeature, paginatedRowModel: createPaginatedRowModel() })
 export type WorkspaceColumn<T extends { id: string }> = ColumnDef<typeof workspaceTableFeatures, T>
 
-export function WorkspaceTable<T extends { id: string }>({ data, columns, label, empty, compact = false, columnClasses, layout }: {
+export function WorkspaceTable<T extends { id: string }>({ data, columns, label, empty, compact = false, columnClasses, layout, stickyHeader = false }: {
   data: T[]
   columns: WorkspaceColumn<T>[]
   label: string
@@ -18,6 +18,7 @@ export function WorkspaceTable<T extends { id: string }>({ data, columns, label,
   compact?: boolean
   columnClasses?: Record<string, string>
   layout?: { numberWidth: number; minWidth: number; columnWidths: Record<string, number> }
+  stickyHeader?: boolean
 }) {
   const [page, setPage] = useState(0)
   const pageSize = 15
@@ -30,12 +31,12 @@ export function WorkspaceTable<T extends { id: string }>({ data, columns, label,
   return (
     <div className="min-w-0 space-y-2">
       <div className="overflow-hidden rounded-xl border bg-card">
-        <Table aria-label={label} className={layout ? "table-fixed" : undefined} style={layout ? { minWidth: layout.minWidth } : undefined}>
+        <Table aria-label={label} scrollRegion={stickyHeader ? label : undefined} className={layout ? "table-fixed" : undefined} style={layout ? { minWidth: layout.minWidth } : undefined}>
           {layout && <colgroup>
             <col style={{ width: layout.numberWidth }} />
             {table.getAllLeafColumns().map(({ id }) => <col key={id} style={{ width: layout.columnWidths[id] }} />)}
           </colgroup>}
-          <TableHeader>
+          <TableHeader className={stickyHeader ? "sticky top-0 z-10 bg-card" : undefined}>
             {table.getHeaderGroups().map((group) => <TableRow key={group.id} className="bg-muted/50">
               <TableHead className={compact ? "w-8 px-1 text-center" : "w-12 text-center"} aria-label="Số thứ tự">STT</TableHead>
               {group.headers.map((header) => (

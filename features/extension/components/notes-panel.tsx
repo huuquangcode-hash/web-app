@@ -19,6 +19,7 @@ import { Textarea } from "@/components/ui/textarea"
 
 import { noteInput, type Note, type NoteCommand, type NoteInput } from "../data/extension-schema"
 import { extensionDate, extensionFetch } from "../services/extension-client"
+import { DashboardPageActions } from "@/features/shared/components/dashboard-page-header"
 import { WorkspaceTable as ExtensionTable, workspaceTableFeatures as extensionTableFeatures } from "@/features/shared/components/workspace-table"
 
 const column = createColumnHelper<typeof extensionTableFeatures, Note>()
@@ -122,6 +123,9 @@ export function NotesPanel({ permissions }: { permissions: { create: boolean; up
 
   return (
     <div className="space-y-3">
+      {permissions.create && <DashboardPageActions>
+        <Button size="sm" disabled={busy} onClick={() => setEditor(null)}><PlusIcon />Thêm ghi chú</Button>
+      </DashboardPageActions>}
       <div className="flex flex-wrap items-center gap-2">
         <Input className="w-full sm:max-w-60" placeholder="Tìm ghi chú" aria-label="Tìm ghi chú" value={query} onChange={(e) => setQuery(e.target.value)} />
         <NativeSelect aria-label="Lọc ghi chú" value={status} onChange={(e) => setStatus(e.target.value)}>
@@ -129,7 +133,6 @@ export function NotesPanel({ permissions }: { permissions: { create: boolean; up
           <NativeSelectOption value="open">Chưa xong</NativeSelectOption>
           <NativeSelectOption value="done">Đã xong</NativeSelectOption>
         </NativeSelect>
-        {permissions.create && <Button className="ml-auto" disabled={busy} onClick={() => setEditor(null)}><PlusIcon /> Thêm ghi chú</Button>}
       </div>
       <ExtensionTable key={`${query}:${status}`} label="Danh sách ghi chú" data={visible} columns={columns} empty="Chưa có ghi chú phù hợp." />
       <p className="text-sm text-muted-foreground">{visible.length} ghi chú</p>

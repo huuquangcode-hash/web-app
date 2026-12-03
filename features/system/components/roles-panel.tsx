@@ -10,6 +10,7 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { Label } from "@/components/ui/label"
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
+import { DashboardPageActions } from "@/features/shared/components/dashboard-page-header"
 
 import { permissionKeys, permissions, roleTemplates, scopes, type AccountRow, type Permission, type Role, type Scope } from "../data/access"
 import { ConfirmButton, targetLabel, TextField, type AdminControls, type Execute } from "./admin-controls"
@@ -132,10 +133,10 @@ export function RolesPanel({ accounts, roles, controls, busy, execute }: {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between gap-3">
-        <h2 className="font-semibold">Vai trò</h2>
-        {controls.manageRoles && <Button onClick={() => setEditing({ copy: false })}>Tạo vai trò</Button>}
-      </div>
+      {controls.manageRoles && <DashboardPageActions>
+        <Button size="sm" disabled={busy} onClick={() => setEditing({ copy: false })}>Tạo vai trò</Button>
+      </DashboardPageActions>}
+      <h2 className="font-semibold">Vai trò</h2>
       {controls.manageRoles && <div className="rounded-lg border p-3 text-sm"><b>Super Admin</b> · Toàn hệ thống · Vai trò được bảo vệ</div>}
       {roles.map((role) => {
         const members = accounts.filter(({ grants }) => grants.some(({ roleId }) => roleId === role.id))

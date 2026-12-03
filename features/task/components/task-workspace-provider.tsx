@@ -21,7 +21,8 @@ export function TaskWorkspaceProvider({ children, canReadTasks }: { children: Re
   const pathname = usePathname()
   const [sidebarRequested, setSidebarRequested] = useState(false)
   const enabled = canReadTasks && (sidebarRequested || pathname === "/dashboard" ||
-    pathname === "/dashboard/tong-quan/thong-bao-nhac-viec" || pathname.startsWith("/dashboard/task/"))
+    pathname === "/dashboard/tong-quan/dashboard" || pathname === "/dashboard/tong-quan/thong-bao-nhac-viec" ||
+    pathname.startsWith("/dashboard/task/"))
   const [workspace, setWorkspace] = useState<TaskWorkspace | null>(null)
   const [message, setMessage] = useState("")
   const [busy, setBusy] = useState(false)

@@ -9,6 +9,7 @@ import { Alert } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
+import { DashboardPageActions } from "@/features/shared/components/dashboard-page-header"
 import { WorkspaceTable, workspaceTableFeatures } from "@/features/shared/components/workspace-table"
 
 import { mindMapTemplates, summarizeMindMap, type MindMap, type MindMapCommand, type MindMapInput, type MindMapSummary } from "../data/mind-map"
@@ -135,22 +136,20 @@ export function MindMapsPanel({ permissions }: { permissions: { create: boolean;
   ]
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <Input aria-label="Tìm sơ đồ" className="w-full sm:max-w-60" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Tìm sơ đồ" />
-        {permissions.create && <div className="flex flex-wrap gap-2 sm:ml-auto">
+      {permissions.create && <DashboardPageActions>
           <Input ref={fileInput} type="file" accept=".mindmap,.json,application/json" className="hidden"
             onChange={(event) => {
               const file = event.currentTarget.files?.[0]
               event.currentTarget.value = ""
               if (file) void importMap(file)
             }} />
-          <Button variant="outline" disabled={busy} onClick={() => fileInput.current?.click()}><FileUpIcon />Nhập .mindmap / JSON</Button>
+          <Button size="sm" variant="outline" disabled={busy} onClick={() => fileInput.current?.click()}><FileUpIcon />Nhập .mindmap / JSON</Button>
           <NativeSelect aria-label="Mẫu sơ đồ" value={template} onChange={(event) => setTemplate(event.target.value as keyof typeof mindMapTemplates)}>
             {Object.entries(mindMapTemplates).map(([id, item]) => <NativeSelectOption key={id} value={id}>{item.label}</NativeSelectOption>)}
           </NativeSelect>
-          <Button disabled={busy} onClick={create}><PlusIcon />Tạo sơ đồ</Button>
-        </div>}
-      </div>
+          <Button size="sm" disabled={busy} onClick={create}><PlusIcon />Tạo sơ đồ</Button>
+      </DashboardPageActions>}
+      <Input aria-label="Tìm sơ đồ" className="w-full sm:max-w-60" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Tìm sơ đồ" />
       <WorkspaceTable key={query} label="Danh sách sơ đồ tư duy" empty="Chưa có sơ đồ tư duy phù hợp." data={visible} columns={columns} />
     </div>
   )

@@ -8,6 +8,7 @@ import { useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
+import { DashboardPageActions } from "@/features/shared/components/dashboard-page-header"
 import { WorkspaceTable, workspaceTableFeatures } from "@/features/shared/components/workspace-table"
 import { dashboardHref } from "@/lib/dashboard-navigation"
 
@@ -134,6 +135,9 @@ export function FreelanceProjects({ workspace, overview, busy, execute }: {
 
   return (
     <div className="space-y-6">
+      {workspace.canCreate && <DashboardPageActions>
+        <Button size="sm" disabled={busy} onClick={() => edit(null)}><PlusIcon />Thêm dự án</Button>
+      </DashboardPageActions>}
       {overview && <section aria-labelledby="freelance-summary" className="space-y-2">
         <h2 id="freelance-summary" className="font-semibold">Thống kê dự án</h2>
         <p className="text-xs text-muted-foreground">Số tiền đã gồm VAT. Dòng trên là toàn đội, <span className="font-medium text-red-700 dark:text-red-300">dòng đỏ</span> là phần của tôi.</p>
@@ -152,13 +156,12 @@ export function FreelanceProjects({ workspace, overview, busy, execute }: {
             <NativeSelectOption value="">Mọi trạng thái</NativeSelectOption>
             {Object.entries(projectStatuses).map(([value, label]) => <NativeSelectOption key={value} value={value}>{label}</NativeSelectOption>)}
           </NativeSelect>
-          {workspace.canCreate && <Button className="ml-auto" disabled={busy} onClick={() => edit(null)}><PlusIcon />Thêm dự án</Button>}
         </div>
         {!overview && <p className="text-xs text-muted-foreground">Số tiền đã gồm VAT. Dòng trên là toàn đội, <span className="font-medium text-red-700 dark:text-red-300">dòng đỏ</span> là phần của tôi.</p>}
         <WorkspaceTable key={`${query}:${status}`} label="Danh sách dự án thiết kế" data={visible} columns={columns}
           empty="Chưa có dự án phù hợp." compact columnClasses={compactColumns} layout={tableLayout} />
       </section>
-      {overview && <section className="space-y-3" aria-label="Hồ sơ cần nộp">
+      {overview && <section id="ho-so-can-nop" className="space-y-3" aria-label="Hồ sơ cần nộp">
         <h2 className="font-semibold">Hồ sơ cần nộp</h2>
         <p className="text-sm text-muted-foreground">{pending.length} hồ sơ chưa nộp · {pending.filter((item) => submissionIsOverdue(item, today)).length} quá hạn</p>
         <WorkspaceTable label="Hồ sơ cần nộp" data={pending.map((item) => ({ ...item, id: `${item.project.id}:${item.id}` }))}

@@ -6,6 +6,7 @@ import { useState, type ReactNode } from "react"
 import type { ZodType } from "zod"
 
 import { Button } from "@/components/ui/button"
+import { DashboardPageActions } from "@/features/shared/components/dashboard-page-header"
 import { WorkspaceTable, workspaceTableFeatures, type WorkspaceColumn } from "@/features/shared/components/workspace-table"
 
 import { allocateDong, formatDay, formatDong, formatPaymentPercent, formatShare, paymentStageAmounts, paymentStages, projectFinance, submissionIsOverdue } from "../data/freelance-calculations"
@@ -41,10 +42,10 @@ function EntriesTable<T extends Entry>({ title, add, items, columns, schema, fie
   ) })
   return (
     <div className="space-y-3">
-      <div className="flex justify-between gap-2">
-        <h2 className="self-center font-semibold">{title}</h2>
-        {project.canCreateEntry && <Button disabled={busy} onClick={() => edit({ item: null, revision: project.revision })}><PlusIcon />{add}</Button>}
-      </div>
+      <h2 className="font-semibold">{title}</h2>
+      {project.canCreateEntry && <DashboardPageActions>
+        <Button size="sm" disabled={busy} onClick={() => edit({ item: null, revision: project.revision })}><PlusIcon />{add}</Button>
+      </DashboardPageActions>}
       <WorkspaceTable label={title} data={items} columns={project.canUpdate || project.canDelete ? [...columns, actions] : columns} empty="Chưa có dữ liệu cho dự án này." />
       <EditorSheet title={editing?.item ? `Sửa ${caption}` : add} description={project.name} open={editing !== undefined} busy={busy} close={() => edit(undefined)}>
         {editing && <FreelanceForm

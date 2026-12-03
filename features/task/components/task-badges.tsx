@@ -5,7 +5,6 @@ import { cn } from "@/lib/utils"
 
 import { priorities, statuses, type DeadlineBucket, type TaskPriority, type TaskStatus } from "../data/task-schema"
 
-export const priorityRank = { low: 0, normal: 1, high: 2, urgent: 3 }
 const priorityColors = {
   low: "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200",
   normal: "bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-200",

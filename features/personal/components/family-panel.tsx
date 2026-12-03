@@ -10,6 +10,7 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
+import { DashboardPageActions } from "@/features/shared/components/dashboard-page-header"
 import { WorkspaceTable, type WorkspaceColumn } from "@/features/shared/components/workspace-table"
 import { cn } from "@/lib/utils"
 
@@ -182,13 +183,13 @@ export function FamilyPanel({ view, permissions }: { view: FamilyView; permissio
   const reminders = view === "ngay-sinh-su-kien" ? familyReminders(workspace) : []
 
   return <div className="space-y-4">
-    <div className="flex flex-wrap items-center justify-end gap-2">
+    <DashboardPageActions>
       <Button variant="outline" size="sm" disabled={busy} onClick={() => setReload(reload + 1)}><RefreshCwIcon />Tải lại</Button>
       {permissions.create && (view === "so-do-to-chuc" || view === "thanh-vien-gia-dinh") && <Button size="sm" onClick={() => select("new")}><PlusIcon />Thêm thành viên</Button>}
-    </div>
+    </DashboardPageActions>
     {loadError && <Alert variant="destructive">{loadError}</Alert>}
     {view === "so-do-to-chuc" && <FamilyTree members={members} open={select} />}
-    {view === "thanh-vien-gia-dinh" && <WorkspaceTable data={members} columns={memberColumns} label="Danh sách thành viên gia đình" empty="Chưa có thành viên." />}
+    {view === "thanh-vien-gia-dinh" && <WorkspaceTable data={members} columns={memberColumns} label="Danh sách thành viên gia đình" empty="Chưa có thành viên." stickyHeader />}
     {view === "tai-lieu-ca-nhan" && <WorkspaceTable data={documents} columns={documentColumns} label="Tài liệu các thành viên" empty="Chưa có tài liệu. Có thể đính kèm tệp từ hồ sơ của từng thành viên." />}
     {view === "ngay-sinh-su-kien" && <section className="space-y-3">
       <p className="text-sm text-muted-foreground">Sinh nhật và giấy tờ đến hạn trong {familyReminderDays} ngày tới, cùng giấy tờ đã hết hạn.</p>

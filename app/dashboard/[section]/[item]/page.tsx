@@ -6,6 +6,7 @@ import { ExtensionModule } from "@/features/extension/components/extension-modul
 import { FreelanceModule } from "@/features/freelance/components/freelance-module"
 import { canOpenFreelance } from "@/features/freelance/data/freelance-access"
 import { freelanceLegacyRoutes } from "@/features/freelance/data/navigation"
+import { OverviewDashboardPage } from "@/features/overview/components/overview-dashboard-page"
 import { PersonalModule } from "@/features/personal/components/personal-module"
 import type { DashboardProfile } from "@/features/shared/components/profile-details"
 import { SystemModule } from "@/features/system/components/system-module"
@@ -56,7 +57,11 @@ async function DashboardSection({
   }
   const section = dashboardNavigation.find((entry) => entry.id === sectionId)
   if (section?.id === "tong-quan") {
-    if (itemId === "dashboard" || itemId === "lich-cong-viec") redirect("/dashboard")
+    if (itemId === "lich-cong-viec") redirect("/dashboard")
+    if (itemId === "dashboard") {
+      if (profile.access.state !== "active") redirect("/dashboard")
+      return <OverviewDashboardPage access={profile.access} name={profile.name} email={profile.email} />
+    }
     if (taskRecordFilter(profile.access, "read")?.length === 0) notFound()
     if (itemId === "cong-viec-cua-toi") redirect(dashboardHref("task", "tat-ca"))
     if (itemId === "thong-bao-nhac-viec") return <TaskModule itemId="nhac-viec" access={profile.access} section="Tổng quan" />

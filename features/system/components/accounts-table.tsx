@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input"
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import { DashboardPageActions } from "@/features/shared/components/dashboard-page-header"
 
 import { accountStates, scopes, type AccountRow, type Role } from "../data/access"
 import { ConfirmButton, dateLabel, targetLabel, TextField, type AdminControls, type Execute } from "./admin-controls"
@@ -74,6 +75,9 @@ export function AccountsTable({ accounts, roles, controls, busy, execute, member
 
   return (
     <div className="space-y-4">
+      {canManage && <DashboardPageActions>
+        <Button size="sm" disabled={busy} onClick={() => select("new")}>Thêm tài khoản</Button>
+      </DashboardPageActions>}
       <div className="flex flex-wrap items-center gap-2">
         <Input className="w-full sm:max-w-56" placeholder="Tên, email hoặc trạng thái" aria-label="Tìm tài khoản" value={query} onChange={(e) => { setQuery(e.target.value); setPage(0) }} />
         <NativeSelect aria-label="Lọc trạng thái" value={state} onChange={(e) => { setState(e.target.value); setPage(0) }}>
@@ -88,7 +92,6 @@ export function AccountsTable({ accounts, roles, controls, busy, execute, member
           <NativeSelectOption value="">Mọi vai trò</NativeSelectOption>
           {roles.map(({ id, name }) => <NativeSelectOption key={id} value={id}>{name}</NativeSelectOption>)}
         </NativeSelect>
-        {canManage && <Button className="sm:ml-auto" onClick={() => select("new")}>Thêm tài khoản</Button>}
       </div>
       <div className="rounded-lg border">
         <Table aria-label={members ? "Danh sách thành viên" : "Danh sách tài khoản"}>
