@@ -1,7 +1,7 @@
 "use client"
 
 import { BellIcon, CakeIcon, DownloadIcon, PencilIcon, PlusIcon, RefreshCwIcon, Trash2Icon } from "lucide-react"
-import { useEffect, useRef, useState } from "react"
+import { type ReactNode, useEffect, useRef, useState } from "react"
 import { toast } from "sonner"
 
 import { Alert } from "@/components/ui/alert"
@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button"
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { WorkspaceTable, type WorkspaceColumn } from "@/features/shared/components/workspace-table"
 import { formatDay } from "@/features/task/data/task-dates"
+import { cn } from "@/lib/utils"
 
 import { familyFileLimit, familyReminderDays, familyReminders, generationLabels, genderLabels, licenseKeys, licenseLabels, type FamilyCommand, type FamilyDocument, type FamilyMember, type FamilyMemberInput, type FamilyWorkspace } from "../data/family"
 import { personalNavigation } from "../data/navigation"
@@ -26,6 +27,21 @@ const parentOrder = { male: 0, unspecified: 1, other: 1, female: 2 } as const
 
 function stacked(values: string[]) {
   return values.length ? <div className="space-y-0.5">{values.map((value, index) => <div key={index}>{value}</div>)}</div> : emptyCell
+}
+
+function fitHeader(title: ReactNode, values: string[], className?: string) {
+  return <>
+    {title}
+    <span aria-hidden="true" className={cn("invisible grid h-0 w-max overflow-hidden font-normal", className)}>
+      {[...new Set(values)].map((value) => <span key={value} className="col-start-1 row-start-1">{value}</span>)}
+    </span>
+  </>
+}
+
+function emailLines(email: string) {
+  if (!email) return []
+  const separator = email.lastIndexOf("@")
+  return separator > 0 ? [email.slice(0, separator), email.slice(separator)] : [email]
 }
 
 export function FamilyPanel({ view, permissions }: { view: FamilyView; permissions: FamilyPermissions }) {
@@ -110,27 +126,40 @@ export function FamilyPanel({ view, permissions }: { view: FamilyView; permissio
     return perform(() => familyFetch("/file", form), "Đã lưu tệp.")
   }
 
+  function memberColumn(id: string, title: ReactNode, display: (item: FamilyMember) => string | string[]): WorkspaceColumn<FamilyMember> {
+    return {
+      id,
+      // Include every member so columns keep their widths across pagination.
+      header: () => fitHeader(title, members.flatMap(display)),
+      cell: ({ row }) => {
+        const value = display(row.original)
+        return Array.isArray(value) ? stacked(value) : value || emptyCell
+      },
+    }
+  }
+
+  const documentCounts = new Map<string, number>()
+  for (const doc of documents) {
+    documentCounts.set(doc.memberId, (documentCounts.get(doc.memberId) ?? 0) + 1)
+  }
+
   const memberColumns: WorkspaceColumn<FamilyMember>[] = [
-    { id: "name", header: () => <>
-      Thành viên
-      <span aria-hidden="true" className="invisible grid h-0 w-max overflow-hidden pl-12 font-semibold">
-        {members.map((item) => <span key={item.id} className="col-start-1 row-start-1 whitespace-nowrap">{item.name}</span>)}
-      </span>
-    </>, cell: ({ row: { original: item } }) => <Button variant="link" className="h-auto gap-2 px-0 font-semibold whitespace-nowrap" onClick={() => select(item.id)}>
+    { id: "name", header: () => fitHeader("Thành viên", members.map(({ name }) => name), "ps-[calc(var(--spacing)*10+2px)] font-semibold"),
+      cell: ({ row: { original: item } }) => <Button variant="link" className="h-auto gap-2 px-0 font-semibold whitespace-nowrap" onClick={() => select(item.id)}>
       <FamilyAvatar member={item} />{item.name}
     </Button> },
-    { id: "generation", header: "Thế hệ", cell: ({ row }) => generationLabels[row.original.generation] },
-    { id: "spouse", header: "Vợ / Chồng", cell: ({ row }) => owners.get(row.original.spouseId ?? "")?.name || emptyCell },
-    { id: "relationship", header: "Quan hệ với chủ webapp", cell: ({ row }) => row.original.relationship || emptyCell },
-    { id: "parents", header: "Cha mẹ", cell: ({ row }) => stacked(row.original.parentIds
+    memberColumn("generation", "Thế hệ", (item) => generationLabels[item.generation]),
+    memberColumn("spouse", "Vợ / Chồng", (item) => owners.get(item.spouseId ?? "")?.name ?? ""),
+    memberColumn("relationship", <>Quan hệ với<br />chủ webapp</>, (item) => item.relationship),
+    memberColumn("parents", "Cha mẹ", (item) => item.parentIds
       .flatMap((id) => { const parent = owners.get(id); return parent ? [parent] : [] })
-      .sort((a, b) => parentOrder[a.gender] - parentOrder[b.gender]).map(({ name }) => name)) },
-    { id: "birth", header: "Ngày sinh", cell: ({ row }) => formatDay(row.original.birthDate) },
-    { id: "gender", header: "Giới tính", cell: ({ row }) => genderLabels[row.original.gender] },
-    { id: "email", header: "Email", cell: ({ row }) => row.original.email || emptyCell },
-    { id: "phones", header: "Điện thoại", cell: ({ row }) => stacked([row.original.phone, row.original.alternatePhone].filter(Boolean)) },
-    ...licenseKeys.map((key): WorkspaceColumn<FamilyMember> => ({ id: key, header: licenseLabels[key], cell: ({ row }) => masked(row.original[key].number) })),
-    { id: "documents", header: "Tài liệu", cell: ({ row }) => documents.filter((doc) => doc.memberId === row.original.id).length },
+      .sort((a, b) => parentOrder[a.gender] - parentOrder[b.gender]).map(({ name }) => name)),
+    memberColumn("birth", "Ngày sinh", (item) => formatDay(item.birthDate)),
+    memberColumn("gender", "Giới tính", (item) => genderLabels[item.gender]),
+    memberColumn("email", "Email", (item) => emailLines(item.email)),
+    memberColumn("phones", "Điện thoại", (item) => [item.phone, item.alternatePhone].filter(Boolean)),
+    ...licenseKeys.map((key) => memberColumn(key, licenseLabels[key], (item) => masked(item[key].number))),
+    memberColumn("documents", "Tài liệu", (item) => String(documentCounts.get(item.id) ?? 0)),
   ]
   if (permissions.update || permissions.delete) memberColumns.push({
     id: "actions", header: "Tác vụ", cell: ({ row: { original: item } }) => <div className="flex gap-1">
