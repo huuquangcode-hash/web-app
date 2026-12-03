@@ -24,7 +24,8 @@ export const familyMemberInput = z.object({
   alternatePhone: text(35),
   identity,
   carLicense: identity,
-  motorcycleLicense: identity,
+  birthCertificate: text(60).optional(),
+  otherIdentity: identity.optional(),
 })
 export type FamilyMemberInput = z.infer<typeof familyMemberInput>
 export type FamilyMember = FamilyMemberInput & { id: string; photoId: string | null }
@@ -33,16 +34,22 @@ export function newFamilyMember(): FamilyMemberInput {
   return {
     name: "", generation: 1, role: "", relationship: "", spouseId: "", siblingOrder: null, parentIds: [], birthDate: "",
     gender: "unspecified", email: "", phone: "", alternatePhone: "",
-    identity: { number: "", expiresOn: "" }, carLicense: { number: "", expiresOn: "" }, motorcycleLicense: { number: "", expiresOn: "" },
+    identity: { number: "", expiresOn: "" }, carLicense: { number: "", expiresOn: "" },
+    birthCertificate: "", otherIdentity: { number: "", expiresOn: "" },
   }
 }
 
 export const licenseLabels = {
   identity: "CCCD",
   carLicense: "Bằng lái ô tô",
-  motorcycleLicense: "Bằng lái xe máy",
+  otherIdentity: "Giấy tờ khác",
 } as const
-export const licenseKeys = ["identity", "carLicense", "motorcycleLicense"] as const
+export const licenseKeys = ["identity", "carLicense", "otherIdentity"] as const
+export const birthCertificateLabel = "Giấy khai sinh"
+
+export function formatFamilyDay(day: string) {
+  return day ? day.split("-").reverse().join("/") : "—"
+}
 export const familyDocumentInput = z.object({ title: text(120).min(1, "Nhập tên tài liệu."), expiresOn: familyDay })
 export type FamilyDocument = z.infer<typeof familyDocumentInput> & { id: string; memberId: string; name: string; size: number }
 export type FamilyWorkspace = { members: FamilyMember[]; documents: FamilyDocument[]; today: string }
@@ -57,6 +64,14 @@ export const familyCommand = z.discriminatedUnion("action", [
   z.object({ action: z.literal("removeFile"), id: documentId }),
 ])
 export type FamilyCommand = z.infer<typeof familyCommand>
+
+export function completeFamilyParents(members: FamilyMember[], parentIds: string[], generation: FamilyMemberInput["generation"]) {
+  if (parentIds.length !== 1) return parentIds
+  const parent = members.find(({ id }) => id === parentIds[0])
+  if (!parent?.spouseId || parent.spouseId === parent.id || parent.generation !== generation - 1) return parentIds
+  const spouse = members.find(({ id }) => id === parent.spouseId)
+  return spouse?.spouseId === parent.id && spouse.generation === parent.generation ? [parent.id, spouse.id] : parentIds
+}
 
 export function familyLinkError(members: FamilyMember[], id: string, input: FamilyMemberInput) {
   const invalidParent = input.parentIds.some((parentId) => parentId === id ||
@@ -97,7 +112,7 @@ export function familyReminders({ members, documents, today }: FamilyWorkspace) 
   const owners = new Map(members.map((member) => [member.id, member]))
   for (const member of members) {
     if (member.birthDate && member.birthDate <= today) add(member, `${member.id}-birthday`, "Sinh nhật", nextBirthday(member.birthDate, today), "birthday")
-    for (const key of licenseKeys) add(member, `${member.id}-${key}`, licenseLabels[key], member[key].expiresOn, "expiry")
+    for (const key of licenseKeys) add(member, `${member.id}-${key}`, licenseLabels[key], member[key]?.expiresOn ?? "", "expiry")
   }
   for (const doc of documents) {
     const owner = owners.get(doc.memberId)

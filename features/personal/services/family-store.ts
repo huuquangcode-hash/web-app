@@ -6,8 +6,8 @@ import { ExtensionError } from "@/features/extension/services/extension-request"
 import { vietnamDay } from "@/features/task/data/task-dates"
 import { getAppFirestore } from "@/lib/firestore-admin"
 
-import { familyDocumentLimit, familyLinkError, familyMemberLimit, generations, type FamilyCommand, type FamilyDocument, type FamilyMember, type FamilyWorkspace } from "../data/family"
-import { orderedFamilyGeneration } from "../data/family-order"
+import { completeFamilyParents, familyDocumentLimit, familyLinkError, familyMemberLimit, type FamilyCommand, type FamilyDocument, type FamilyMember, type FamilyWorkspace } from "../data/family"
+import { orderedFamilyGeneration, orderedFamilyGrandchildren } from "../data/family-order"
 
 const chunkBytes = 640 * 1024
 type StoredMember = Omit<FamilyMember, "id">
@@ -24,9 +24,12 @@ export async function loadFamily(uid: string): Promise<FamilyWorkspace> {
     const snapshot = await tx.get(root.collection("members"))
     const documents = await tx.get(root.collection("files").where("kind", "==", "document"))
     const members = snapshot.docs.map((doc) => ({ ...doc.data() as StoredMember, id: doc.id }))
+    const grandparents = orderedFamilyGeneration(members.filter(({ generation }) => generation === 1))
+    const parents = orderedFamilyGeneration(members.filter(({ generation }) => generation === 2))
+    const grandchildren = orderedFamilyGrandchildren(members.filter(({ generation }) => generation === 3), parents)
     return {
       today: vietnamDay(),
-      members: generations.flatMap((generation) => orderedFamilyGeneration(members.filter((member) => member.generation === generation))),
+      members: [...grandparents, ...parents, ...grandchildren],
       documents: documents.docs.map((doc) => {
         const { memberId, title, expiresOn, name, size } = doc.data() as StoredFile
         return { id: doc.id, memberId, title, expiresOn, name, size }
@@ -83,6 +86,7 @@ export async function changeFamily(uid: string, command: FamilyCommand) {
     if (command.input.birthDate > vietnamDay()) throw new ExtensionError("Ngày sinh không được nằm trong tương lai.", 400)
     const input = {
       ...command.input,
+      parentIds: completeFamilyParents(members, command.input.parentIds, command.input.generation),
       spouseId: command.input.spouseId ?? current?.spouseId ?? "",
       siblingOrder: command.input.siblingOrder === undefined ? current?.siblingOrder ?? null : command.input.siblingOrder,
     }
@@ -90,7 +94,7 @@ export async function changeFamily(uid: string, command: FamilyCommand) {
     if (issue) throw new ExtensionError(issue, 400)
     if (previousSpouse && previousSpouse.id !== input.spouseId) tx.update(memberCollection.doc(previousSpouse.id), { spouseId: "" })
     if (input.spouseId) tx.update(memberCollection.doc(input.spouseId), { spouseId: ref.id })
-    tx.set(ref, { ...input, photoId: current?.photoId ?? null } satisfies StoredMember)
+    tx.set(ref, { ...input, photoId: current?.photoId ?? null } satisfies StoredMember, { merge: true })
     tx.set(root, { updatedAt: new Date() })
     return { id: ref.id }
   })

@@ -1,19 +1,21 @@
 "use client"
 
-import { DownloadIcon, Trash2Icon, UploadIcon } from "lucide-react"
-import { useId, useState, type FormEvent } from "react"
+import { ClipboardPasteIcon, DownloadIcon, Trash2Icon, UploadIcon } from "lucide-react"
+import { useId, useRef, useState, type ClipboardEvent, type FormEvent } from "react"
+import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
 import { DatePicker } from "@/components/ui/date-picker"
 import { Input } from "@/components/ui/input"
-import { formatDay } from "@/features/task/data/task-dates"
 
-import { familyFileLimit, type FamilyDocument, type FamilyMember } from "../data/family"
+import { familyFileLimit, formatFamilyDay, type FamilyDocument, type FamilyMember } from "../data/family"
 import { familyFileUrl, type FamilyPermissions } from "../services/family-client"
 import { FamilyField } from "./family-member-form"
 import { FamilyAvatar } from "./family-tree"
 
 export type FamilyConfirm = { title: string; description: string; action: () => Promise<unknown> }
+
+const photoExtensions = new Map([["image/jpeg", "jpg"], ["image/png", "png"], ["image/webp", "webp"]])
 
 export function FamilyFiles({ member, documents, today, permissions, busy, upload, remove }: {
   member: FamilyMember; documents: FamilyDocument[]; today: string; permissions: FamilyPermissions; busy: boolean
@@ -21,17 +23,56 @@ export function FamilyFiles({ member, documents, today, permissions, busy, uploa
 }) {
   const id = useId()
   const [expiresOn, setExpiresOn] = useState("")
+  const [pastedPhoto, setPastedPhoto] = useState<File>()
+  const photoInput = useRef<HTMLInputElement>(null)
+
+  function stagePhoto(image: Blob) {
+    const extension = photoExtensions.get(image.type)
+    if (!extension || !image.size || image.size > familyFileLimit) {
+      toast.error("Chọn ảnh JPG, PNG hoặc WebP có dung lượng tối đa 3 MiB.")
+      return
+    }
+    if (photoInput.current) photoInput.current.value = ""
+    setPastedPhoto(new File([image], `anh-tu-bo-nho-tam.${extension}`, { type: image.type }))
+  }
+
+  async function readPhoto() {
+    try {
+      const entries = await navigator.clipboard.read()
+      for (const entry of entries) {
+        const type = entry.types.find((item) => photoExtensions.has(item))
+        if (type) {
+          stagePhoto(await entry.getType(type))
+          return
+        }
+      }
+      toast.error("Bộ nhớ tạm chưa có ảnh JPG, PNG hoặc WebP.")
+    } catch {
+      toast.error("Hãy dùng Ctrl+V hoặc ⌘V khi nút Dán ảnh đang được chọn.")
+    }
+  }
+
+  function pastePhoto(event: ClipboardEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (busy) return
+    const image = Array.from(event.clipboardData.files).find(({ type }) => photoExtensions.has(type))
+    if (image) stagePhoto(image)
+    else toast.error("Bộ nhớ tạm chưa có ảnh JPG, PNG hoặc WebP.")
+  }
 
   async function send(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const form = event.currentTarget
     const data = new FormData(form)
     data.set("memberId", member.id)
+    const kind = data.get("kind")
+    if (kind === "photo" && pastedPhoto) data.set("file", pastedPhoto)
     const file = data.get("file")
     if (!(file instanceof File) || !file.size) return
     if (await upload(data)) {
       form.reset()
-      if (data.get("kind") === "document") setExpiresOn("")
+      if (kind === "document") setExpiresOn("")
+      if (kind === "photo") setPastedPhoto(undefined)
     }
   }
 
@@ -40,13 +81,18 @@ export function FamilyFiles({ member, documents, today, permissions, busy, uploa
       <h3 className="font-semibold">Ảnh đại diện</h3>
       <div className="flex flex-wrap items-center gap-3">
         <FamilyAvatar member={member} />
-        {permissions.update && <form className="flex min-w-0 flex-wrap items-end gap-2" onSubmit={send}>
+        {permissions.update && <form className="flex min-w-0 flex-wrap items-end gap-2" onSubmit={send} onPaste={pastePhoto}>
           <input type="hidden" name="kind" value="photo" />
           <FamilyField label="Chọn ảnh JPG, PNG hoặc WebP" id={`${id}-photo`}>
-            <Input type="file" id={`${id}-photo`} name="file" accept="image/jpeg,image/png,image/webp" required disabled={busy} />
+            <Input ref={photoInput} type="file" id={`${id}-photo`} name="file" accept="image/jpeg,image/png,image/webp"
+              required={!pastedPhoto} disabled={busy} onChange={() => setPastedPhoto(undefined)} />
           </FamilyField>
-          <Button type="submit" variant="outline" disabled={busy}><UploadIcon />Tải ảnh</Button>
+          <Button type="button" variant="outline" disabled={busy} onClick={() => void readPhoto()}><ClipboardPasteIcon />Dán ảnh</Button>
+          <Button type="submit" variant="outline" disabled={busy}><UploadIcon />Lưu ảnh</Button>
           {member.photoId && <Button type="button" variant="ghost" disabled={busy} onClick={() => remove(member.photoId!, "Ảnh đại diện")}><Trash2Icon />Xóa ảnh</Button>}
+          <p role="status" className="basis-full text-xs text-muted-foreground">
+            {pastedPhoto ? "Ảnh đã dán. Chọn Lưu ảnh để cập nhật ảnh đại diện." : "Có thể dán trực tiếp bằng Ctrl+V hoặc ⌘V khi chọn nút Dán ảnh."}
+          </p>
         </form>}
       </div>
     </section>
@@ -56,7 +102,7 @@ export function FamilyFiles({ member, documents, today, permissions, busy, uploa
       {documents.map((doc) => <div key={doc.id} className="flex items-center gap-2 rounded-lg border p-2">
         <div className="min-w-0 flex-1">
           <p className="break-words text-sm font-medium">{doc.title}</p>
-          <p className="break-words text-xs text-muted-foreground">{doc.name}{doc.expiresOn && ` · Hết hạn ${formatDay(doc.expiresOn)}`}</p>
+          <p className="break-words text-xs text-muted-foreground">{doc.name}{doc.expiresOn && ` · Hết hạn ${formatFamilyDay(doc.expiresOn)}`}</p>
         </div>
         {permissions.download && <Button variant="outline" size="icon-sm" asChild><a href={familyFileUrl(doc.id)} aria-label={`Tải ${doc.title}`} download><DownloadIcon /></a></Button>}
         {permissions.update && <Button type="button" variant="ghost" size="icon-sm" aria-label={`Xóa ${doc.title}`} disabled={busy} onClick={() => remove(doc.id, doc.title)}><Trash2Icon /></Button>}

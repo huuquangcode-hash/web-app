@@ -1,4 +1,4 @@
-import type { FamilyMember } from "./family"
+import { completeFamilyParents, type FamilyMember } from "./family"
 
 const vietnameseOrdinals = ["nhất", "hai", "ba", "tư", "năm", "sáu", "bảy", "tám", "chín", "mười"]
 
@@ -13,10 +13,31 @@ function roleOrder(value: string) {
 
 function compareFamilyOrder(a: FamilyMember, b: FamilyMember) {
   const titleOrder = (member: FamilyMember) => member.siblingOrder ?? roleOrder(member.relationship) ?? roleOrder(member.role) ?? 100
-  return titleOrder(a) - titleOrder(b) ||
-    Number(!a.birthDate) - Number(!b.birthDate) ||
-    a.birthDate.localeCompare(b.birthDate) ||
-    a.name.localeCompare(b.name, "vi") || a.id.localeCompare(b.id)
+  return titleOrder(a) - titleOrder(b) || compareBirthDate(a, b) || compareName(a, b)
+}
+
+function compareName(a: FamilyMember, b: FamilyMember) {
+  return a.name.localeCompare(b.name, "vi") || a.id.localeCompare(b.id)
+}
+
+function compareBirthDate(a: FamilyMember, b: FamilyMember) {
+  return Number(!a.birthDate) - Number(!b.birthDate) || a.birthDate.localeCompare(b.birthDate)
+}
+
+export function orderedFamilyGrandchildren(members: FamilyMember[], parents: FamilyMember[]) {
+  const parentOrder = new Map(parents.map(({ id }, index) => [id, index]))
+  const households = new Map<string, { order: number; children: FamilyMember[] }>()
+  for (const child of members) {
+    const ids = completeFamilyParents(parents, child.parentIds, child.generation)
+      .filter((id) => parentOrder.has(id)).sort()
+    const key = ids.length ? ids.join("/") : `unlinked:${child.id}`
+    const household = households.get(key) ?? { order: Math.min(parents.length, ...ids.map((id) => parentOrder.get(id)!)), children: [] }
+    household.children.push(child)
+    households.set(key, household)
+  }
+  return [...households.values()]
+    .sort((a, b) => a.order - b.order || compareName(a.children[0], b.children[0]))
+    .flatMap(({ children }) => children.sort((a, b) => compareBirthDate(a, b) || compareName(a, b)))
 }
 
 function isSpouseRole(member: FamilyMember) {
