@@ -51,6 +51,8 @@ export function OverviewDashboard({ canReadTasks, canReadFreelance, canReadPerso
   const tasks = canReadTasks ? workspace?.tasks : undefined
   const priority = canReadTasks && workspace ? priorityTasks(workspace).slice(0, 6) : undefined
   const indicators: { label: string; tone: TaskAppearance; count?: number; href: string }[] = [
+    { label: "Tất cả công việc", tone: "total", count: tasks?.length, href: allTasks },
+    { label: "Việc đã hoàn thành", tone: "done", count: tasks?.filter(({ status }) => status === "done").length, href: dashboardHref("task", "hoan-thanh") },
     { label: "Việc chưa thực hiện", tone: "todo", count: tasks?.filter(({ status }) => status === "todo").length, href: `${allTasks}?trang-thai=todo` },
     { label: "Việc đang thực hiện", tone: "doing", count: tasks?.filter(({ status }) => status === "doing").length, href: `${allTasks}?trang-thai=doing` },
     { label: "Việc quá hạn", tone: "overdue", count: tasks?.filter(({ deadlineBucket }) => deadlineBucket === "overdue").length, href: dashboardHref("task", "qua-han") },
@@ -78,11 +80,11 @@ export function OverviewDashboard({ canReadTasks, canReadFreelance, canReadPerso
   const emptyText = "py-2 text-sm text-muted-foreground"
 
   return <div className="@container min-w-0 space-y-3">
-    <div className="grid grid-cols-2 gap-3 @3xl:grid-cols-4" aria-label="Thống kê công việc">
+    <div className="grid grid-cols-2 gap-3 @2xl:grid-cols-3 @4xl:grid-cols-6" aria-label="Thống kê công việc">
       {indicators.map(({ label, tone, count, href }) => {
         const { icon: Icon, background, foreground } = taskAppearance[tone]
         const tile = <Card size="sm" className="h-full min-w-0 group-hover:bg-muted/40">
-          <CardContent className="flex min-w-0 flex-col items-start gap-2 @4xl:flex-row @4xl:items-center">
+          <CardContent className="flex min-w-0 flex-col items-start gap-2 @6xl:flex-row @6xl:items-center">
             <span className={cn("grid size-9 shrink-0 place-items-center rounded-lg", background, foreground)}><Icon className="size-4" aria-hidden="true" /></span>
             <div className="min-w-0">
               <p className="text-sm leading-tight text-muted-foreground">{label}</p>
@@ -95,30 +97,32 @@ export function OverviewDashboard({ canReadTasks, canReadFreelance, canReadPerso
       })}
     </div>
 
-    <DashboardSection title="Công việc cần ưu tiên" icon={ClipboardListIcon} href={canReadTasks ? allTasks : undefined}>
-      {priority?.length ? <ul className="divide-y">
-        {priority.map((task) => <li key={task.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
-          <Link href={taskHref(task.id)} prefetch={false} className="min-w-0 grow basis-full font-medium wrap-anywhere hover:underline sm:basis-40">{task.title}</Link>
-          <PriorityBadge priority={task.priority} />
-          <TaskDeadlineBadge deadline={task.deadlineBucket} />
-          {task.deadline && <span className="text-xs text-muted-foreground">{formatDay(task.deadline)}</span>}
-        </li>)}
-      </ul> : <p className={emptyText}>{priority ? "Chưa có công việc cần ưu tiên." : taskState}</p>}
-    </DashboardSection>
+    <div className="grid min-w-0 gap-3 @2xl:grid-cols-2">
+      <DashboardSection title="Công việc cần ưu tiên" icon={ClipboardListIcon} href={canReadTasks ? allTasks : undefined}>
+        {priority?.length ? <ul className="divide-y">
+          {priority.map((task) => <li key={task.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
+            <Link href={taskHref(task.id)} prefetch={false} className="min-w-0 grow basis-full font-medium wrap-anywhere hover:underline @5xl:basis-40">{task.title}</Link>
+            <PriorityBadge priority={task.priority} />
+            <TaskDeadlineBadge deadline={task.deadlineBucket} />
+            {task.deadline && <span className="text-xs text-muted-foreground">{formatDay(task.deadline)}</span>}
+          </li>)}
+        </ul> : <p className={emptyText}>{priority ? "Chưa có công việc cần ưu tiên." : taskState}</p>}
+      </DashboardSection>
 
-    <DashboardSection title="Hồ sơ cần nộp" icon={FileTextIcon} href={canReadFreelance ? allSubmissions : undefined}>
-      {freelance?.submissions.length ? <ul className="divide-y">
-        {freelance.submissions.map((item) => <li key={item.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
-          <div className="min-w-0 grow basis-full sm:basis-40">
-            <Link href={submissionHref(item.projectId)} prefetch={false} className="font-medium wrap-anywhere hover:underline">{item.name}</Link>
-            <p className="text-xs wrap-anywhere text-muted-foreground">{item.projectName}</p>
-          </div>
-          {item.due <= freelance.today && <TaskDeadlineBadge deadline={item.due === freelance.today ? "today" : "overdue"} />}
-          {item.due > freelance.today && <Badge variant="secondary">Chưa nộp</Badge>}
-          <span className="text-xs text-muted-foreground">{formatDay(item.due)}</span>
-        </li>)}
-      </ul> : <p className={emptyText}>{freelance ? "Chưa có hồ sơ chờ nộp." : canReadFreelance ? "Không tải được kế hoạch nộp hồ sơ." : "Bạn chưa có quyền xem hồ sơ FREELANCE."}</p>}
-    </DashboardSection>
+      <DashboardSection title="Hồ sơ cần nộp" icon={FileTextIcon} href={canReadFreelance ? allSubmissions : undefined}>
+        {freelance?.submissions.length ? <ul className="divide-y">
+          {freelance.submissions.map((item) => <li key={item.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
+            <div className="min-w-0 grow basis-full @5xl:basis-40">
+              <Link href={submissionHref(item.projectId)} prefetch={false} className="font-medium wrap-anywhere hover:underline">{item.name}</Link>
+              <p className="text-xs wrap-anywhere text-muted-foreground">{item.projectName}</p>
+            </div>
+            {item.due <= freelance.today && <TaskDeadlineBadge deadline={item.due === freelance.today ? "today" : "overdue"} />}
+            {item.due > freelance.today && <Badge variant="secondary">Chưa nộp</Badge>}
+            <span className="text-xs text-muted-foreground">{formatDay(item.due)}</span>
+          </li>)}
+        </ul> : <p className={emptyText}>{freelance ? "Chưa có hồ sơ chờ nộp." : canReadFreelance ? "Không tải được kế hoạch nộp hồ sơ." : "Bạn chưa có quyền xem hồ sơ FREELANCE."}</p>}
+      </DashboardSection>
+    </div>
 
     <DashboardSection title="Hoạt động gần đây" icon={ClockIcon}>
       {recent.length ? <ul className="grid gap-2 @2xl:grid-cols-2 @5xl:grid-cols-3">

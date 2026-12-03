@@ -29,8 +29,8 @@ export function WorkspaceTable<T extends { id: string }>({ data, columns, label,
   })
 
   return (
-    <div className="min-w-0 space-y-2">
-      <div className="overflow-hidden rounded-xl border bg-card">
+    <div className={cn("min-w-0", stickyHeader ? "flex min-h-0 flex-1 flex-col gap-2" : "space-y-2")}>
+      <div className={cn("overflow-hidden rounded-xl border bg-card", stickyHeader && "flex min-h-0 flex-1 flex-col")}>
         <Table aria-label={label} scrollRegion={stickyHeader ? label : undefined} className={layout ? "table-fixed" : undefined} style={layout ? { minWidth: layout.minWidth } : undefined}>
           {layout && <colgroup>
             <col style={{ width: layout.numberWidth }} />
@@ -65,7 +65,7 @@ export function WorkspaceTable<T extends { id: string }>({ data, columns, label,
         </Table>
       </div>
       {table.getPageCount() > 1 && (
-        <div className="flex items-center justify-end gap-2 text-sm text-muted-foreground">
+        <div className="flex shrink-0 items-center justify-end gap-2 text-sm text-muted-foreground">
           <Button variant="outline" size="sm" disabled={!table.getCanPreviousPage()} onClick={() => setPage(pageIndex - 1)}>Trước</Button>
           <span>Trang {pageIndex + 1}/{table.getPageCount()}</span>
           <Button variant="outline" size="sm" disabled={!table.getCanNextPage()} onClick={() => setPage(pageIndex + 1)}>Sau</Button>

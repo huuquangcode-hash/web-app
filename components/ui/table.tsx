@@ -7,7 +7,7 @@ function Table({ className, scrollRegion, ...props }: React.ComponentProps<"tabl
   return (
     <div
       data-slot="table-container"
-      className={cn("relative w-full overflow-x-auto", scrollRegion && "max-h-[min(65dvh,44rem)] overflow-y-auto focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring")}
+      className={cn("relative w-full overflow-x-auto", scrollRegion && "min-h-0 flex-1 overflow-y-auto focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring")}
       role={scrollRegion ? "region" : undefined}
       aria-label={scrollRegion}
       tabIndex={scrollRegion ? 0 : undefined}

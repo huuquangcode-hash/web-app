@@ -181,15 +181,16 @@ export function FamilyPanel({ view, permissions }: { view: FamilyView; permissio
     </div> },
   ]
   const reminders = view === "ngay-sinh-su-kien" ? familyReminders(workspace) : []
+  const isMemberList = view === "thanh-vien-gia-dinh"
 
-  return <div className="space-y-4">
+  return <div className={isMemberList ? "flex min-h-0 flex-1 flex-col gap-4" : "space-y-4"}>
     <DashboardPageActions>
       <Button variant="outline" size="sm" disabled={busy} onClick={() => setReload(reload + 1)}><RefreshCwIcon />Tải lại</Button>
-      {permissions.create && (view === "so-do-to-chuc" || view === "thanh-vien-gia-dinh") && <Button size="sm" onClick={() => select("new")}><PlusIcon />Thêm thành viên</Button>}
+      {permissions.create && (view === "so-do-to-chuc" || isMemberList) && <Button size="sm" onClick={() => select("new")}><PlusIcon />Thêm thành viên</Button>}
     </DashboardPageActions>
     {loadError && <Alert variant="destructive">{loadError}</Alert>}
     {view === "so-do-to-chuc" && <FamilyTree members={members} open={select} />}
-    {view === "thanh-vien-gia-dinh" && <WorkspaceTable data={members} columns={memberColumns} label="Danh sách thành viên gia đình" empty="Chưa có thành viên." stickyHeader />}
+    {isMemberList && <WorkspaceTable data={members} columns={memberColumns} label="Danh sách thành viên gia đình" empty="Chưa có thành viên." stickyHeader />}
     {view === "tai-lieu-ca-nhan" && <WorkspaceTable data={documents} columns={documentColumns} label="Tài liệu các thành viên" empty="Chưa có tài liệu. Có thể đính kèm tệp từ hồ sơ của từng thành viên." />}
     {view === "ngay-sinh-su-kien" && <section className="space-y-3">
       <p className="text-sm text-muted-foreground">Sinh nhật và giấy tờ đến hạn trong {familyReminderDays} ngày tới, cùng giấy tờ đã hết hạn.</p>
