@@ -1,19 +1,35 @@
 import { z } from "zod"
 
 import { documentId } from "./extension-schema"
-import { maxMindMapBranches, maxMindMapDepth, mindBranchesByParent, mindMapInput, mindMapLayout, mindRootId, type MindBranch, type MindMapInput } from "./mind-map"
-import { mindRootSide } from "./mind-map-canvas"
+import { maxMindMapBranches, maxMindMapDepth, mindBranchesByParent, mindMapInput, mindMapLayout, mindRootId, type MindBranch, type MindMapInput, type MindMapLayout } from "./mind-map"
 
-export const maxMindMapFileBytes = 2 * 1024 * 1024
+export const maxMindMapFileMiB = 64
+export const maxMindMapFileBytes = maxMindMapFileMiB * 1024 * 1024
 
+const children = z.array(z.unknown()).max(maxMindMapBranches)
 const node = z.object({
   id: documentId,
-  topic: z.string(),
+  text: z.string().optional(),
+  topic: z.string().optional(),
+  title: z.string().optional(),
   direction: z.enum(["left", "right"]).optional(),
-  mindflowBody: z.string().default(""),
-  children: z.array(z.unknown()).max(maxMindMapBranches).default([]),
+  isCollapsed: z.boolean().optional(),
+  collapsed: z.boolean().optional(),
+  mindflowBody: z.string().optional(),
+  children: children.optional(),
+  subtopics: children.optional(),
 })
-const file = z.object({
+const studioFile = z.object({
+  format: z.literal("mindmap"),
+  version: z.literal("1.0"),
+  layoutMode: z.string().max(64).default("mindmap"),
+  theme: z.string().max(64).default("modern"),
+  root: z.unknown().optional(),
+  data: z.unknown().optional(),
+  mindmap: z.unknown().optional(),
+  mindflowBodies: z.record(documentId, z.string()).optional(),
+})
+const jsMindFile = z.object({
   format: z.literal("node_tree"),
   meta: z.object({
     mindflowLayout: mindMapLayout.optional(),
@@ -22,34 +38,73 @@ const file = z.object({
   data: z.unknown(),
 })
 
-type FileNode = Omit<z.output<typeof node>, "children" | "mindflowBody"> & { children?: FileNode[]; mindflowBody?: string }
+type StudioNode = {
+  id: string
+  text: string
+  topic: string
+  title: string
+  isCollapsed: boolean
+  collapsed: boolean
+  children: StudioNode[]
+  subtopics: StudioNode[]
+}
 
-// jsMind permits HTML in node topics. Escape sketch text before sharing it as a topic.
-const escapeTopic = (text: string) => text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")
+const layoutFromStudio = (mode: string): MindMapLayout => mode === "tree-right" || mode === "right" ? "right" : "balanced"
 const unescapeTopic = (text: string) => text.replaceAll("&lt;", "<").replaceAll("&gt;", ">").replaceAll("&amp;", "&")
 
-export function serializeMindMapFile(map: MindMapInput): string {
-  const children = mindBranchesByParent(map.branches)
-  const encodeBranch = (branch: MindBranch): FileNode => ({
-    id: branch.id,
-    topic: escapeTopic(branch.title),
-    ...(branch.body && { mindflowBody: branch.body }),
-    children: children.get(branch.id)?.map(encodeBranch),
+function studioNode(id: string, text: string, collapsed: boolean, children: StudioNode[]): StudioNode {
+  return { id, text, topic: text, title: text, isCollapsed: collapsed, collapsed, children, subtopics: children }
+}
+
+export function streamMindMapFile(map: MindMapInput) {
+  const childBranches = mindBranchesByParent(map.branches)
+  function encode(branch: MindBranch): StudioNode {
+    return studioNode(branch.id, branch.title, branch.collapsed ?? false, (childBranches.get(branch.id) ?? []).map(encode))
+  }
+
+  const suggestedRoot = map.studio?.rootId ?? "root"
+  const rootId = map.branches.some(({ id }) => id === suggestedRoot) ? mindRootId : suggestedRoot
+  const root = studioNode(rootId, map.title, map.rootCollapsed ?? false, (childBranches.get(null) ?? []).map(encode))
+  const originalLayout = map.studio?.layoutMode
+  const layoutMode = originalLayout && layoutFromStudio(originalLayout) === map.layout ? originalLayout
+    : map.layout === "right" ? "tree-right" : "mindmap"
+  const bodies = map.branches.filter(({ body }) => body).map(({ id, body }) => [id, body])
+  const header = JSON.stringify({
+    format: "mindmap",
+    version: "1.0",
+    generator: "Hữu Quang's Home",
+    title: map.title,
+    exportedAt: new Date().toISOString(),
+    layoutMode,
+    theme: map.studio?.theme ?? "modern",
+    ...(bodies.length && { mindflowBodies: Object.fromEntries(bodies) }),
   })
 
-  const data: FileNode = {
-    id: mindRootId,
-    topic: escapeTopic(map.title),
-    children: (children.get(null) ?? []).map((branch, index) => ({
-      ...encodeBranch(branch),
-      direction: mindRootSide(map.layout, index) === 1 ? "right" : "left",
-    })),
-  }
-  return JSON.stringify({
-    meta: { name: map.title, mindflowLayout: map.layout, mindflowTopicEncoding: "html-escaped" },
-    format: "node_tree",
-    data,
-  }, null, 2) + "\n"
+  // Encode the expanded tree once and reuse its bytes for the three aliases.
+  const encoder = new TextEncoder()
+  const tree = encoder.encode(JSON.stringify(root))
+  const parts = [
+    encoder.encode(header.slice(0, -1) + ',"root":'), tree,
+    encoder.encode(',"data":'), tree,
+    encoder.encode(',"mindmap":'), tree,
+    encoder.encode("}\n"),
+  ]
+  const chunkSize = 64 * 1024
+  let part = 0
+  let offset = 0
+  return new ReadableStream<Uint8Array>({
+    pull(controller) {
+      const bytes = parts[part]
+      if (!bytes) return controller.close()
+      const next = Math.min(offset + chunkSize, bytes.length)
+      controller.enqueue(bytes.subarray(offset, next))
+      offset = next
+      if (offset === bytes.length) {
+        offset = 0
+        part++
+      }
+    },
+  })
 }
 
 export function parseMindMapFile(text: string): MindMapInput {
@@ -59,15 +114,23 @@ export function parseMindMapFile(text: string): MindMapInput {
   } catch {
     throw new Error("Tệp không chứa JSON hợp lệ.")
   }
-  const envelope = file.safeParse(json)
-  if (!envelope.success) throw new Error("Hãy chọn tệp .mindmap hoặc .json theo định dạng jsMind node_tree.")
-  const { data, meta } = envelope.data
-  const root = node.safeParse(data)
+  const studio = studioFile.safeParse(json)
+  const legacy = jsMindFile.safeParse(json)
+  if (!studio.success && !legacy.success) throw new Error("Hãy chọn tệp theo định dạng MindFlow .mindmap 1.0 hoặc jsMind node_tree.")
+  const document = studio.success ? studio.data.root ?? studio.data.data ?? studio.data.mindmap : legacy.data?.data
+  const root = node.safeParse(document)
   if (!root.success) throw new Error("Chủ đề trung tâm hoặc danh sách nhánh không hợp lệ.")
-  const readTopic = meta?.mindflowTopicEncoding === "html-escaped" ? unescapeTopic : (topic: string) => topic
+  const legacyMeta = legacy.data?.meta
+  const studioBody = studio.data?.mindflowBodies
+  const readTopic = ({ text, topic, title }: z.infer<typeof node>) => {
+    const value = text ?? topic ?? title
+    if (value === undefined) throw new Error("Có nhánh thiếu tiêu đề.")
+    return legacyMeta?.mindflowTopicEncoding === "html-escaped" ? unescapeTopic(value) : value
+  }
   const seen = new Set([root.data.id])
   const branches: MindBranch[] = []
-  let allRight = root.data.children.length > 0
+  const roots = root.data.children ?? root.data.subtopics ?? []
+  let allRight = roots.length > 0
 
   function visit(input: unknown, parentId: string | null, depth: number) {
     if (depth > maxMindMapDepth) throw new Error(`Sơ đồ hỗ trợ tối đa ${maxMindMapDepth} cấp nhánh.`)
@@ -78,14 +141,20 @@ export function parseMindMapFile(text: string): MindMapInput {
     if (seen.has(branch.id) || branch.id === mindRootId) throw new Error("Có nhánh trùng mã hoặc dùng mã dành cho chủ đề trung tâm.")
     seen.add(branch.id)
     if (parentId === null && branch.direction !== "right") allRight = false
-    branches.push({ id: branch.id, parentId, title: readTopic(branch.topic), body: branch.mindflowBody })
-    for (const child of branch.children) visit(child, branch.id, depth + 1)
+    branches.push({
+      id: branch.id, parentId, title: readTopic(branch),
+      body: branch.mindflowBody ?? (studioBody && Object.hasOwn(studioBody, branch.id) ? studioBody[branch.id] : ""),
+      ...((branch.isCollapsed ?? branch.collapsed) && { collapsed: true }),
+    })
+    for (const child of branch.children ?? branch.subtopics ?? []) visit(child, branch.id, depth + 1)
   }
 
-  for (const child of root.data.children) visit(child, null, 1)
+  for (const child of roots) visit(child, null, 1)
   const parsed = mindMapInput.safeParse({
-    title: readTopic(root.data.topic),
-    layout: meta?.mindflowLayout ?? (allRight ? "right" : "balanced"),
+    title: readTopic(root.data),
+    layout: studio.success ? layoutFromStudio(studio.data.layoutMode) : legacyMeta?.mindflowLayout ?? (allRight ? "right" : "balanced"),
+    ...((root.data.isCollapsed ?? root.data.collapsed) && { rootCollapsed: true }),
+    ...(studio.success && { studio: { rootId: root.data.id, layoutMode: studio.data.layoutMode, theme: studio.data.theme } }),
     branches,
   })
   if (!parsed.success) throw new Error(parsed.error.issues[0].message)

@@ -16,12 +16,19 @@ const branchSchema = z.object({
   title,
   body: z.string().trim().max(1200, "Nội dung mỗi nhánh tối đa 1.200 ký tự.")
     .refine(canExportText, "Nội dung chứa ký tự không thể xuất sang Word."),
+  collapsed: z.boolean().optional(),
 })
 
 export type MindBranch = z.infer<typeof branchSchema>
 export const mindMapInput = z.object({
   title,
   layout: mindMapLayout.default("balanced"),
+  studio: z.object({
+    rootId: documentId,
+    layoutMode: z.string().max(64),
+    theme: z.string().max(64),
+  }).optional(),
+  rootCollapsed: z.boolean().optional(),
   branches: z.array(branchSchema).max(maxMindMapBranches, `Mỗi sơ đồ có tối đa ${maxMindMapBranches} nhánh.`),
 }).superRefine(({ branches }, ctx) => {
   const ids = new Set(branches.map(({ id }) => id))
@@ -45,7 +52,7 @@ export const mindMapCommand = z.discriminatedUnion("action", [
 export type MindMapInput = z.infer<typeof mindMapInput>
 export type MindMapCommand = z.infer<typeof mindMapCommand>
 export type MindMap = MindMapInput & { id: string; revision: number; updatedAt: string }
-export type MindMapSummary = Omit<MindMap, "branches" | "layout"> & { branchCount: number }
+export type MindMapSummary = Pick<MindMap, "id" | "title" | "revision" | "updatedAt"> & { branchCount: number }
 export type MindOutlineRow = {
   branch: MindBranch
   depth: number

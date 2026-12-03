@@ -15,8 +15,12 @@ export async function listMindMaps(uid: string) {
 export async function readMindMap(uid: string, id: string) {
   const item = await maps(uid).doc(id).get()
   if (!item.exists) throw new ExtensionError("Không tìm thấy sơ đồ tư duy.", 404)
-  const { title, layout = "balanced", branches, revision, updatedAt } = item.data() as Partial<Pick<MindMap, "layout">> & Omit<MindMap, "layout">
-  return { id: item.id, title, layout, branches, revision, updatedAt }
+  const { title, layout = "balanced", branches, revision, updatedAt, studio, rootCollapsed } = item.data() as Partial<Pick<MindMap, "layout">> & Omit<MindMap, "layout">
+  return {
+    id: item.id, title, layout, branches, revision, updatedAt,
+    ...(studio && { studio }),
+    ...(rootCollapsed && { rootCollapsed }),
+  }
 }
 
 export async function changeMindMap(uid: string, command: MindMapCommand) {

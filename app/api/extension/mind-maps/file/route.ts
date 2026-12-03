@@ -1,7 +1,7 @@
 import { connection, type NextRequest } from "next/server"
 
 import { documentId } from "@/features/extension/data/extension-schema"
-import { serializeMindMapFile } from "@/features/extension/data/mind-map-file"
+import { streamMindMapFile } from "@/features/extension/data/mind-map-file"
 import { extensionFailure, extensionJson, extensionUser } from "@/features/extension/services/extension-request"
 import { readMindMap } from "@/features/extension/services/mind-map-store"
 
@@ -14,7 +14,7 @@ export async function GET(request: NextRequest) {
     const map = await readMindMap(uid, id.data)
     const title = map.title.replace(/[\u0000-\u001f\\/:*?"<>|]/g, " ").trim() || "So do tu duy"
     const filename = encodeURIComponent(`${title.toWellFormed()}.mindmap`).replace(/['()*]/g, (char) => `%${char.charCodeAt(0).toString(16)}`)
-    return new Response(serializeMindMapFile(map), {
+    return new Response(streamMindMapFile(map), {
       headers: {
         "Content-Type": "application/json; charset=utf-8",
         "Content-Disposition": `attachment; filename="so-do-tu-duy.mindmap"; filename*=UTF-8''${filename}`,

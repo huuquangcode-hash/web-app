@@ -50,12 +50,21 @@ export function MindMapEditor({ initial, editable: initialEditable, canUpdate, c
   const [editing, setEditing] = useState<string | undefined>(initialEditable && !initial.title ? mindRootId : undefined)
   const [tab, setTab] = useState("diagram")
   const [notes, setNotes] = useState(false)
-  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set())
+  const [collapseOverrides, setCollapseOverrides] = useState<ReadonlyMap<string, boolean>>(() => new Map())
   const writing = useRef(false)
   const deleteTrigger = useRef<HTMLButtonElement>(null)
   const [showValidation, setShowValidation] = useState(false)
   const rows = useMemo(() => mindOutline(draft.branches), [draft.branches])
   const children = useMemo(() => mindBranchesByParent(draft.branches), [draft.branches])
+  const collapsed = useMemo(() => {
+    const closed = new Set(draft.branches.filter((branch) => branch.collapsed).map(({ id }) => id))
+    if (draft.rootCollapsed) closed.add(mindRootId)
+    for (const [id, value] of collapseOverrides) {
+      if (value) closed.add(id)
+      else closed.delete(id)
+    }
+    return closed
+  }, [draft.branches, draft.rootCollapsed, collapseOverrides])
   const selected = rows.find(({ branch }) => branch.id === activeId)
   const active = selected?.branch.id ?? mindRootId
   const dirty = draft !== synced.snapshot
@@ -117,16 +126,30 @@ export function MindMapEditor({ initial, editable: initialEditable, canUpdate, c
   }
 
   function expand(id: string) {
-    setCollapsed((previous) => {
-      if (!previous.has(id)) return previous
-      const next = new Set(previous)
-      next.delete(id)
+    if (collapsed.has(id)) setCollapseOverrides((previous) => new Map(previous).set(id, false))
+  }
+
+  function toggleCollapse() {
+    const nextValue = !collapsed.has(active)
+    if (!editable) {
+      setCollapseOverrides((previous) => new Map(previous).set(active, nextValue))
+      return
+    }
+    setCollapseOverrides((previous) => {
+      if (!previous.has(active)) return previous
+      const next = new Map(previous)
+      next.delete(active)
       return next
+    })
+    change((before) => active === mindRootId ? { ...before, rootCollapsed: nextValue } : {
+      ...before,
+      branches: before.branches.map((branch) => branch.id === active ? { ...branch, collapsed: nextValue } : branch),
     })
   }
 
   function focusBranch(id: string) {
     const row = rows.find(({ branch }) => branch.id === id)
+    if (row) expand(mindRootId)
     for (const parent of row?.parents ?? []) expand(parent)
     select(id)
   }
@@ -215,7 +238,7 @@ export function MindMapEditor({ initial, editable: initialEditable, canUpdate, c
 
   const exportable = canExport && !editing && !dirty && !saving ? synced.map : undefined
   const back = <Button variant="outline" size="sm" disabled={saving}><ArrowLeftIcon />Danh sách</Button>
-  const canCollapse = !!selected && !!children.get(active)?.length
+  const canCollapse = !!children.get(selected?.branch.id ?? null)?.length
 
   return (
     <Sheet open>
@@ -258,11 +281,7 @@ export function MindMapEditor({ initial, editable: initialEditable, canUpdate, c
             </div>}
             <div className="flex shrink-0 flex-wrap items-center gap-2 border-b px-2 py-1 text-xs text-muted-foreground">
               {tab === "diagram" && editable && <span className="mr-auto">Tab thêm nhánh con · Enter thêm cùng cấp · Delete xóa nhánh · Nhấp đúp để sửa · Kéo thả để sắp xếp · Đặt <code>- </code>đầu tên để xuất thành nội dung Word</span>}
-              {canCollapse && <Button size="sm" variant="ghost" onClick={() => setCollapsed((old) => {
-                const next = new Set(old)
-                if (next.has(active)) next.delete(active); else next.add(active)
-                return next
-              })}>{collapsed.has(active) ? "Mở nhánh" : "Thu gọn nhánh"}</Button>}
+              {canCollapse && <Button size="sm" variant="ghost" onClick={toggleCollapse}>{collapsed.has(active) ? "Mở nhánh" : "Thu gọn nhánh"}</Button>}
               {selected && tab === "diagram" && <Button size="sm" variant="outline" aria-pressed={notes} onClick={() => setNotes(!notes)}>Nội dung nhánh</Button>}
             </div>
             {(failure || validation) && <Alert className="shrink-0 rounded-none" variant="destructive">{validation || failure?.message}</Alert>}

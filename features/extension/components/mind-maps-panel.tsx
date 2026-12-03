@@ -13,7 +13,7 @@ import { DashboardPageActions } from "@/features/shared/components/dashboard-pag
 import { WorkspaceTable, workspaceTableFeatures } from "@/features/shared/components/workspace-table"
 
 import { mindMapTemplates, summarizeMindMap, type MindMap, type MindMapCommand, type MindMapInput, type MindMapSummary } from "../data/mind-map"
-import { maxMindMapFileBytes, parseMindMapFile } from "../data/mind-map-file"
+import { maxMindMapFileBytes, maxMindMapFileMiB, parseMindMapFile } from "../data/mind-map-file"
 import { extensionDate, extensionFetch } from "../services/extension-client"
 import { MindMapConfirm, MindMapEditor, mindMapFileUrl, mindMapWordUrl } from "./mind-map-editor"
 
@@ -91,7 +91,7 @@ export function MindMapsPanel({ permissions }: { permissions: { create: boolean;
 
   async function importMap(file: File) {
     await perform(async () => {
-      if (file.size > maxMindMapFileBytes) throw new Error("Tệp sơ đồ phải có dung lượng tối đa 2 MiB.")
+      if (file.size > maxMindMapFileBytes) throw new Error(`Tệp sơ đồ phải có dung lượng tối đa ${maxMindMapFileMiB} MiB.`)
       let text: string
       try {
         text = new TextDecoder("utf-8", { fatal: true }).decode(await file.arrayBuffer())
@@ -143,7 +143,7 @@ export function MindMapsPanel({ permissions }: { permissions: { create: boolean;
               event.currentTarget.value = ""
               if (file) void importMap(file)
             }} />
-          <Button size="sm" variant="outline" disabled={busy} onClick={() => fileInput.current?.click()}><FileUpIcon />Nhập .mindmap / JSON</Button>
+          <Button size="sm" variant="outline" title={`MindFlow hoặc jsMind · tối đa ${maxMindMapFileMiB} MiB`} disabled={busy} onClick={() => fileInput.current?.click()}><FileUpIcon />Nhập .mindmap / JSON</Button>
           <NativeSelect aria-label="Mẫu sơ đồ" value={template} onChange={(event) => setTemplate(event.target.value as keyof typeof mindMapTemplates)}>
             {Object.entries(mindMapTemplates).map(([id, item]) => <NativeSelectOption key={id} value={id}>{item.label}</NativeSelectOption>)}
           </NativeSelect>

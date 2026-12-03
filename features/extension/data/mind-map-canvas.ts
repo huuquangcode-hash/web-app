@@ -34,7 +34,7 @@ export function mindRootSide(layout: MindMapLayout, index: number) {
 export function layoutMindMap(branches: MindBranch[], collapsed: ReadonlySet<string>, layout: MindMapLayout) {
   const children = mindBranchesByParent(branches)
   const spans = new Map<string, number>()
-  const roots = children.get(null) ?? []
+  const roots = collapsed.has(mindRootId) ? [] : children.get(null) ?? []
   const left = roots.filter((_, index) => mindRootSide(layout, index) === -1)
   const right = roots.filter((_, index) => mindRootSide(layout, index) === 1)
   function measure(branch: MindBranch): number {
