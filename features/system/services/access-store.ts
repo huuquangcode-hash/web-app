@@ -11,7 +11,11 @@ import { auditScopeKey, hasSystemItem, can, type Access, type AuditRow, type Gra
 
 export const superAdminEmail = "huuquangcode@gmail.com"
 export const onlineWindowMs = 90_000
-export type AccountAccessDocument = { grants?: Grant[]; status?: "locked" | "deleted" | null; revoked?: boolean; sessionsAfter?: number }
+export type AccountAccessDocument = {
+  grants?: Grant[]; status?: "locked" | "deleted" | null; revoked?: boolean; sessionsAfter?: number
+  purge?: { email: string | null }
+  purgedAt?: string
+}
 export const accountAccess = () => getAppFirestore().collection("accountAccess")
 export const rolesCollection = () => getAppFirestore().collection("accessRoles")
 export const auditCollection = () => getAppFirestore().collection("accessAudit")

@@ -10,7 +10,7 @@ import { Label } from "@/components/ui/label"
 import { scopes, type AdminCommand, type Target } from "../data/access"
 
 export type Execute = (command: AdminCommand) => Promise<boolean>
-export type AdminControls = { uid: string; manageAccounts: boolean; manageRoles: boolean; audit: boolean; grantTargets: Target[] }
+export type AdminControls = { uid: string; manageAccounts: boolean; purgeAccounts: boolean; manageRoles: boolean; audit: boolean; grantTargets: Target[] }
 
 export const dateLabel = (value: string) => value ? new Intl.DateTimeFormat("vi-VN", {
   dateStyle: "short", timeStyle: "short", timeZone: "Asia/Ho_Chi_Minh",
@@ -26,8 +26,8 @@ export function TextField({ label, name, value, type = "text", required = false 
   return <Label className="grid gap-2">{label}<Input name={name} type={type} defaultValue={value} required={required} /></Label>
 }
 
-export function ConfirmButton({ label, title, description, disabled, action, destructive = false }: {
-  label: ReactNode; title: string; description: string; disabled?: boolean; action: () => Promise<boolean>; destructive?: boolean
+export function ConfirmButton({ label, title, description, disabled, action, destructive = false, confirmLabel = "Xác nhận" }: {
+  label: ReactNode; title: string; description: string; disabled?: boolean; action: () => Promise<boolean>; destructive?: boolean; confirmLabel?: string
 }) {
   const [open, setOpen] = useState(false)
   return (
@@ -40,7 +40,7 @@ export function ConfirmButton({ label, title, description, disabled, action, des
           <AlertDialogAction disabled={disabled} variant={destructive ? "destructive" : "default"} onClick={(event) => {
             event.preventDefault()
             void action().then((ok) => { if (ok) setOpen(false) })
-          }}>Xác nhận</AlertDialogAction>
+          }}>{confirmLabel}</AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>

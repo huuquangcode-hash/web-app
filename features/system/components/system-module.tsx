@@ -16,6 +16,7 @@ export function SystemModule({ itemId, access }: { itemId: string; access: Acces
       <AdminPanel key={itemId} view={itemId} controls={{
         uid: access.uid,
         manageAccounts: can(access, "accounts.manage", { scope: "system" }),
+        purgeAccounts: access.superAdmin,
         manageRoles: access.superAdmin,
         audit: hasSystemItem(access, "nhat-ky-hoat-dong"),
         grantTargets: access.superAdmin ? scopeKeys.map((scope) => ({ scope })) : [

@@ -7,9 +7,11 @@ import {
   type User,
   type UserCredential,
 } from "firebase/auth"
+import { CircleAlertIcon } from "lucide-react"
 import Link from "next/link"
 import { useEffect, useState, type FormEvent } from "react"
 
+import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import {
   Card,
@@ -187,7 +189,12 @@ export function LoginForm({
                 <Button type="submit" disabled={pending !== null}>
                   {pending === "email" ? "Signing in…" : "Login"}
                 </Button>
-                {error && <p className="text-sm text-destructive" role="alert">{error}</p>}
+                {error && (
+                  <Alert variant="destructive">
+                    <CircleAlertIcon aria-hidden="true" />
+                    <AlertDescription>{error}</AlertDescription>
+                  </Alert>
+                )}
                 <FieldDescription className="text-center">
                   Don&apos;t have an account? <a href="#">Sign up</a>
                 </FieldDescription>

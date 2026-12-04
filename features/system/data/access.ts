@@ -125,6 +125,7 @@ export const adminCommand = z.discriminatedUnion("action", [
   accountInput.extend({ action: z.literal("create-account") }),
   z.object({ action: z.literal("edit-account"), uid: key, name }),
   z.object({ action: z.literal("account-state"), uid: key, state: z.enum(["locked", "deleted", "restore"]) }),
+  z.object({ action: z.literal("purge-account"), uid: key }),
   roleInput.extend({ action: z.literal("save-role"), id: key.optional() }),
   z.object({ action: z.literal("retire-role"), id: key }),
   z.object({ action: z.literal("delete-role"), id: key }),
@@ -138,7 +139,7 @@ export type AdminCommand = z.infer<typeof adminCommand>
 export type Settings = z.infer<typeof settingsInput>
 export type AccountRow = {
   uid: string; name: string; email: string; createdAt: string; lastLogin: string; online: boolean
-  state: Access["state"]; superAdmin: boolean; protected: boolean; grants: Grant[]
+  state: Access["state"]; superAdmin: boolean; protected: boolean; purgePending: boolean; grants: Grant[]
 }
 export type AuditRow = {
   id: string; at: string; actor: string; action: string; subject: string; target: Target
