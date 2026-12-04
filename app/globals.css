@@ -183,9 +183,6 @@
   html {
     @apply font-sans;
   }
-  html:has([data-dashboard-wide]) {
-    scrollbar-gutter: stable;
-  }
 }
 
 @layer components {

@@ -1,6 +1,7 @@
 import { Suspense, type CSSProperties, type ReactNode } from "react"
 
 import { AppSidebar } from "@/components/app-sidebar"
+import { DashboardViewport } from "@/components/site-header"
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar"
 import { TaskWorkspaceProvider } from "@/features/task/components/task-workspace-provider"
 import { Presence } from "@/features/system/components/presence"
@@ -24,12 +25,17 @@ async function DashboardShell({ children }: { children: ReactNode }) {
   return (
     <SidebarProvider
       lang="vi"
+      className="h-dvh min-h-0 overflow-hidden"
       style={{ "--sidebar-width": "20rem", "--header-height": "3rem" } as CSSProperties}
     >
       <TaskWorkspaceProvider key={uid} canReadTasks={links.task}>
         <Presence uid={uid} state={access.state} />
         <AppSidebar variant="inset" user={{ name, email, avatar }} links={links} workspaceName={settings?.name || "Hữu Quang's Home"} />
-        <SidebarInset className="@container/main min-w-0">{children}</SidebarInset>
+        <SidebarInset className="@container/main min-h-0 min-w-0 overflow-hidden">
+          <DashboardViewport awaitingAccess={access.state === "pending" || access.state === "revoked"}>
+            {children}
+          </DashboardViewport>
+        </SidebarInset>
       </TaskWorkspaceProvider>
     </SidebarProvider>
   )
