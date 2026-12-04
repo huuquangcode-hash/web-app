@@ -81,7 +81,7 @@ export function FreelanceProjects({ workspace, overview, busy, execute }: {
         return <Link href={projectHref("thu-tien-cong-no", project.id)} prefetch={false} title={description} className="block rounded-sm hover:underline">
           <span className="sr-only">{description}</span>
           <MoneyPair team={amounts.team} personal={project.ownerUid === workspace.uid ? amounts.personal : undefined} />
-          <p className="text-right text-[0.65rem] leading-tight text-muted-foreground">
+          <p className="text-right text-xs leading-tight text-muted-foreground">
             {typeCodes.size > 1 && `${stage.code} · `}{status}
           </p>
         </Link>
@@ -90,7 +90,7 @@ export function FreelanceProjects({ workspace, overview, busy, execute }: {
   })
   const financialColumnWidth = 128
   const columnWidths = {
-    discipline: 74, status: 82, counterparty: 106,
+    discipline: 74, status: 124, counterparty: 106,
     amount: financialColumnWidth, received: financialColumnWidth, outstanding: financialColumnWidth, actions: financialColumnWidth,
     ...Object.fromEntries(stageIds.map((id) => [id, financialColumnWidth] as const)),
   }
@@ -107,9 +107,9 @@ export function FreelanceProjects({ workspace, overview, busy, execute }: {
       {item.description && <p className="text-xs text-muted-foreground">{item.description}</p>}
     </div> }),
     projectColumn.display({ id: "discipline", header: "Lĩnh vực", cell: ({ row }) => <span className="text-xs">{disciplines[row.original.discipline]}</span> }),
-    projectColumn.display({ id: "status", header: "Trạng thái", cell: ({ row: { original: item } }) => <span className="[&_[data-slot=badge]]:h-auto [&_[data-slot=badge]]:py-0.5 [&_[data-slot=badge]]:leading-tight [&_[data-slot=badge]]:whitespace-normal">
+    projectColumn.display({ id: "status", header: "Trạng thái", cell: ({ row: { original: item } }) => (
       <StatusBadge tone={item.status === "done" ? "green" : item.status === "active" ? "blue" : item.status === "paused" ? "amber" : "muted"}>{projectStatuses[item.status]}</StatusBadge>
-    </span> }),
+    ) }),
     projectColumn.display({ id: "counterparty", header: "CĐT / Thầu chính", cell: ({ row: { original: item } }) => <div className="text-xs wrap-anywhere">
       <p>{item.investor || "—"}</p>{item.contractor && <p className="text-muted-foreground">{item.contractor}</p>}
     </div> }),

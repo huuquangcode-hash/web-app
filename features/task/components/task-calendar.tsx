@@ -88,7 +88,7 @@ export function TaskCalendar({ workspace, onOpen, onCreate }: {
                     <span className={cn("rounded-full px-0.5 font-medium sm:px-1", date === workspace.today && "bg-primary text-primary-foreground")}>
                       {Number(date.slice(-2))}
                     </span>
-                    {lunar && <span title={lunarLabel} className="text-[0.625rem] leading-tight text-red-700 tabular-nums dark:text-red-300 sm:text-xs">
+                    {lunar && <span title={lunarLabel} className="text-xs leading-tight text-status-red-foreground tabular-nums">
                       {lunar.day}/{lunar.month}{lunar.leap && <sup>*</sup>}
                     </span>}
                   </span>
@@ -105,7 +105,7 @@ export function TaskCalendar({ workspace, onOpen, onCreate }: {
         <CardContent>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="font-semibold">Công việc ngày {formatDay(day)}
-              {selectedLunar && <span className="ml-2 text-sm font-medium text-red-700 dark:text-red-300">
+              {selectedLunar && <span className="ml-2 text-sm font-medium text-status-red-foreground">
                 Âm lịch {selectedLunar.day}/{selectedLunar.month}{selectedLunar.leap ? " nhuận" : ""}
               </span>}
             </h3>

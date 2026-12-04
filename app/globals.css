@@ -5,6 +5,23 @@
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
+    --color-primary-hover: var(--primary-hover);
+    --color-table-heading: var(--table-heading);
+    --color-table-hover: var(--table-hover);
+    --color-status-neutral: var(--status-neutral-bg);
+    --color-status-neutral-foreground: var(--status-neutral-fg);
+    --color-status-blue: var(--status-blue-bg);
+    --color-status-blue-foreground: var(--status-blue-fg);
+    --color-status-orange: var(--status-orange-bg);
+    --color-status-orange-foreground: var(--status-orange-fg);
+    --color-status-red: var(--status-red-bg);
+    --color-status-red-foreground: var(--status-red-fg);
+    --color-status-green: var(--status-green-bg);
+    --color-status-green-foreground: var(--status-green-fg);
+    --color-status-purple: var(--status-purple-bg);
+    --color-status-purple-foreground: var(--status-purple-fg);
+    --color-status-teal: var(--status-teal-bg);
+    --color-status-teal-foreground: var(--status-teal-fg);
     --font-heading: var(--font-geist);
     --font-sans: var(--font-geist);
     --color-sidebar-ring: var(--sidebar-ring);
@@ -48,24 +65,24 @@
 }
 
 :root {
-    --background: oklch(1 0 0);
+    --background: #eef2f7;
     --foreground: oklch(0.145 0 0);
-    --card: oklch(1 0 0);
+    --card: #ffffff;
     --card-foreground: oklch(0.145 0 0);
-    --popover: oklch(1 0 0);
+    --popover: var(--card);
     --popover-foreground: oklch(0.145 0 0);
-    --primary: oklch(0.205 0 0);
-    --primary-foreground: oklch(0.985 0 0);
+    --primary: #2563eb;
+    --primary-foreground: #ffffff;
     --secondary: oklch(0.97 0 0);
     --secondary-foreground: oklch(0.205 0 0);
     --muted: oklch(0.97 0 0);
-    --muted-foreground: oklch(0.556 0 0);
+    --muted-foreground: #475569;
     --accent: oklch(0.97 0 0);
     --accent-foreground: oklch(0.205 0 0);
-    --destructive: oklch(0.577 0.245 27.325);
-    --border: oklch(0.922 0 0);
-    --input: oklch(0.922 0 0);
-    --ring: oklch(0.708 0 0);
+    --destructive: #991b1b;
+    --border: #d5dde8;
+    --input: #738199;
+    --ring: #1d4ed8;
     --chart-1: oklch(0.87 0 0);
     --chart-2: oklch(0.556 0 0);
     --chart-3: oklch(0.439 0 0);
@@ -74,46 +91,86 @@
     --radius: 0.625rem;
     --sidebar: oklch(0.985 0 0);
     --sidebar-foreground: oklch(0.145 0 0);
-    --sidebar-primary: oklch(0.205 0 0);
-    --sidebar-primary-foreground: oklch(0.985 0 0);
-    --sidebar-accent: oklch(0.97 0 0);
-    --sidebar-accent-foreground: oklch(0.205 0 0);
-    --sidebar-border: oklch(0.922 0 0);
-    --sidebar-ring: oklch(0.708 0 0);
+    --sidebar-primary: var(--primary);
+    --sidebar-primary-foreground: var(--primary-foreground);
+    --sidebar-accent: var(--status-blue-bg);
+    --sidebar-accent-foreground: var(--status-blue-fg);
+    --sidebar-border: var(--border);
+    --sidebar-ring: var(--ring);
+    --primary-hover: #1d4ed8;
+    --table-heading: #e9eff6;
+    --table-hover: #f1f5fa;
+    --card-shadow: 0 1px 2px rgb(15 23 42 / 8%), 0 6px 16px rgb(15 23 42 / 8%);
+    --card-radius: 12px;
+    --hover-lift: -2px;
+    --pressed-offset: 1px;
+    --table-max-height: min(36rem, 65svh);
+    --status-neutral-bg: #eef2f7;
+    --status-neutral-fg: #475569;
+    --status-blue-bg: #dbeafe;
+    --status-blue-fg: #1e40af;
+    --status-orange-bg: #ffedd5;
+    --status-orange-fg: #9a3412;
+    --status-red-bg: #fee2e2;
+    --status-red-fg: #991b1b;
+    --status-green-bg: #dcfce7;
+    --status-green-fg: #166534;
+    --status-purple-bg: #ede9fe;
+    --status-purple-fg: #5b21b6;
+    --status-teal-bg: #ccfbf1;
+    --status-teal-fg: #115e59;
 }
 
 .dark {
-    --background: oklch(0.145 0 0);
+    --background: #101827;
     --foreground: oklch(0.985 0 0);
-    --card: oklch(0.205 0 0);
+    --card: #182335;
     --card-foreground: oklch(0.985 0 0);
-    --popover: oklch(0.205 0 0);
+    --popover: var(--card);
     --popover-foreground: oklch(0.985 0 0);
-    --primary: oklch(0.922 0 0);
-    --primary-foreground: oklch(0.205 0 0);
+    --primary: #93c5fd;
+    --primary-foreground: #10213b;
     --secondary: oklch(0.269 0 0);
     --secondary-foreground: oklch(0.985 0 0);
     --muted: oklch(0.269 0 0);
-    --muted-foreground: oklch(0.708 0 0);
+    --muted-foreground: #bfcbdd;
     --accent: oklch(0.269 0 0);
     --accent-foreground: oklch(0.985 0 0);
-    --destructive: oklch(0.704 0.191 22.216);
-    --border: oklch(1 0 0 / 10%);
-    --input: oklch(1 0 0 / 15%);
-    --ring: oklch(0.556 0 0);
+    --destructive: #fca5a5;
+    --border: #36465e;
+    --input: #7d90ab;
+    --ring: #93c5fd;
     --chart-1: oklch(0.87 0 0);
     --chart-2: oklch(0.556 0 0);
     --chart-3: oklch(0.439 0 0);
     --chart-4: oklch(0.371 0 0);
     --chart-5: oklch(0.269 0 0);
-    --sidebar: oklch(0.205 0 0);
+    --sidebar: var(--card);
     --sidebar-foreground: oklch(0.985 0 0);
-    --sidebar-primary: oklch(0.488 0.243 264.376);
-    --sidebar-primary-foreground: oklch(0.985 0 0);
-    --sidebar-accent: oklch(0.269 0 0);
-    --sidebar-accent-foreground: oklch(0.985 0 0);
-    --sidebar-border: oklch(1 0 0 / 10%);
-    --sidebar-ring: oklch(0.556 0 0);
+    --sidebar-primary: var(--primary);
+    --sidebar-primary-foreground: var(--primary-foreground);
+    --sidebar-accent: var(--status-blue-bg);
+    --sidebar-accent-foreground: var(--status-blue-fg);
+    --sidebar-border: var(--border);
+    --sidebar-ring: var(--ring);
+    --primary-hover: #bfdbfe;
+    --table-heading: #233247;
+    --table-hover: #202e43;
+    --card-shadow: 0 1px 2px rgb(0 0 0 / 36%), 0 6px 16px rgb(0 0 0 / 30%);
+    --status-neutral-bg: #293549;
+    --status-neutral-fg: #d2dbea;
+    --status-blue-bg: #17365d;
+    --status-blue-fg: #bfdbfe;
+    --status-orange-bg: #492b1f;
+    --status-orange-fg: #fed7aa;
+    --status-red-bg: #4c232e;
+    --status-red-fg: #fecaca;
+    --status-green-bg: #163b2d;
+    --status-green-fg: #bbf7d0;
+    --status-purple-bg: #352752;
+    --status-purple-fg: #ddd6fe;
+    --status-teal-bg: #153c3b;
+    --status-teal-fg: #99f6e4;
 }
 
 @layer base {
@@ -128,5 +185,23 @@
   }
   html:has([data-dashboard-wide]) {
     scrollbar-gutter: stable;
+  }
+}
+
+@layer components {
+  @media (prefers-reduced-motion: no-preference) {
+    [data-slot="button"]:not(:disabled, [aria-disabled="true"]) {
+      transition-property: color, background-color, border-color, box-shadow, translate;
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      [data-slot="button"]:not(:disabled, [aria-disabled="true"]):hover {
+        translate: 0 var(--hover-lift);
+      }
+    }
+
+    [data-slot="button"]:not(:disabled, [aria-disabled="true"]):active {
+      translate: 0 var(--pressed-offset);
+    }
   }
 }

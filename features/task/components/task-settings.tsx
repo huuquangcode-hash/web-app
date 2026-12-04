@@ -48,7 +48,9 @@ function OptionList({ title, label, entries, kind, execute, busy, create, update
         <ul className={kind === "category" ? "divide-y" : "flex flex-wrap gap-2"}>
           {entries.map((entry) => (
             <li key={entry.id} className={kind === "category" ? "flex min-h-9 items-center gap-2 py-1" : undefined}>
-              <Badge variant="secondary" className="h-auto min-w-0 whitespace-normal">{entry.name}</Badge>
+              <Badge variant="secondary" className="min-w-0 max-w-full shrink" title={entry.name}>
+                <span className="truncate">{entry.name}</span>
+              </Badge>
               {kind === "category" && (
                 <div className="ml-auto flex shrink-0 gap-1">
                   {update && <Button type="button" variant="ghost" size="icon-sm" disabled={busy} aria-label={`Sửa ${entry.name}`} onClick={() => {

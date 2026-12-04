@@ -145,7 +145,7 @@ export function TaskTable({ workspace, tasks, planning, initialStatus, initialDe
         <div className="overflow-x-auto">
           <Table aria-label="Danh sách công việc" className={completion ? "min-w-[1150px] table-fixed" : "min-w-[1050px] table-fixed"}>
           <TableHeader>
-            {table.getHeaderGroups().map((group) => <TableRow key={group.id} className="bg-muted/45">
+            {table.getHeaderGroups().map((group) => <TableRow key={group.id}>
               <TableHead className="w-14 text-center" aria-label="Số thứ tự">STT</TableHead>
               {group.headers.map((header) => <TableHead key={header.id}><FlexRender header={header} /></TableHead>)}
               {completion && <TableHead className="w-28 text-center">Hoàn thành</TableHead>}

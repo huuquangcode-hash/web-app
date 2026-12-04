@@ -12,9 +12,7 @@ import { scopes, type AdminCommand, type Target } from "../data/access"
 export type Execute = (command: AdminCommand) => Promise<boolean>
 export type AdminControls = { uid: string; manageAccounts: boolean; purgeAccounts: boolean; manageRoles: boolean; audit: boolean; grantTargets: Target[] }
 
-export const dateLabel = (value: string) => value ? new Intl.DateTimeFormat("vi-VN", {
-  dateStyle: "short", timeStyle: "short", timeZone: "Asia/Ho_Chi_Minh",
-}).format(new Date(value)) : "—"
+export { formatVietnamDateTime as dateLabel } from "@/lib/date-format"
 
 export function targetLabel(target: Target) {
   return [scopes[target.scope], target.project && `Dự án ${target.project}`, target.record && `Bản ghi ${target.record}`].filter(Boolean).join(" / ")

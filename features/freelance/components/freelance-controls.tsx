@@ -15,13 +15,13 @@ import { sourceTypes, type FreelanceProject, type Payment } from "../data/freela
 
 export function StatusBadge({ children, tone = "muted" }: { children: ReactNode; tone?: "muted" | "green" | "amber" | "red" | "blue" }) {
   const colors = {
-    muted: "",
-    green: "border-transparent bg-emerald-500/15 text-emerald-800 dark:text-emerald-300",
-    amber: "border-transparent bg-amber-500/20 text-amber-900 dark:text-amber-300",
-    red: "border-transparent bg-red-500/15 text-red-800 dark:text-red-300",
-    blue: "border-transparent bg-blue-500/15 text-blue-800 dark:text-blue-300",
+    muted: "bg-status-neutral text-status-neutral-foreground",
+    green: "bg-status-green text-status-green-foreground",
+    amber: "bg-status-orange text-status-orange-foreground",
+    red: "bg-status-red text-status-red-foreground",
+    blue: "bg-status-blue text-status-blue-foreground",
   }
-  return <Badge variant="outline" className={colors[tone]}>{children}</Badge>
+  return <Badge variant="secondary" className={colors[tone]}>{children}</Badge>
 }
 
 export function Metric({ label, children, detail, className, personal }: {
