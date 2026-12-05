@@ -2,12 +2,12 @@ import "server-only"
 
 import type { Transaction } from "firebase-admin/firestore"
 
-import { getAppFirestore } from "@/lib/firestore-admin"
+import { FirestoreConfigurationError, getAppFirestore } from "@/lib/firestore-admin"
 import type { FirebaseProfile } from "@/lib/firebase-session"
 import { canOpenFreelance } from "@/features/freelance/data/freelance-access"
 import { taskRecordFilter } from "@/features/task/data/task-access"
 
-import { auditScopeKey, hasSystemItem, can, type Access, type AuditRow, type Grant, type Role, type Scope, type Settings, type Target } from "../data/access"
+import { auditScopeKey, hasSystemItem, can, isSystemAdmin, isSystemReadOnly, type Access, type AuditRow, type Grant, type Role, type Scope, type Settings, type Target } from "../data/access"
 
 export const superAdminEmail = "huuquangcode@gmail.com"
 export const onlineWindowMs = 90_000
@@ -62,6 +62,14 @@ export function dashboardLinks(access: Access) {
 }
 
 export type DashboardLinks = ReturnType<typeof dashboardLinks>
+
+export function personalWorkspaceTarget(access: Access, shareWithViewers = true) {
+  const readOnly = shareWithViewers && isSystemReadOnly(access)
+  if (!readOnly && !isSystemAdmin(access)) return { owner: access.uid, readOnly: false }
+  const owner = process.env.FIREBASE_SUPER_ADMIN_UID
+  if (!owner) throw new FirestoreConfigurationError("Máy chủ chưa cấu hình không gian làm việc chung.")
+  return { owner, readOnly }
+}
 
 export function auditData(actor: string, action: string, subject: string, target: Target, result: AuditRow["result"],
   details: Pick<AuditRow, "before" | "after" | "detail"> = {}) {

@@ -72,6 +72,18 @@ export function can(access: Access, permission: Permission, target: Target) {
   )
 }
 
+export function isSystemReadOnly(access: Access) {
+  return !access.superAdmin && can(access, "read", { scope: "system" }) &&
+    access.grants.every(({ scope, role }) =>
+      (scope !== "system" && scope !== "personal") || role.permissions.every((permission) => permission === "read"))
+}
+
+export function isSystemAdmin(access: Access) {
+  return !access.superAdmin && access.state === "active" && access.grants.some(({ scope, project, record, role }) =>
+    scope === "system" && !project && !record && !role.retired && role.name.trim().toLowerCase() === "admin" &&
+    role.permissions.includes("read") && role.permissions.includes("accounts.manage"))
+}
+
 export function hasSystemItem(access: Access, item: string) {
   const entry = systemItems[item as keyof typeof systemItems]
   if (!entry) return false

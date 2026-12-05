@@ -84,13 +84,6 @@ export function TaskWorkspace({ view, title, section = "Nhiệm vụ - TASK", st
         />}
         {workspace && showTable && (
           <>
-            {view === "ke-hoach" && workspace.sharedOverview && (
-              <section aria-label="Lịch chung" className="space-y-1 rounded-lg border p-4">
-                <h2 className="font-semibold">Lịch chung</h2>
-                <p className="text-sm text-muted-foreground"><strong className="text-foreground">{workspace.sharedOverview.upcomingCount}</strong> công việc sắp tới</p>
-              </section>
-            )}
-            {view === "ke-hoach" && workspace.sharedOverview && <h2 className="font-semibold">Công việc của tôi</h2>}
             {view === "sap-toi" && permissions.settings && <div className="mb-2 shrink-0">
               <WarningSettings key={workspace.warningDays} days={workspace.warningDays} execute={execute} />
             </div>}
