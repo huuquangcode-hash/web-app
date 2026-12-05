@@ -47,9 +47,10 @@ export function unseal(value: string, context: string) {
 }
 
 const pending = z.object({ state: z.string(), verifier: z.string(), expires: z.number() })
-const sessionContext = (uid: string, authTime: number) => JSON.stringify(["oauth", uid, authTime])
+const sessionContext = (uid: string, authTime: number, owner: string) =>
+  JSON.stringify(owner === uid ? ["oauth", uid, authTime] : ["oauth", uid, authTime, owner])
 
-export function beginDriveOAuth(requestOrigin: string, uid: string, authTime: number) {
+export function beginDriveOAuth(requestOrigin: string, uid: string, authTime: number, owner: string) {
   const { clientId, redirect } = requireConfiguration()
   if (requestOrigin !== redirect.origin) {
     throw new ExtensionError("Hãy mở ứng dụng bằng đúng địa chỉ đã cấu hình cho Google Drive.", 400)
@@ -63,14 +64,14 @@ export function beginDriveOAuth(requestOrigin: string, uid: string, authTime: nu
     code_challenge: createHash("sha256").update(verifier).digest("base64url"),
     code_challenge_method: "S256",
   }).toString()
-  const cookie = seal(JSON.stringify({ state, verifier, expires: Date.now() + oauthLifetime * 1000 }), sessionContext(uid, authTime))
+  const cookie = seal(JSON.stringify({ state, verifier, expires: Date.now() + oauthLifetime * 1000 }), sessionContext(uid, authTime, owner))
   return { url: url.href, cookie, secure: redirect.protocol === "https:" }
 }
 
-export function verifyDriveOAuth(cookie: string | undefined, state: string | null, uid: string, authTime: number) {
+export function verifyDriveOAuth(cookie: string | undefined, state: string | null, uid: string, authTime: number, owner: string) {
   if (!cookie || !state) return null
   try {
-    const data = pending.parse(JSON.parse(unseal(cookie, sessionContext(uid, authTime))))
+    const data = pending.parse(JSON.parse(unseal(cookie, sessionContext(uid, authTime, owner))))
     const expected = Buffer.from(data.state)
     const actual = Buffer.from(state)
     return Date.now() <= data.expires && expected.length === actual.length && timingSafeEqual(expected, actual)

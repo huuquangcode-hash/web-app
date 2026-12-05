@@ -3,7 +3,7 @@ import { NextResponse, type NextRequest } from "next/server"
 import { drivePagePath } from "@/features/extension/data/navigation"
 import { callbackPath, exchangeDriveCode, oauthCookie, verifyDriveOAuth } from "@/features/extension/services/drive-oauth"
 import { saveDriveConnection } from "@/features/extension/services/drive-store"
-import { extensionUser, ExtensionError } from "@/features/extension/services/extension-request"
+import { extensionWorkspace, ExtensionError } from "@/features/extension/services/extension-request"
 
 export async function GET(request: NextRequest) {
   const { searchParams, origin, protocol } = request.nextUrl
@@ -11,15 +11,15 @@ export async function GET(request: NextRequest) {
   let result = "invalid"
   let verified = false
   try {
-    const { uid, authTime } = await extensionUser(request, "update")
-    const verifier = verifyDriveOAuth(request.cookies.get(oauthCookie)?.value, searchParams.get("state"), uid, authTime)
+    const { user, owner } = await extensionWorkspace(request, "update")
+    const verifier = verifyDriveOAuth(request.cookies.get(oauthCookie)?.value, searchParams.get("state"), user.uid, user.authTime, owner)
     if (verifier) {
       verified = true
       const code = searchParams.get("code")
       if (searchParams.get("error") === "access_denied") result = "cancelled"
       else if (code && !searchParams.has("error")) {
         const { accessToken, refreshToken } = await exchangeDriveCode(code, verifier)
-        await saveDriveConnection(uid, accessToken, refreshToken)
+        await saveDriveConnection(owner, accessToken, refreshToken)
         result = "connected"
       }
     }

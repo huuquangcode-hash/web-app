@@ -3,8 +3,9 @@ import "server-only"
 import type { NextRequest } from "next/server"
 
 import { can, type Permission } from "@/features/system/data/access"
-import { getAccess } from "@/features/system/services/access-store"
+import { getAccess, personalWorkspaceTarget } from "@/features/system/services/access-store"
 import { dashboardSessionCookie, getFirebaseUserProfile } from "@/lib/firebase-session"
+import { FirestoreConfigurationError } from "@/lib/firestore-admin"
 
 export class ExtensionError extends Error {
   constructor(message: string, readonly status: number) {
@@ -12,7 +13,7 @@ export class ExtensionError extends Error {
   }
 }
 
-export async function extensionUser(request: NextRequest, permission: Permission = "read") {
+export async function extensionWorkspace(request: NextRequest, permission: Permission = "read", shareWithViewers = false) {
   const user = await getFirebaseUserProfile(request.cookies.get(dashboardSessionCookie)?.value)
   if (!user) throw new ExtensionError("Phiên đã hết hạn. Hãy đăng nhập lại.", 401)
   const access = await getAccess(user)
@@ -20,7 +21,7 @@ export async function extensionUser(request: NextRequest, permission: Permission
   if (!can(access, "read", target) || !can(access, permission, target)) {
     throw new ExtensionError("Bạn chưa được cấp quyền cho thao tác này.", 403)
   }
-  return user
+  return { user, access, ...personalWorkspaceTarget(access, shareWithViewers) }
 }
 
 export function extensionJson(data: unknown, status = 200) {
@@ -29,6 +30,7 @@ export function extensionJson(data: unknown, status = 200) {
 
 export function extensionFailure(operation: string, error: unknown) {
   if (error instanceof ExtensionError) return extensionJson({ error: error.message }, error.status)
+  if (error instanceof FirestoreConfigurationError) return extensionJson({ error: error.message }, 503)
   const code = error && typeof error === "object" && "code" in error ? error.code : undefined
   console.error("[EXTENSION]", { operation, code, errorType: error instanceof Error ? error.name : typeof error })
   return extensionJson({ error: "Máy chủ gặp lỗi. Hãy thử lại sau." }, 500)

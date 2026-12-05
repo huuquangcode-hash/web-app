@@ -1,11 +1,10 @@
 import { connection, type NextRequest } from "next/server"
 
 import { documentId } from "@/features/extension/data/extension-schema"
-import { extensionFailure, extensionJson, extensionUser } from "@/features/extension/services/extension-request"
+import { extensionFailure, extensionJson, extensionWorkspace } from "@/features/extension/services/extension-request"
 import { familyDocumentInput, familyFileLimit } from "@/features/personal/data/family"
 import { readFamilyFile, uploadFamilyFile } from "@/features/personal/services/family-store"
 import { can } from "@/features/system/data/access"
-import { getAccess } from "@/features/system/services/access-store"
 
 function rasterMime(bytes: Buffer) {
   if (bytes.length >= 8 && bytes.subarray(0, 8).toString("hex") === "89504e470d0a1a0a") return "image/png"
@@ -16,11 +15,10 @@ function rasterMime(bytes: Buffer) {
 export async function GET(request: NextRequest) {
   await connection()
   try {
-    const user = await extensionUser(request)
+    const { access, owner, readOnly } = await extensionWorkspace(request, "read", true)
     const id = documentId.safeParse(request.nextUrl.searchParams.get("id"))
     if (!id.success) return extensionJson({ error: "Mã tệp không hợp lệ." }, 400)
-    const access = await getAccess(user)
-    const file = await readFamilyFile(user.uid, id.data, can(access, "export", { scope: "personal" }))
+    const file = await readFamilyFile(owner, id.data, !readOnly && can(access, "export", { scope: "personal" }))
     const photo = file.kind === "photo"
     const filename = encodeURIComponent(file.name.toWellFormed()).replace(/['()*]/g, (char) => "%" + char.charCodeAt(0).toString(16))
     return new Response(new Uint8Array(file.bytes), {
@@ -39,7 +37,7 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   try {
     if (request.headers.get("x-extension-request") !== "1") return extensionJson({ error: "Yêu cầu không hợp lệ." }, 403)
-    const { uid } = await extensionUser(request, "update")
+    const { owner } = await extensionWorkspace(request, "update")
     if (Number(request.headers.get("content-length")) > familyFileLimit + 16_384) {
       return extensionJson({ error: "Tệp tối đa 3 MiB." }, 413)
     }
@@ -60,7 +58,7 @@ export async function POST(request: NextRequest) {
     if (!meta.success) return extensionJson({ error: "Tên hoặc ngày hết hạn tài liệu không hợp lệ." }, 400)
     const mime = kind === "photo" ? rasterMime(bytes) : "application/octet-stream"
     if (!mime) return extensionJson({ error: "Ảnh cần có định dạng JPG, PNG hoặc WebP." }, 400)
-    await uploadFamilyFile(uid, { ...meta.data, kind, memberId: memberId.data, name, mime, bytes })
+    await uploadFamilyFile(owner, { ...meta.data, kind, memberId: memberId.data, name, mime, bytes })
     return extensionJson({ saved: true })
   } catch (error) {
     return extensionFailure("upload family file", error)
