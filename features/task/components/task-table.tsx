@@ -36,10 +36,11 @@ function searchText(value: string) {
   return value.toLocaleLowerCase("vi-VN").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d")
 }
 
-export function TaskTable({ workspace, tasks, planning, initialStatus, initialDeadline, initialQuery, onOpen, completion }: {
+export function TaskTable({ workspace, tasks, planning, showAll, initialStatus, initialDeadline, initialQuery, onOpen, completion }: {
   workspace: TaskWorkspace
   tasks: TaskView[]
   planning: boolean
+  showAll: boolean
   initialStatus: string
   initialDeadline: string
   initialQuery: string
@@ -100,7 +101,7 @@ export function TaskTable({ workspace, tasks, planning, initialStatus, initialDe
     }),
   ], [categories, members, onOpen])
   const sorting = useMemo<SortingState>(() => [{ id: sort, desc: sort === "priority" }], [sort])
-  const pageSize = 10
+  const pageSize = showAll ? Math.max(visible.length, 1) : 10
   const pageIndex = Math.min(page, Math.max(0, Math.ceil(visible.length / pageSize) - 1))
   const table = useTable({
     features, data: visible, columns,

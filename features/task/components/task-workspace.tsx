@@ -95,7 +95,7 @@ export function TaskWorkspace({ view, title, section = "Nhiệm vụ - TASK", st
               <WarningSettings key={workspace.warningDays} days={workspace.warningDays} execute={execute} />
             </div>}
             <TaskTable key={JSON.stringify([view, statusFilter, deadlineFilter, searchFilter])} workspace={workspace} tasks={tasks} planning={view === "ke-hoach"}
-              initialStatus={statusFilter} initialDeadline={deadlineFilter} initialQuery={searchFilter} onOpen={openTask}
+              showAll={view === "tat-ca"} initialStatus={statusFilter} initialDeadline={deadlineFilter} initialQuery={searchFilter} onOpen={openTask}
               completion={view === "tat-ca" ? { busy, allowed: allowsUpdate, update: (task, completed) =>
                 void execute({ action: "completion", id: task.id, updatedAt: task.updatedAt, completed }) } : undefined}
             />
