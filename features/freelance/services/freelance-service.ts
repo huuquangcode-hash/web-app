@@ -2,12 +2,12 @@ import "server-only"
 
 import { randomUUID } from "node:crypto"
 
-import { can, type Access } from "@/features/system/data/access"
+import { can, isSystemAdmin, type Access } from "@/features/system/data/access"
 import { logTransaction } from "@/features/system/services/access-store"
 import { getAppFirestore } from "@/lib/firestore-admin"
 import type { FirebaseProfile } from "@/lib/firebase-session"
 
-import { freelanceProjectTarget, freelanceScope, readableFreelanceProjects } from "../data/freelance-access"
+import { canWriteFreelance, freelanceProjectTarget, freelanceScope, readableFreelanceProjects } from "../data/freelance-access"
 import { partnerSharePoints, vietnamDay } from "../data/freelance-calculations"
 import { maxEntryCount, type FreelanceCommand, type FreelanceProject, type FreelanceWorkspace, type ProjectView } from "../data/freelance-schema"
 
@@ -25,9 +25,9 @@ function withPermissions(project: FreelanceProject, access: Access): ProjectView
   const target = freelanceProjectTarget(project.id)
   return {
     ...project,
-    canCreateEntry: can(access, "create", target),
-    canUpdate: can(access, "update", target),
-    canDelete: can(access, "delete", target),
+    canCreateEntry: canWriteFreelance(access, "create", target),
+    canUpdate: canWriteFreelance(access, "update", target),
+    canDelete: canWriteFreelance(access, "delete", target),
   }
 }
 
@@ -41,7 +41,10 @@ export async function getFreelanceWorkspace(access: Access): Promise<FreelanceWo
   const projects = docs.flatMap((doc) => doc.exists
     ? [withPermissions({ ...doc.data(), id: doc.id } as FreelanceProject, access)] : [])
   projects.sort((a, b) => b.createdAt.localeCompare(a.createdAt) || a.id.localeCompare(b.id))
-  return { projects, uid: access.uid, canCreate: can(access, "create", freelanceScope) && readable === null, today: vietnamDay() }
+  return {
+    projects, uid: access.uid, canCreate: canWriteFreelance(access, "create", freelanceScope) && readable === null,
+    showOwnerShare: isSystemAdmin(access), today: vietnamDay(),
+  }
 }
 
 function upsert<T extends { id: string }>(items: T[], input: Omit<T, "id">, id?: string) {
@@ -100,7 +103,7 @@ export async function changeFreelanceProject(user: FirebaseProfile, access: Acce
   const target = creating ? freelanceScope : freelanceProjectTarget(command.projectId)
   const permission = command.action === "delete-project" || command.action === "delete-entry" ? "delete"
     : creating || ("entryId" in command && !command.entryId) ? "create" : "update"
-  if (!can(access, "read", target) || !can(access, permission, target)) {
+  if (!can(access, "read", target) || !canWriteFreelance(access, permission, target)) {
     throw new FreelanceError("Bạn chưa được cấp quyền cho thao tác này.", 403)
   }
   const ref = creating ? projects.doc() : projects.doc(command.projectId)

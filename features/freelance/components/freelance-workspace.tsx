@@ -92,7 +92,8 @@ export function FreelanceWorkspaceView({ view, initialProjectId }: { view: Freel
               <Link href={projectHref(item.id, project.id)} prefetch={false} aria-current={item.id === view ? "page" : undefined}>{item.title}</Link>
             </Button>)}
           </nav>
-          <FreelanceEntries key={project.id} view={view} project={project} today={workspace.today} uid={workspace.uid} busy={busy} execute={execute} />
+          <FreelanceEntries key={project.id} view={view} project={project} today={workspace.today} uid={workspace.uid}
+            showOwnerShare={workspace.showOwnerShare} busy={busy} execute={execute} />
         </> : <Alert>Chưa có dự án để quản lý. <Link className="font-medium underline" href={projectHref("du-an")}>Mở danh sách dự án</Link></Alert>}
     </div>
   )
