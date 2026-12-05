@@ -50,12 +50,15 @@ function StateBadge({ tone, label }: { tone: TaskAppearance; label: string }) {
   )
 }
 
-export function TaskStatusBadge({ status }: { status: TaskStatus }) {
-  return <StateBadge tone={status} label={statuses[status]} />
+export function TaskStatusBadge({ status, progress }: { status: TaskStatus; progress?: number }) {
+  const label = statuses[status]
+  return <StateBadge tone={status} label={progress === undefined ? label : `${label} · ${progress}%`} />
 }
 
-export function TaskDeadlineBadge({ deadline }: { deadline: DeadlineBucket }) {
-  return <StateBadge tone={deadline === "completed" ? "done" : deadline} label={deadlineLabels[deadline]} />
+export function TaskDeadlineBadge({ deadline, days }: { deadline: DeadlineBucket; days?: number }) {
+  const label = days === undefined ? deadlineLabels[deadline]
+    : days === 0 ? "Hôm nay" : days < 0 ? `Quá hạn ${Math.abs(days)} ngày` : `Còn ${days} ngày`
+  return <StateBadge tone={deadline === "completed" ? "done" : deadline} label={label} />
 }
 
 export function PriorityBadge({ priority }: { priority: TaskPriority }) {

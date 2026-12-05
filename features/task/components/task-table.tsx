@@ -12,6 +12,7 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import { cn } from "@/lib/utils"
 
 import { formatDay, isApproaching } from "../data/task-dates"
 import { priorityRank } from "../data/task-lists"
@@ -27,6 +28,9 @@ const features = tableFeatures({
 const column = createColumnHelper<typeof features, TaskView>()
 
 const statusRank = { todo: 0, doing: 1, paused: 2, done: 3 }
+const columnWidths: Record<string, string> = {
+  category: "w-28", assignee: "w-28", start: "w-28", deadline: "w-40", priority: "w-30", status: "w-48",
+}
 
 function searchText(value: string) {
   return value.toLocaleLowerCase("vi-VN").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d")
@@ -67,35 +71,32 @@ export function TaskTable({ workspace, tasks, planning, initialStatus, initialDe
       cell: ({ row }) => <Button
         variant="link"
         title={row.original.title}
-        className="h-auto max-w-64 justify-start overflow-hidden px-0 text-start font-semibold whitespace-normal [display:-webkit-box] [-webkit-box-orient:vertical] [-webkit-line-clamp:2]"
+        className={cn("block h-auto w-full px-0 text-left font-semibold whitespace-normal", row.original.status === "done" && "text-muted-foreground")}
         onClick={() => onOpen(row.original)}
-      >{row.original.title}</Button>,
+      ><span className="line-clamp-2 wrap-anywhere">{row.original.title}</span></Button>,
     }),
     column.display({ id: "category", header: "Danh mục", cell: ({ row }) => categories.get(row.original.categoryId) ?? "—" }),
     column.display({ id: "assignee", header: "Người thực hiện", cell: ({ row }) => members.get(row.original.assigneeId) ?? "Bản thân" }),
     column.accessor((task): unknown => task.startDate || "9999-12-31", {
       id: "start", sortFn: "basic", header: "Bắt đầu", cell: ({ row }) => formatDay(row.original.startDate),
     }),
-    column.accessor((task): unknown => task.deadline || "9999-12-31", {
-      id: "deadline", sortFn: "basic", header: "Deadline", cell: ({ row }) => (
-        <div className="flex flex-col gap-1">
-          <span>{formatDay(row.original.deadline)}</span>
-          {row.original.status !== "done" && row.original.deadlineBucket !== "later" && (
-            <TaskDeadlineBadge deadline={row.original.deadlineBucket} />
-          )}
+    column.accessor((task): unknown => `${task.status === "done" ? 1 : 0}${task.deadline || "9999-12-31"}`, {
+      id: "deadline", sortFn: "basic", header: "Deadline", cell: ({ row }) => {
+        const { deadline, deadlineBucket, daysUntilDeadline, status } = row.original
+        const showBadge = status !== "done" && daysUntilDeadline !== null &&
+          (deadlineBucket === "overdue" || deadlineBucket === "today" || deadlineBucket === "soon" || deadlineBucket === "week")
+        return <div className="flex flex-col gap-1 tabular-nums">
+          <span>{formatDay(deadline)}</span>
+          {showBadge && <TaskDeadlineBadge deadline={deadlineBucket} days={daysUntilDeadline} />}
         </div>
-      ),
+      },
     }),
     column.accessor((task): unknown => priorityRank[task.priority], {
       id: "priority", sortFn: "basic", header: "Ưu tiên", cell: ({ row }) => <PriorityBadge priority={row.original.priority} />,
     }),
     column.accessor((task): unknown => statusRank[task.status], {
-      id: "status", sortFn: "basic", header: "Trạng thái", cell: ({ row }) => (
-        <div className="space-y-1">
-          <TaskStatusBadge status={row.original.status} />
-          <p className="text-xs text-muted-foreground">{row.original.progress}%</p>
-        </div>
-      ),
+      id: "status", sortFn: "basic", header: "Trạng thái", cell: ({ row }) =>
+        <TaskStatusBadge status={row.original.status} progress={row.original.progress} />,
     }),
   ], [categories, members, onOpen])
   const sorting = useMemo<SortingState>(() => [{ id: sort, desc: sort === "priority" }], [sort])
@@ -114,8 +115,8 @@ export function TaskTable({ workspace, tasks, planning, initialStatus, initialDe
   }
 
   return (
-    <div className="space-y-3">
-      <div className="flex flex-wrap items-center gap-2">
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-2">
+      <div className="flex min-w-0 shrink-0 flex-wrap items-center gap-2">
         <div className="relative w-full sm:w-60">
           <SearchIcon aria-hidden="true" className="pointer-events-none absolute top-2 left-2.5 size-4 text-muted-foreground" />
           <Input aria-label="Tìm công việc" placeholder="Tìm công việc" className="pl-8" value={query} onChange={(e) => changeFilter(setQuery, e.target.value)} />
@@ -141,20 +142,26 @@ export function TaskTable({ workspace, tasks, planning, initialStatus, initialDe
           <NativeSelectOption value="start">Theo ngày bắt đầu</NativeSelectOption>
         </NativeSelect>
       </div>
-      <div className="overflow-hidden rounded-xl border bg-card">
-        <div className="overflow-x-auto">
-          <Table aria-label="Danh sách công việc" className={completion ? "min-w-[1150px] table-fixed" : "min-w-[1050px] table-fixed"}>
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-xl border bg-card">
+        <Table aria-label="Danh sách công việc" scrollRegion="Danh sách công việc" className={cn("table-fixed", completion ? "min-w-[1100px]" : "min-w-[1012px]")}>
+          <colgroup>
+            <col className="w-10" />
+            {table.getAllLeafColumns().map(({ id }) => <col key={id} className={columnWidths[id]} />)}
+            {completion && <col className="w-22" />}
+          </colgroup>
           <TableHeader>
             {table.getHeaderGroups().map((group) => <TableRow key={group.id}>
-              <TableHead className="w-14 text-center" aria-label="Số thứ tự">STT</TableHead>
-              {group.headers.map((header) => <TableHead key={header.id}><FlexRender header={header} /></TableHead>)}
-              {completion && <TableHead className="w-28 text-center">Hoàn thành</TableHead>}
+              <TableHead className="px-1 text-center" aria-label="Số thứ tự">STT</TableHead>
+              {group.headers.map((header) => <TableHead key={header.id} className="whitespace-normal"><FlexRender header={header} /></TableHead>)}
+              {completion && <TableHead className="px-1 text-center whitespace-normal">Hoàn thành</TableHead>}
             </TableRow>)}
           </TableHeader>
           <TableBody>
-            {table.getRowModel().rows.map((row, index) => <TableRow key={row.id}>
-              <TableCell className="text-center tabular-nums text-muted-foreground">{pageIndex * pageSize + index + 1}</TableCell>
-              {row.getAllCells().map((cell) => <TableCell key={cell.id}><FlexRender cell={cell} /></TableCell>)}
+            {table.getRowModel().rows.map((row, index) => <TableRow key={row.id} className={cn(row.original.status === "done" && "text-muted-foreground")}>
+              <TableCell className="px-1 text-center tabular-nums text-muted-foreground">{pageIndex * pageSize + index + 1}</TableCell>
+              {row.getAllCells().map((cell) => <TableCell key={cell.id} className={cn(
+                (cell.column.id === "category" || cell.column.id === "assignee") && "whitespace-normal wrap-anywhere",
+              )}><FlexRender cell={cell} /></TableCell>)}
               {completion && (
                 <TableCell className="px-0 align-middle">
                   <div className="flex items-center justify-center">
@@ -170,10 +177,9 @@ export function TaskTable({ workspace, tasks, planning, initialStatus, initialDe
             </TableRow>)}
             {!visible.length && <TableRow><TableCell colSpan={columns.length + (completion ? 2 : 1)} className="h-24 text-center text-muted-foreground">Chưa có công việc phù hợp.</TableCell></TableRow>}
           </TableBody>
-          </Table>
-        </div>
+        </Table>
       </div>
-      <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground">
         <p>{visible.length} công việc</p>
         {table.getPageCount() > 1 && <div className="flex items-center gap-2">
           <Button variant="outline" size="sm" disabled={!table.getCanPreviousPage()} onClick={() => setPage(pageIndex - 1)}>Trước</Button>
