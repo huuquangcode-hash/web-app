@@ -36,8 +36,8 @@ export function WorkspaceTable<T extends { id: string }>({ data, columns, label,
             <col style={{ width: layout.numberWidth }} />
             {table.getAllLeafColumns().map(({ id }) => <col key={id} style={{ width: layout.columnWidths[id] }} />)}
           </colgroup>}
-          <TableHeader className={stickyHeader ? "sticky top-0 z-10 bg-card" : undefined}>
-            {table.getHeaderGroups().map((group) => <TableRow key={group.id} className="bg-muted/50">
+          <TableHeader>
+            {table.getHeaderGroups().map((group) => <TableRow key={group.id}>
               <TableHead className={compact ? "w-8 px-1 text-center" : "w-12 text-center"} aria-label="Số thứ tự">STT</TableHead>
               {group.headers.map((header) => (
                 <TableHead key={header.id} className={cn(

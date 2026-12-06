@@ -1,7 +1,11 @@
-import { can, type Access } from "@/features/system/data/access"
+import { can, isSystemAdmin, type Access, type Target } from "@/features/system/data/access"
 
 export const freelanceScope = { scope: "freelance" } as const
 export const freelanceProjectTarget = (project: string) => ({ ...freelanceScope, project })
+
+export function canWriteFreelance(access: Access, permission: "create" | "update" | "delete", target: Target) {
+  return !isSystemAdmin(access) && can(access, permission, target)
+}
 
 // A project is the access boundary for its finances and related entries.
 export function readableFreelanceProjects(access: Access): string[] | null {

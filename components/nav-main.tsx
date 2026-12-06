@@ -30,7 +30,7 @@ import {
   SidebarMenuSubItem,
   useSidebar,
 } from "@/components/ui/sidebar"
-import { dashboardHref, dashboardNavigation } from "@/lib/dashboard-navigation"
+import { dashboardHref, dashboardLocation, dashboardNavigation, type DashboardSectionId } from "@/lib/dashboard-navigation"
 import { cn } from "@/lib/utils"
 import { taskAppearance } from "@/features/task/components/task-badges"
 import { useTaskWorkspace } from "@/features/task/components/task-workspace-provider"
@@ -38,35 +38,36 @@ import { matchesTaskList } from "@/features/task/data/task-lists"
 import type { DashboardLinks } from "@/features/system/services/access-store"
 
 const sectionIcons = {
-  "tong-quan": LayoutDashboardIcon,
-  personal: HouseIcon,
-  task: ListTodoIcon,
-  company: BriefcaseBusinessIcon,
-  freelance: PencilRulerIcon,
-  "tien-ich": PuzzleIcon,
-  "quan-tri": SettingsIcon,
-}
+  "tong-quan": { icon: LayoutDashboardIcon, tone: "text-status-blue-foreground" },
+  personal: { icon: HouseIcon, tone: "text-status-green-foreground" },
+  task: { icon: ListTodoIcon, tone: "text-status-teal-foreground" },
+  company: { icon: BriefcaseBusinessIcon, tone: "text-status-orange-foreground" },
+  freelance: { icon: PencilRulerIcon, tone: "text-status-purple-foreground" },
+  "tien-ich": { icon: PuzzleIcon, tone: "text-status-red-foreground" },
+  "quan-tri": { icon: SettingsIcon, tone: "text-status-neutral-foreground" },
+} satisfies Record<DashboardSectionId, { icon: typeof HouseIcon; tone: string }>
+
+const activeIndicator = "relative data-[active=true]:before:pointer-events-none data-[active=true]:before:absolute data-[active=true]:before:inset-y-1 data-[active=true]:before:start-0 data-[active=true]:before:w-0.5 data-[active=true]:before:rounded-full data-[active=true]:before:bg-sidebar-primary"
 
 const taskCountTones = {
-  "tat-ca": "doing",
-  "sap-toi": "soon",
+  "tat-ca": "total",
+  cho: "todo",
+  "dang-lam": "doing",
   "qua-han": "overdue",
   "hoan-thanh": "done",
-  "ke-hoach": "week",
 } as const
 
 export function NavMain({ links }: { links: DashboardLinks }) {
   const pathname = usePathname()
   const { isMobile, setOpen, setOpenMobile, state } = useSidebar()
-  const activeSection = pathname === "/dashboard" ? "tong-quan" : pathname.split("/")[2]
+  const { section: activeSection, item: activeItem } = dashboardLocation(pathname)
   const [selection, setSelection] = useState<{ pathname: string; section: string | null }>()
-  const expandedSection = selection?.pathname === pathname ? selection.section : activeSection
+  const expandedSection = selection?.pathname === pathname ? selection.section : activeSection?.id
   const { workspace, showSidebarCounts } = useTaskWorkspace()
   const taskCounts = useMemo(() => {
     return new Map(workspace ? Object.entries(taskCountTones).map(([view, color]) => [
       view, {
-        count: (view === "ke-hoach" ? workspace.sharedOverview?.upcomingCount : undefined) ??
-          workspace.tasks.filter((task) => matchesTaskList(task, view, workspace)).length,
+        count: workspace.tasks.filter((task) => matchesTaskList(task, view)).length,
         tone: taskAppearance[color],
       },
     ] as const) : [])
@@ -85,7 +86,7 @@ export function NavMain({ links }: { links: DashboardLinks }) {
               return links.scopes.includes(section.id)
             })
             if (!items.length) return null
-            const Icon = sectionIcons[section.id]
+            const { icon: Icon, tone } = sectionIcons[section.id]
 
             return (
               <Collapsible
@@ -104,26 +105,26 @@ export function NavMain({ links }: { links: DashboardLinks }) {
                   <CollapsibleTrigger asChild>
                     <SidebarMenuButton
                       tooltip={section.title}
-                      isActive={activeSection === section.id}
-                      className="h-auto min-h-9"
+                      isActive={activeSection?.id === section.id}
+                      className={cn("h-auto min-h-9", activeIndicator)}
                     >
-                      <Icon aria-hidden="true" />
+                      <Icon aria-hidden="true" className={tone} />
                       <span className="flex-1 text-xs leading-tight font-semibold uppercase">
                         {section.title}
                       </span>
-                      <ChevronRightIcon aria-hidden="true" className="ml-auto transition-transform duration-200 group-data-[state=open]/collapsible:rotate-90" />
+                      <ChevronRightIcon aria-hidden="true" className="ml-auto motion-safe:transition-transform motion-safe:duration-200 group-data-[state=open]/collapsible:rotate-90" />
                     </SidebarMenuButton>
                   </CollapsibleTrigger>
                   <CollapsibleContent>
                     <SidebarMenuSub className="mt-1 gap-0.5">
                       {items.map((item) => {
                         const href = dashboardHref(section.id, item.id)
-                        const current = pathname === href
+                        const current = activeSection?.id === section.id && activeItem?.id === item.id
                         const indicator = section.id === "task" ? taskCounts.get(item.id) : undefined
 
                         return (
                           <SidebarMenuSubItem key={item.id}>
-                            <SidebarMenuSubButton asChild isActive={current} className="h-auto min-h-7 py-1">
+                            <SidebarMenuSubButton asChild isActive={current} className={cn("h-auto min-h-7 py-1", activeIndicator)}>
                               <Link
                                 href={href}
                                 aria-current={current ? "page" : undefined}

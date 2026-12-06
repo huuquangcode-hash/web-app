@@ -2,16 +2,16 @@ import { connection, type NextRequest } from "next/server"
 
 import { documentId } from "@/features/extension/data/extension-schema"
 import { streamMindMapFile } from "@/features/extension/data/mind-map-file"
-import { extensionFailure, extensionJson, extensionUser } from "@/features/extension/services/extension-request"
+import { extensionFailure, extensionJson, extensionWorkspace } from "@/features/extension/services/extension-request"
 import { readMindMap } from "@/features/extension/services/mind-map-store"
 
 export async function GET(request: NextRequest) {
   await connection()
   try {
-    const { uid } = await extensionUser(request, "export")
+    const { owner } = await extensionWorkspace(request, "export")
     const id = documentId.safeParse(request.nextUrl.searchParams.get("id"))
     if (!id.success) return extensionJson({ error: "Mã sơ đồ không hợp lệ." }, 400)
-    const map = await readMindMap(uid, id.data)
+    const map = await readMindMap(owner, id.data)
     const title = map.title.replace(/[\u0000-\u001f\\/:*?"<>|]/g, " ").trim() || "So do tu duy"
     const filename = encodeURIComponent(`${title.toWellFormed()}.mindmap`).replace(/['()*]/g, (char) => `%${char.charCodeAt(0).toString(16)}`)
     return new Response(streamMindMapFile(map), {

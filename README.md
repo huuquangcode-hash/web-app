@@ -44,6 +44,8 @@ Mỗi nhóm có `data/` cho cấu hình và dữ liệu, `components/` cho giao 
 
 Mục **Tài khoản** ghi nhận trực tuyến từ tín hiệu định kỳ của trang dashboard trong 90 giây gần nhất. Đăng xuất xóa tín hiệu của phiên hiện tại. Xóa tài khoản trên giao diện là xóa mềm, giữ UID và dữ liệu để phục hồi. Thành viên đặt mật khẩu qua liên kết tự phục vụ trên trang đăng nhập.
 
+Để dùng nút **Xóa vĩnh viễn**, thêm `firebaseauth.users.delete` vào vai trò IAM của service account. Chỉ Super Admin có thể xóa vĩnh viễn tài khoản đã xóa mềm. Thao tác xóa danh tính đăng nhập Firebase và bỏ quyền truy cập, giữ dữ liệu công việc và nhật ký kiểm toán.
+
 ### Cấu hình dữ liệu thật
 
 1. Trong Firebase Console của `web-app-8d1b9`, mở **Firestore Database** và tạo database `(default)` ở chế độ Standard / Firestore Native nếu chưa có.

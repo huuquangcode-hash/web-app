@@ -109,4 +109,4 @@ export type FreelanceProject = ProjectInput & {
   submissions: Submission[]
 }
 export type ProjectView = FreelanceProject & { canCreateEntry: boolean; canUpdate: boolean; canDelete: boolean }
-export type FreelanceWorkspace = { uid: string; canCreate: boolean; today: string; projects: ProjectView[] }
+export type FreelanceWorkspace = { uid: string; canCreate: boolean; showOwnerShare: boolean; today: string; projects: ProjectView[] }

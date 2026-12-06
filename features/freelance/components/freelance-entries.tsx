@@ -67,12 +67,12 @@ const paymentColumn = createColumnHelper<typeof workspaceTableFeatures, Payment>
 const submissionColumn = createColumnHelper<typeof workspaceTableFeatures, Submission>()
 const byDay = (a: string, b: string) => (a || "9999-99-99").localeCompare(b || "9999-99-99")
 
-export function FreelanceEntries({ view, project, today, uid, busy, execute }: {
-  view: Exclude<FreelanceView, "du-an" | "tong-quan">; project: ProjectView; today: string; uid: string; busy: boolean; execute: ExecuteFreelance
+export function FreelanceEntries({ view, project, today, uid, showOwnerShare, busy, execute }: {
+  view: Exclude<FreelanceView, "du-an" | "tong-quan">; project: ProjectView; today: string; uid: string; showOwnerShare: boolean; busy: boolean; execute: ExecuteFreelance
 }) {
   const finance = projectFinance(project)
   const own = project.ownerUid === uid
-  const shareOwner = own ? "của tôi" : `của ${project.ownerName}`
+  const shareOwner = showOwnerShare ? "của chủ dự án" : own ? "của tôi" : `của ${project.ownerName}`
   const common = { project, today, busy, execute }
   const target = { projectId: project.id, revision: project.revision }
   let summary: ReactNode

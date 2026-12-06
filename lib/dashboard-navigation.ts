@@ -23,3 +23,11 @@ export function dashboardHref(section: string, item: string) {
     ? "/dashboard"
     : `/dashboard/${section}/${item}`
 }
+
+export function dashboardLocation(pathname: string) {
+  const [, , sectionId, itemId] = pathname.split("/")
+  const section = dashboardNavigation.find(({ id }) =>
+    id === (sectionId || "tong-quan"))
+  const item = section?.items.find(({ id }) => id === (sectionId ? itemId : "lich-cong-viec"))
+  return { section, item }
+}

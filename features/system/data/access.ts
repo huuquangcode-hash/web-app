@@ -72,6 +72,18 @@ export function can(access: Access, permission: Permission, target: Target) {
   )
 }
 
+export function isSystemReadOnly(access: Access) {
+  return !access.superAdmin && can(access, "read", { scope: "system" }) &&
+    access.grants.every(({ scope, role }) =>
+      (scope !== "system" && scope !== "personal") || role.permissions.every((permission) => permission === "read"))
+}
+
+export function isSystemAdmin(access: Access) {
+  return !access.superAdmin && access.state === "active" && access.grants.some(({ scope, project, record, role }) =>
+    scope === "system" && !project && !record && !role.retired && role.name.trim().toLowerCase() === "admin" &&
+    role.permissions.includes("read") && role.permissions.includes("accounts.manage"))
+}
+
 export function hasSystemItem(access: Access, item: string) {
   const entry = systemItems[item as keyof typeof systemItems]
   if (!entry) return false
@@ -125,6 +137,7 @@ export const adminCommand = z.discriminatedUnion("action", [
   accountInput.extend({ action: z.literal("create-account") }),
   z.object({ action: z.literal("edit-account"), uid: key, name }),
   z.object({ action: z.literal("account-state"), uid: key, state: z.enum(["locked", "deleted", "restore"]) }),
+  z.object({ action: z.literal("purge-account"), uid: key }),
   roleInput.extend({ action: z.literal("save-role"), id: key.optional() }),
   z.object({ action: z.literal("retire-role"), id: key }),
   z.object({ action: z.literal("delete-role"), id: key }),
@@ -138,7 +151,7 @@ export type AdminCommand = z.infer<typeof adminCommand>
 export type Settings = z.infer<typeof settingsInput>
 export type AccountRow = {
   uid: string; name: string; email: string; createdAt: string; lastLogin: string; online: boolean
-  state: Access["state"]; superAdmin: boolean; protected: boolean; grants: Grant[]
+  state: Access["state"]; superAdmin: boolean; protected: boolean; purgePending: boolean; grants: Grant[]
 }
 export type AuditRow = {
   id: string; at: string; actor: string; action: string; subject: string; target: Target

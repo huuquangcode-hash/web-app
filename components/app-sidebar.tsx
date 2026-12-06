@@ -29,7 +29,7 @@ export function AppSidebar({
 
   return (
     <Sidebar collapsible="icon" {...props}>
-      <SidebarHeader>
+      <SidebarHeader className="shrink-0 border-b border-sidebar-border">
         <SidebarMenu>
           <SidebarMenuItem>
             <SidebarMenuButton asChild size="lg" tooltip={workspaceName}>
@@ -48,7 +48,7 @@ export function AppSidebar({
       <SidebarContent>
         <NavMain links={links} />
       </SidebarContent>
-      <SidebarFooter>
+      <SidebarFooter className="shrink-0 border-t border-sidebar-border">
         <NavUser user={user} showNotifications={links.task} />
       </SidebarFooter>
       <SidebarRail />

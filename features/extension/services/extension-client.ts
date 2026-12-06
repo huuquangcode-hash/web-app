@@ -13,9 +13,4 @@ export async function extensionFetch<T>(path: string, options?: { body?: object;
   return result
 }
 
-const dateTime = new Intl.DateTimeFormat("vi-VN", { dateStyle: "short", timeStyle: "short", timeZone: "Asia/Ho_Chi_Minh" })
-
-export function extensionDate(value?: string | null) {
-  const timestamp = value ? Date.parse(value) : NaN
-  return Number.isFinite(timestamp) ? dateTime.format(timestamp) : "—"
-}
+export { formatVietnamDateTime as extensionDate } from "@/lib/date-format"

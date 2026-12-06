@@ -1,8 +1,8 @@
 import type { NextRequest } from "next/server"
 
-import { can, type Access, type Permission } from "@/features/system/data/access"
-import { getAccess, writeAudit } from "@/features/system/services/access-store"
-import { canReadSharedTaskOverview, taskRecordFilter, taskScope as personal } from "@/features/task/data/task-access"
+import { can, isSystemReadOnly, type Access, type Permission } from "@/features/system/data/access"
+import { getAccess, personalWorkspaceTarget, writeAudit } from "@/features/system/services/access-store"
+import { taskRecordFilter, taskScope as personal } from "@/features/task/data/task-access"
 import { isValidTaskUpload, maxUploadBytes, taskCommandSchema, taskUploadLimitMessage } from "@/features/task/data/task-commands"
 import { taskError, taskFirestoreError, taskRequestUser } from "@/features/task/services/task-request"
 import { addTaskOption, copyTask, deleteTask, deleteTaskCategory, getTaskWorkspace, markTaskNotifications, purgeTask, renameTaskCategory, restoreTask, saveTask, setTaskCompleted, setTaskWarningDays } from "@/features/task/services/task-store"
@@ -18,11 +18,12 @@ async function denied(uid: string, action: string, subject = "") {
 }
 
 function loadWorkspace(access: Access, read: ReturnType<typeof taskRecordFilter>) {
-  return getTaskWorkspace(access.uid, new Date(), {
+  const { owner, readOnly } = personalWorkspaceTarget(access)
+  return getTaskWorkspace(owner, new Date(), {
     read,
-    restore: taskRecordFilter(access, "restore"),
-    purge: taskRecordFilter(access, "delete.permanent"),
-    sharedOverviewOwner: canReadSharedTaskOverview(access) ? process.env.FIREBASE_SUPER_ADMIN_UID : undefined,
+    restore: readOnly ? [] : taskRecordFilter(access, "restore"),
+    purge: readOnly ? [] : taskRecordFilter(access, "delete.permanent"),
+    readOnly,
   })
 }
 
@@ -81,49 +82,50 @@ export async function POST(request: NextRequest) {
     const record = command.action === "save" ? command.current?.id : "id" in command ? command.id : undefined
     const recordAction = command.action === "save" || ["delete", "restore", "purge", "copy", "completion"].includes(command.action)
     const target = record && recordAction ? { ...personal, record } : personal
-    if (!can(access, "read", target) || !can(access, permission, target) ||
+    if (isSystemReadOnly(access) || !can(access, "read", target) || !can(access, permission, target) ||
       (command.action === "copy" && !can(access, "create", personal)) ||
       (command.action === "save" && command.removed.length > 0 && !can(access, "delete.permanent", target))) {
       return denied(user.uid, command.action, record)
     }
+    const { owner } = personalWorkspaceTarget(access)
     switch (command.action) {
       case "save": {
         const uploads = await Promise.all(files.map(async (file) => ({
           name: file.name.replace(/[\r\n\x00-\x1f]/g, "_").slice(0, 180) || "tep-dinh-kem",
           bytes: new Uint8Array(await file.arrayBuffer()),
         })))
-        taskId = await saveTask(user, command.input, uploads, command.removed, command.current?.id, command.current?.updatedAt)
+        taskId = await saveTask(owner, user, command.input, uploads, command.removed, command.current?.id, command.current?.updatedAt)
         break
       }
       case "delete":
-        await deleteTask(user.uid, command.id, command.updatedAt)
+        await deleteTask(owner, command.id, command.updatedAt, user.uid)
         break
       case "restore":
-        await restoreTask(user.uid, command.id)
+        await restoreTask(owner, command.id, user.uid)
         break
       case "purge":
-        await purgeTask(user.uid, command.id, command.deletedAt)
+        await purgeTask(owner, command.id, command.deletedAt, user.uid)
         break
       case "copy":
-        taskId = await copyTask(user, command.id)
+        taskId = await copyTask(owner, user, command.id)
         break
       case "completion":
-        await setTaskCompleted(user.uid, command.id, command.updatedAt, command.completed)
+        await setTaskCompleted(owner, command.id, command.updatedAt, command.completed)
         break
       case "option":
-        await addTaskOption(user.uid, command.kind, command.name)
+        await addTaskOption(owner, command.kind, command.name)
         break
       case "rename-category":
-        await renameTaskCategory(user.uid, command.id, command.name)
+        await renameTaskCategory(owner, command.id, command.name)
         break
       case "delete-category":
-        await deleteTaskCategory(user.uid, command.id)
+        await deleteTaskCategory(owner, command.id)
         break
       case "settings":
-        await setTaskWarningDays(user.uid, command.days)
+        await setTaskWarningDays(owner, command.days, user.uid)
         break
       case "read":
-        await markTaskNotifications(user.uid, command.id)
+        await markTaskNotifications(owner, command.id)
         break
     }
     return Response.json({ taskId, workspace: await loadWorkspace(access, read) }, { headers: { "Cache-Control": "no-store" } })

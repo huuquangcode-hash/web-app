@@ -15,17 +15,17 @@ import { sourceTypes, type FreelanceProject, type Payment } from "../data/freela
 
 export function StatusBadge({ children, tone = "muted" }: { children: ReactNode; tone?: "muted" | "green" | "amber" | "red" | "blue" }) {
   const colors = {
-    muted: "",
-    green: "border-transparent bg-emerald-500/15 text-emerald-800 dark:text-emerald-300",
-    amber: "border-transparent bg-amber-500/20 text-amber-900 dark:text-amber-300",
-    red: "border-transparent bg-red-500/15 text-red-800 dark:text-red-300",
-    blue: "border-transparent bg-blue-500/15 text-blue-800 dark:text-blue-300",
+    muted: "bg-status-neutral text-status-neutral-foreground",
+    green: "bg-status-green text-status-green-foreground",
+    amber: "bg-status-orange text-status-orange-foreground",
+    red: "bg-status-red text-status-red-foreground",
+    blue: "bg-status-blue text-status-blue-foreground",
   }
-  return <Badge variant="outline" className={colors[tone]}>{children}</Badge>
+  return <Badge variant="secondary" className={colors[tone]}>{children}</Badge>
 }
 
-export function Metric({ label, children, detail, className, personal }: {
-  label: string; children: ReactNode; detail?: string; className?: string; personal?: string
+export function Metric({ label, children, detail, className, personal, personalLabel = "Phần của tôi" }: {
+  label: string; children: ReactNode; detail?: string; className?: string; personal?: string; personalLabel?: string
 }) {
   return <Card size="sm">
     <CardHeader><CardTitle className="text-sm font-normal text-muted-foreground">{label}</CardTitle></CardHeader>
@@ -34,7 +34,7 @@ export function Metric({ label, children, detail, className, personal }: {
         {personal !== undefined && <span className="sr-only">Toàn đội </span>}{children}
       </p>
       {personal !== undefined && <p className="text-sm font-medium text-red-700 tabular-nums dark:text-red-300">
-        <span className="sr-only">Phần của tôi </span>{personal}
+        <span className="sr-only">{personalLabel} </span>{personal}
       </p>}
       {detail && <p className="mt-1 text-xs text-muted-foreground">{detail}</p>}
     </CardContent>

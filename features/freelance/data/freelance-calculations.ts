@@ -50,13 +50,13 @@ export function projectFinance(project: FreelanceProject) {
   return { share, personalTotal, received, personalReceived, outstanding: project.amount - received, personalOutstanding: personalTotal - personalReceived }
 }
 
-export function portfolioFinance(projects: FreelanceProject[], uid: string) {
+export function portfolioFinance(projects: FreelanceProject[], uid?: string) {
   return projects.reduce((totals, project) => {
     const finance = projectFinance(project)
     totals.team.agreed += project.amount
     totals.team.received += finance.received
     totals.team.outstanding += finance.outstanding
-    if (project.ownerUid === uid) {
+    if (uid === undefined || project.ownerUid === uid) {
       totals.personal.agreed += finance.personalTotal
       totals.personal.received += finance.personalReceived
       totals.personal.outstanding += finance.personalOutstanding

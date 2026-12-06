@@ -26,10 +26,10 @@ export function projectHref(view: FreelanceView, id?: string) {
 const projectColumn = createColumnHelper<typeof workspaceTableFeatures, ProjectView>()
 const submissionColumn = createColumnHelper<typeof workspaceTableFeatures, Submission & { project: ProjectView }>()
 
-function MoneyPair({ team, personal }: { team?: number; personal?: number }) {
+function MoneyPair({ team, personal, personalLabel }: { team?: number; personal?: number; personalLabel: string }) {
   return <div className="text-right text-xs leading-normal tabular-nums">
     <p className="font-medium"><span className="sr-only">Toàn đội </span>{team === undefined ? "—" : formatDong(team)}</p>
-    <p className="text-red-700 dark:text-red-300"><span className="sr-only">Phần của tôi </span>{personal === undefined ? "—" : formatDong(personal)}</p>
+    <p className="text-red-700 dark:text-red-300"><span className="sr-only">{personalLabel} </span>{personal === undefined ? "—" : formatDong(personal)}</p>
   </div>
 }
 
@@ -50,10 +50,13 @@ export function FreelanceProjects({ workspace, overview, busy, execute }: {
   const [editing, edit] = useState<ProjectView | null>()
   const [query, setQuery] = useState("")
   const [status, setStatus] = useState("")
-  const { projects, today } = workspace
+  const { projects, today, uid, showOwnerShare } = workspace
+  const personalLabel = showOwnerShare ? "Phần của chủ dự án" : "Phần của tôi"
+  const canShowShare = (project: ProjectView) => showOwnerShare || project.ownerUid === uid
+  const shareLegend = <p className="text-xs text-muted-foreground">Số tiền đã gồm VAT. Dòng trên là toàn đội. <span className="font-medium text-red-700 dark:text-red-300">{personalLabel}</span> ở dòng dưới.</p>
   const pending = projects.flatMap((project) => project.submissions
     .filter((item) => item.status === "planned").map((item) => ({ ...item, project }))).sort((a, b) => a.due.localeCompare(b.due))
-  const { team, personal } = portfolioFinance(projects, workspace.uid)
+  const { team, personal } = portfolioFinance(projects, showOwnerShare ? undefined : uid)
   const projectRows = new Map(projects.map((project) => [project.id, {
     finance: projectFinance(project), stages: paymentStages(project.payments),
   }]))
@@ -80,8 +83,8 @@ export function FreelanceProjects({ workspace, overview, busy, execute }: {
         ].filter(Boolean).join(" · ")
         return <Link href={projectHref("thu-tien-cong-no", project.id)} prefetch={false} title={description} className="block rounded-sm hover:underline">
           <span className="sr-only">{description}</span>
-          <MoneyPair team={amounts.team} personal={project.ownerUid === workspace.uid ? amounts.personal : undefined} />
-          <p className="text-right text-[0.65rem] leading-tight text-muted-foreground">
+          <MoneyPair team={amounts.team} personalLabel={personalLabel} personal={canShowShare(project) ? amounts.personal : undefined} />
+          <p className="text-right text-xs leading-tight text-muted-foreground">
             {typeCodes.size > 1 && `${stage.code} · `}{status}
           </p>
         </Link>
@@ -90,7 +93,7 @@ export function FreelanceProjects({ workspace, overview, busy, execute }: {
   })
   const financialColumnWidth = 128
   const columnWidths = {
-    discipline: 74, status: 82, counterparty: 106,
+    discipline: 74, status: 124, counterparty: 106,
     amount: financialColumnWidth, received: financialColumnWidth, outstanding: financialColumnWidth, actions: financialColumnWidth,
     ...Object.fromEntries(stageIds.map((id) => [id, financialColumnWidth] as const)),
   }
@@ -107,9 +110,9 @@ export function FreelanceProjects({ workspace, overview, busy, execute }: {
       {item.description && <p className="text-xs text-muted-foreground">{item.description}</p>}
     </div> }),
     projectColumn.display({ id: "discipline", header: "Lĩnh vực", cell: ({ row }) => <span className="text-xs">{disciplines[row.original.discipline]}</span> }),
-    projectColumn.display({ id: "status", header: "Trạng thái", cell: ({ row: { original: item } }) => <span className="[&_[data-slot=badge]]:h-auto [&_[data-slot=badge]]:py-0.5 [&_[data-slot=badge]]:leading-tight [&_[data-slot=badge]]:whitespace-normal">
+    projectColumn.display({ id: "status", header: "Trạng thái", cell: ({ row: { original: item } }) => (
       <StatusBadge tone={item.status === "done" ? "green" : item.status === "active" ? "blue" : item.status === "paused" ? "amber" : "muted"}>{projectStatuses[item.status]}</StatusBadge>
-    </span> }),
+    ) }),
     projectColumn.display({ id: "counterparty", header: "CĐT / Thầu chính", cell: ({ row: { original: item } }) => <div className="text-xs wrap-anywhere">
       <p>{item.investor || "—"}</p>{item.contractor && <p className="text-muted-foreground">{item.contractor}</p>}
     </div> }),
@@ -117,11 +120,11 @@ export function FreelanceProjects({ workspace, overview, busy, execute }: {
     ...stageColumns,
     projectColumn.display({ id: "received", header: "Đã nhận", cell: ({ row: { original: item } }) => {
       const { received, personalReceived } = projectRows.get(item.id)!.finance
-      return <MoneyPair team={received} personal={item.ownerUid === workspace.uid ? personalReceived : undefined} />
+      return <MoneyPair team={received} personalLabel={personalLabel} personal={canShowShare(item) ? personalReceived : undefined} />
     } }),
     projectColumn.display({ id: "outstanding", header: "Còn lại", cell: ({ row: { original: item } }) => {
       const { outstanding, personalOutstanding } = projectRows.get(item.id)!.finance
-      return <MoneyPair team={outstanding} personal={item.ownerUid === workspace.uid ? personalOutstanding : undefined} />
+      return <MoneyPair team={outstanding} personalLabel={personalLabel} personal={canShowShare(item) ? personalOutstanding : undefined} />
     } }),
     projectColumn.display({ id: "actions", header: "Tác vụ", cell: ({ row: { original: item } }) => <div className="flex justify-center gap-1">
       <Button variant="outline" size="icon-sm" asChild><Link href={projectHref("tien-do-thiet-ke", item.id)} prefetch={false} title="Mở dự án"><ArrowRightIcon /><span className="sr-only">Mở dự án</span></Link></Button>
@@ -140,12 +143,12 @@ export function FreelanceProjects({ workspace, overview, busy, execute }: {
       </DashboardPageActions>}
       {overview && <section aria-labelledby="freelance-summary" className="space-y-2">
         <h2 id="freelance-summary" className="font-semibold">Thống kê dự án</h2>
-        <p className="text-xs text-muted-foreground">Số tiền đã gồm VAT. Dòng trên là toàn đội, <span className="font-medium text-red-700 dark:text-red-300">dòng đỏ</span> là phần của tôi.</p>
+        {shareLegend}
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           <Metric label="Dự án tham gia" detail={`${projects.filter(({ status }) => status === "active").length} đang thực hiện`}>{projects.length}</Metric>
-          <Metric label="Giá trị thỏa thuận" personal={formatDong(personal.agreed)}>{formatDong(team.agreed)}</Metric>
-          <Metric label="Đã nhận" personal={formatDong(personal.received)}>{formatDong(team.received)}</Metric>
-          <Metric label="Còn lại" personal={formatDong(personal.outstanding)}>{formatDong(team.outstanding)}</Metric>
+          <Metric label="Giá trị thỏa thuận" personalLabel={personalLabel} personal={formatDong(personal.agreed)}>{formatDong(team.agreed)}</Metric>
+          <Metric label="Đã nhận" personalLabel={personalLabel} personal={formatDong(personal.received)}>{formatDong(team.received)}</Metric>
+          <Metric label="Còn lại" personalLabel={personalLabel} personal={formatDong(personal.outstanding)}>{formatDong(team.outstanding)}</Metric>
         </div>
       </section>}
       <section className="space-y-3" aria-label="Dự án thiết kế">
@@ -157,7 +160,7 @@ export function FreelanceProjects({ workspace, overview, busy, execute }: {
             {Object.entries(projectStatuses).map(([value, label]) => <NativeSelectOption key={value} value={value}>{label}</NativeSelectOption>)}
           </NativeSelect>
         </div>
-        {!overview && <p className="text-xs text-muted-foreground">Số tiền đã gồm VAT. Dòng trên là toàn đội, <span className="font-medium text-red-700 dark:text-red-300">dòng đỏ</span> là phần của tôi.</p>}
+        {!overview && shareLegend}
         <WorkspaceTable key={`${query}:${status}`} label="Danh sách dự án thiết kế" data={visible} columns={columns}
           empty="Chưa có dự án phù hợp." compact columnClasses={compactColumns} layout={tableLayout} />
       </section>

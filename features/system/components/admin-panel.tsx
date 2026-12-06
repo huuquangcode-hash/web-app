@@ -19,6 +19,7 @@ import { GrantForm, RolesPanel } from "./roles-panel"
 
 const actions: Record<string, string> = {
   "create-account": "Tạo tài khoản", "edit-account": "Sửa tài khoản", "account-state": "Đổi trạng thái tài khoản",
+  "purge-account": "Xóa vĩnh viễn tài khoản",
   "save-role": "Lưu vai trò", "retire-role": "Ngừng vai trò", "delete-role": "Xóa vai trò", grant: "Gán vai trò", revoke: "Thu hồi vai trò",
   settings: "Lưu cấu hình", view: "Xem dữ liệu", "task.delete": "Xóa mềm công việc", "task.restore": "Khôi phục công việc",
 }

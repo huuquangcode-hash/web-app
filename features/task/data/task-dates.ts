@@ -2,6 +2,9 @@ import type { DeadlineBucket, TaskInput, TaskView } from "./task-schema"
 
 const dayMs = 86_400_000
 const vietnamDate = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Ho_Chi_Minh" })
+const displayDay = new Intl.DateTimeFormat("vi-VN", {
+  timeZone: "UTC", day: "2-digit", month: "2-digit", year: "numeric",
+})
 
 export function vietnamDay(date = new Date()) {
   return vietnamDate.format(date)
@@ -30,7 +33,7 @@ export function deadlineBucket(task: Pick<TaskInput, "deadline" | "status">, tod
   if (days < 0) return "overdue"
   if (days === 0) return "today"
   if (days <= 3) return "soon"
-  return days <= 7 ? "week" : "later"
+  return "later"
 }
 
 export function isApproaching(task: TaskView, warningDays: number) {
@@ -69,11 +72,7 @@ export function latestReminder(task: Pick<TaskInput, "reminderAt" | "repeat">, n
 }
 
 export function formatDay(day: string) {
-  return day ? new Intl.DateTimeFormat("vi-VN", { timeZone: "UTC", dateStyle: "short" }).format(dateFromDay(day)) : "—"
+  return day ? displayDay.format(dateFromDay(day)) : "—"
 }
 
-export function formatInstant(value: string | null) {
-  return value ? new Intl.DateTimeFormat("vi-VN", {
-    timeZone: "Asia/Ho_Chi_Minh", dateStyle: "short", timeStyle: "short",
-  }).format(new Date(value)) : "—"
-}
+export { formatVietnamDateTime as formatInstant } from "@/lib/date-format"

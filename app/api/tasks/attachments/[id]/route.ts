@@ -1,7 +1,7 @@
 import type { NextRequest } from "next/server"
 
 import { can } from "@/features/system/data/access"
-import { getAccess, writeAudit } from "@/features/system/services/access-store"
+import { getAccess, personalWorkspaceTarget, writeAudit } from "@/features/system/services/access-store"
 import { taskRecordFilter, taskScope } from "@/features/task/data/task-access"
 import { taskIdSchema } from "@/features/task/data/task-commands"
 import { taskError, taskFirestoreError, taskRequestUser } from "@/features/task/services/task-request"
@@ -19,7 +19,8 @@ export async function GET(request: NextRequest, { params }: RouteContext<"/api/t
       await writeAudit(user.uid, "task.download", id, taskScope, "denied").catch(console.error)
       return taskError("Bạn chưa được cấp quyền tải tệp.", 403)
     }
-    const file = await getTaskAttachment(user.uid, id, (record) => {
+    const { owner } = personalWorkspaceTarget(access)
+    const file = await getTaskAttachment(owner, id, (record) => {
       const target = { ...taskScope, record }
       return can(access, "read", target) && can(access, "export", target)
     })

@@ -4,13 +4,17 @@ import * as React from "react"
 import { cn } from "cn"
 
 function Table({ className, scrollRegion, ...props }: React.ComponentProps<"table"> & { scrollRegion?: string }) {
+  const label = scrollRegion ?? props["aria-label"]
   return (
     <div
       data-slot="table-container"
-      className={cn("relative w-full overflow-x-auto", scrollRegion && "min-h-0 flex-1 overflow-y-auto focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring")}
-      role={scrollRegion ? "region" : undefined}
-      aria-label={scrollRegion}
-      tabIndex={scrollRegion ? 0 : undefined}
+      className={cn(
+        "relative isolate w-full overflow-auto focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
+        scrollRegion ? "min-h-0 flex-1" : "max-h-(--table-max-height)",
+      )}
+      role={label ? "region" : undefined}
+      aria-label={label}
+      tabIndex={0}
     >
       <table
         data-slot="table"
@@ -25,7 +29,7 @@ function TableHeader({ className, ...props }: React.ComponentProps<"thead">) {
   return (
     <thead
       data-slot="table-header"
-      className={cn("[&_tr]:border-b", className)}
+      className={cn("sticky top-0 z-10 bg-table-heading [&_tr]:border-b [&_tr]:hover:bg-transparent", className)}
       {...props}
     />
   )
@@ -59,7 +63,7 @@ function TableRow({ className, ...props }: React.ComponentProps<"tr">) {
     <tr
       data-slot="table-row"
       className={cn(
-        "border-b transition-colors hover:bg-muted/50 has-aria-expanded:bg-muted/50 data-[state=selected]:bg-muted",
+        "border-b motion-safe:transition-colors hover:bg-table-hover has-aria-expanded:bg-table-hover data-[state=selected]:bg-muted",
         className
       )}
       {...props}
@@ -72,7 +76,7 @@ function TableHead({ className, ...props }: React.ComponentProps<"th">) {
     <th
       data-slot="table-head"
       className={cn(
-        "h-10 px-2 text-left align-middle font-medium whitespace-nowrap text-foreground [&:has([role=checkbox])]:pr-0",
+        "h-9 px-2 text-left align-middle font-medium whitespace-nowrap text-foreground [&:has([role=checkbox])]:pr-0",
         className
       )}
       {...props}

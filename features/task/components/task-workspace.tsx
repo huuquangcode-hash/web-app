@@ -15,7 +15,7 @@ import { useTaskWorkspace } from "./task-workspace-provider"
 import { TaskCalendar } from "./task-calendar"
 import { TaskEditor, type TaskEditorSelection } from "./task-editor"
 import { TaskNotifications, TaskOverview } from "./task-overview"
-import { TaskSettings, WarningSettings } from "./task-settings"
+import { TaskSettings } from "./task-settings"
 import { TaskTable } from "./task-table"
 
 type TaskPermissions = Record<"create" | "settings" | "members" | "export" | "removeFile" | "update" | "delete", boolean> & {
@@ -29,12 +29,13 @@ export function TaskWorkspace({ view, title, section = "Nhiệm vụ - TASK", st
   const [editor, setEditor] = useState<TaskEditorSelection | null>(null)
 
   const openTask = useCallback((task: TaskView) => setEditor({ task }), [])
-  const tasks = workspace ? workspace.tasks.filter((task) => matchesTaskList(task, view, workspace)) : []
+  const tasks = workspace ? workspace.tasks.filter((task) => matchesTaskList(task, view)) : []
+  const showTable = !["tong-quan", "danh-muc", "lich", "nhac-viec"].includes(view)
   const allowsUpdate = (task: TaskView) => permissions.update || permissions.updateRecords.includes(task.id)
   const allowsDelete = (task: TaskView) => permissions.delete || permissions.deleteRecords.includes(task.id)
 
   return (
-    <DashboardModulePage section={section} title={title} actions={
+    <DashboardModulePage section={section} title={title} fillHeight={!!workspace && showTable} actions={
           <div className="flex flex-wrap items-center gap-2">
             {view === "tong-quan" && <Button variant="outline" asChild><Link href="/dashboard/task/tat-ca">Xem danh sách</Link></Button>}
             <Button variant="outline" size="icon" aria-label="Tải lại công việc" onClick={() => void refresh()} disabled={busy}><RefreshCwIcon /></Button>
@@ -43,7 +44,7 @@ export function TaskWorkspace({ view, title, section = "Nhiệm vụ - TASK", st
     }>
 
         {message && (
-          <Alert variant="destructive">
+          <Alert variant="destructive" className={showTable ? "mb-2 shrink-0" : undefined}>
             <CircleAlertIcon aria-hidden="true" />
             <AlertDescription>{message}</AlertDescription>
           </Alert>
@@ -81,22 +82,12 @@ export function TaskWorkspace({ view, title, section = "Nhiệm vụ - TASK", st
           onCreate={permissions.create ? (day) => setEditor({ day }) : undefined}
           onOpen={(task, reschedule) => setEditor({ task, reschedule: allowsUpdate(task) ? reschedule : undefined })}
         />}
-        {workspace && !["tong-quan", "danh-muc", "lich", "nhac-viec"].includes(view) && (
-          <>
-            {view === "ke-hoach" && workspace.sharedOverview && (
-              <section aria-label="Lịch chung" className="space-y-1 rounded-lg border p-4">
-                <h2 className="font-semibold">Lịch chung</h2>
-                <p className="text-sm text-muted-foreground"><strong className="text-foreground">{workspace.sharedOverview.upcomingCount}</strong> công việc sắp tới</p>
-              </section>
-            )}
-            {view === "ke-hoach" && workspace.sharedOverview && <h2 className="font-semibold">Công việc của tôi</h2>}
-            {view === "sap-toi" && permissions.settings && <WarningSettings key={workspace.warningDays} days={workspace.warningDays} execute={execute} />}
-            <TaskTable key={JSON.stringify([view, statusFilter, deadlineFilter, searchFilter])} workspace={workspace} tasks={tasks} planning={view === "ke-hoach"}
-              initialStatus={statusFilter} initialDeadline={deadlineFilter} initialQuery={searchFilter} onOpen={openTask}
-              completion={view === "tat-ca" ? { busy, allowed: allowsUpdate, update: (task, completed) =>
-                void execute({ action: "completion", id: task.id, updatedAt: task.updatedAt, completed }) } : undefined}
-            />
-          </>
+        {workspace && showTable && (
+          <TaskTable key={JSON.stringify([view, statusFilter, deadlineFilter, searchFilter])} workspace={workspace} tasks={tasks}
+            showAll={view === "tat-ca"} initialStatus={statusFilter} initialDeadline={deadlineFilter} initialQuery={searchFilter} onOpen={openTask}
+            completion={view === "tat-ca" ? { busy, allowed: allowsUpdate, update: (task, completed) =>
+              void execute({ action: "completion", id: task.id, updatedAt: task.updatedAt, completed }) } : undefined}
+          />
         )}
         {workspace && editor && <TaskEditor
           key={editor.task?.id ?? "new"}

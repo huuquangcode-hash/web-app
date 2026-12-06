@@ -122,6 +122,7 @@ async function updateAccount(access: Access, command: Extract<AdminCommand, { ac
   await getAppFirestore().runTransaction(async (tx) => {
     const before = (await tx.get(ref)).data() as AccountAccessDocument | undefined
     const status = command.state === "restore" ? null : command.state
+    if (before?.purge || before?.purgedAt) throw new AdminError("Không thể đổi trạng thái khi tài khoản đang hoặc đã bị xóa vĩnh viễn.", 409)
     if (before?.status === "deleted" && status === "locked") throw new AdminError("Hãy khôi phục tài khoản trước.", 409)
     tx.set(ref, { status, sessionsAfter: Math.floor(Date.now() / 1000) + 1 }, { merge: true })
     logTransaction(tx, access.uid, command.action, user.uid, system, "success", {
@@ -134,10 +135,56 @@ async function updateAccount(access: Access, command: Extract<AdminCommand, { ac
   }
 }
 
+function authUserMissing(error: unknown) {
+  return typeof error === "object" && error !== null && "code" in error && error.code === "auth/user-not-found"
+}
+
+async function purgeAccount(access: Access, uid: string) {
+  check(access.superAdmin && uid !== access.uid && !isReservedIdentity(uid))
+  const auth = getAppAdminAuth()
+  const user = await auth.getUser(uid).catch((error) => {
+    if (authUserMissing(error)) return null
+    throw error
+  })
+  if (user) assertMutable(access, user)
+  const db = getAppFirestore()
+  const ref = accountAccess().doc(uid)
+  const purge = await db.runTransaction(async (tx) => {
+    const before = (await tx.get(ref)).data() as AccountAccessDocument | undefined
+    if (!user && (!before || before.purgedAt)) return null
+    if (before?.status !== "deleted") throw new AdminError("Hãy xóa mềm tài khoản trước khi xóa vĩnh viễn.", 409)
+    if (before.purge) {
+      check(!isReservedIdentity(uid, before.purge.email ?? undefined))
+      return before.purge
+    }
+    if (!user) throw new AdminError("Không tìm thấy tài khoản Firebase.", 404)
+    // Keep the account soft-deleted while Firebase Auth and Firestore are finalized separately.
+    const pending = { email: user.email ?? null }
+    tx.update(ref, { purge: pending })
+    logTransaction(tx, access.uid, "purge-account", uid, system, "started", { before: { ...pending, status: "deleted" } })
+    return pending
+  })
+  if (!purge) return
+
+  await auth.deleteUser(uid).catch((error) => {
+    if (!authUserMissing(error)) throw error
+  })
+  await db.runTransaction(async (tx) => {
+    if (!(await tx.get(ref)).get("purge")) return
+    tx.set(ref, { status: "deleted", purgedAt: new Date().toISOString() } satisfies AccountAccessDocument)
+    tx.delete(presenceCollection().doc(uid))
+    logTransaction(tx, access.uid, "purge-account", uid, system, "success", {
+      before: { ...purge, status: "deleted" }, after: null,
+    })
+  })
+}
+
 export async function executeAdminCommand(access: Access, command: AdminCommand) {
   switch (command.action) {
     case "create-account": case "edit-account": case "account-state":
       return updateAccount(access, command)
+    case "purge-account":
+      return purgeAccount(access, command.uid)
     case "save-role": case "retire-role": case "delete-role":
       return changeRole(access, command)
     case "grant": case "revoke":
@@ -155,7 +202,7 @@ export async function executeAdminCommand(access: Access, command: AdminCommand)
   }
 }
 
-async function loadAccounts(access: Access, global: boolean, withMembers: boolean) {
+async function loadAccounts(access: Access, global: boolean, view: string) {
   const auth = getAppAdminAuth()
   const docs = await accountAccess().get()
   const visibleGrants = (grants: Grant[]) => global ? grants : grants.filter((grant) =>
@@ -181,7 +228,7 @@ async function loadAccounts(access: Access, global: boolean, withMembers: boolea
     page.forEach((user, j) => {
       const metadata = byUid.get(user.uid)
       const grants = visibleGrants(metadata?.grants ?? [])
-      if (withMembers && !grants.length && !isSuperAdminIdentity(user)) return
+      if (view === "thanh-vien-khong-gian" && !grants.length && !isSuperAdminIdentity(user)) return
       const sessions = presence[j].get("sessions") as Record<string, number> | undefined
       const superAdmin = isSuperAdminIdentity(user)
       const state = metadata?.status ?? (user.disabled ? "locked" : (grants.length || superAdmin) ? "active" : metadata?.revoked ? "revoked" : "pending")
@@ -190,9 +237,21 @@ async function loadAccounts(access: Access, global: boolean, withMembers: boolea
       )
       rows.push({
         uid: user.uid, name: user.displayName ?? "", email: user.email ?? "", createdAt: user.metadata.creationTime,
-        lastLogin: user.metadata.lastSignInTime, online, state, superAdmin, protected: isReservedIdentity(user.uid, user.email), grants,
+        lastLogin: user.metadata.lastSignInTime, online, state, superAdmin,
+        protected: isReservedIdentity(user.uid, user.email), purgePending: !!metadata?.purge, grants,
       })
     })
+  }
+  if (access.superAdmin && view === "tai-khoan") {
+    const listed = new Set(users.map((user) => user.uid))
+    for (const [uid, metadata] of byUid) {
+      if (!metadata.purge || listed.has(uid)) continue
+      const email = metadata.purge.email ?? ""
+      rows.push({
+        uid, name: "", email, createdAt: "", lastLogin: "", online: false, state: "deleted", grants: [],
+        superAdmin: false, protected: isReservedIdentity(uid, email), purgePending: true,
+      })
+    }
   }
   return rows.sort((a, b) => (a.name || a.email).localeCompare(b.name || b.email, "vi"))
 }
@@ -228,7 +287,7 @@ export async function loadAdminView(access: Access, item: string, subject?: stri
   const showAllAccounts = item === "tong-quan" || globalAccounts ||
     ((item === "phan-quyen" || item === "thanh-vien-khong-gian") && (can(access, "roles.manage", system) || can(access, "members.manage", system)))
   const [accounts, roles] = await Promise.all([
-    loadAccounts(access, showAllAccounts, item === "thanh-vien-khong-gian"),
+    loadAccounts(access, showAllAccounts, item),
     rolesCollection().get(),
   ])
   const allRoles = roles.docs.map((doc) => doc.data() as Role).filter((role) => !role.deletedAt)

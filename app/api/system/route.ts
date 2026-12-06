@@ -8,11 +8,14 @@ import { dashboardSessionCookie, getFirebaseUserProfile } from "@/lib/firebase-s
 const cache = { "Cache-Control": "private, no-store" }
 const failure = (message: string, status: number) => Response.json({ error: message }, { status, headers: cache })
 
-function handleError(error: unknown) {
+function handleError(error: unknown, action?: string) {
   if (error instanceof AdminError) return failure(error.message, error.status)
   const code = error && typeof error === "object" && "code" in error ? error.code : undefined
   if (code === "auth/email-already-exists") return failure("Email đã có tài khoản Firebase.", 409)
   if (code === "auth/user-not-found") return failure("Không tìm thấy tài khoản Firebase.", 404)
+  if (action === "purge-account" && code === "auth/insufficient-permission") {
+    return failure("Service account thiếu quyền firebaseauth.users.delete. Hãy cấp quyền rồi thử lại.", 503)
+  }
   console.error("[System API]", { code, message: error instanceof Error ? error.message : "unknown" })
   return failure("Máy chủ không xử lý được dữ liệu quản trị. Hãy kiểm tra kết nối và quyền Firebase.", 500)
 }
@@ -47,6 +50,6 @@ export async function POST(request: NextRequest) {
     await writeAudit(user.uid, command.action, subject, commandTarget(command),
       error instanceof AdminError && error.status === 403 ? "denied" : "failed",
       error instanceof AdminError ? { detail: error.message } : {}).catch(console.error)
-    return handleError(error)
+    return handleError(error, command.action)
   }
 }

@@ -123,6 +123,13 @@ export function AccountsTable({ accounts, roles, controls, busy, execute, member
                         destructive disabled={busy} action={() => execute({ action: "account-state", uid: account.uid, state: "deleted" })}
                       />
                     </div>
+                  ) : canEdit(account) && controls.purgeAccounts ? (
+                    <ConfirmButton label="Xóa vĩnh viễn"
+                      title={`Xóa vĩnh viễn tài khoản ${account.email || account.name || account.uid}?`}
+                      description="Hệ thống sẽ xóa tài khoản đăng nhập khỏi Firebase. Không thể khôi phục tài khoản sau thao tác này."
+                      destructive disabled={busy} confirmLabel="Xác nhận xóa vĩnh viễn"
+                      action={() => execute({ action: "purge-account", uid: account.uid })}
+                    />
                   ) : "—"}
                 </TableCell>}
               </TableRow>
@@ -173,7 +180,8 @@ export function AccountsTable({ accounts, roles, controls, busy, execute, member
                 <Button disabled={busy}>Lưu tài khoản</Button>
               </form>
             )}
-            {selectedAccount && canEdit(selectedAccount) && (
+            {selectedAccount?.purgePending && <p className="text-sm text-muted-foreground">Đang chờ hoàn tất xóa vĩnh viễn.</p>}
+            {selectedAccount && canEdit(selectedAccount) && !selectedAccount.purgePending && (
               <div className="flex flex-wrap gap-2 border-t pt-4">
                 {selectedAccount.state === "locked" || selectedAccount.state === "deleted"
                   ? <ConfirmButton label={selectedAccount.state === "locked" ? "Mở khóa" : "Khôi phục"} title="Khôi phục quyền đăng nhập?" description="Thành viên cần đăng nhập lại. Hệ thống áp dụng các vai trò hiện có." disabled={busy} action={() => execute({ action: "account-state", uid: selectedAccount.uid, state: "restore" })} />
