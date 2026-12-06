@@ -60,7 +60,7 @@ export type Task = TaskInput & {
   attachments: Attachment[]
 }
 
-export type DeadlineBucket = "overdue" | "today" | "soon" | "week" | "later" | "none" | "completed"
+export type DeadlineBucket = "overdue" | "today" | "soon" | "later" | "none" | "completed"
 export type TaskView = Task & { deadlineBucket: DeadlineBucket; daysUntilDeadline: number | null }
 export type TaskNotification = { id: string; taskId: string; message: string; createdAt: string; readAt: string | null }
 export type TaskWorkspace = {

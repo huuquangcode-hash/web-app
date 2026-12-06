@@ -33,7 +33,7 @@ export function deadlineBucket(task: Pick<TaskInput, "deadline" | "status">, tod
   if (days < 0) return "overdue"
   if (days === 0) return "today"
   if (days <= 3) return "soon"
-  return days <= 7 ? "week" : "later"
+  return "later"
 }
 
 export function isApproaching(task: TaskView, warningDays: number) {

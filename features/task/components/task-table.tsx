@@ -14,7 +14,7 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { cn } from "@/lib/utils"
 
-import { formatDay, isApproaching } from "../data/task-dates"
+import { formatDay } from "../data/task-dates"
 import { priorityRank } from "../data/task-lists"
 import { priorities, statuses, type TaskView, type TaskWorkspace } from "../data/task-schema"
 import { deadlineLabels, PriorityBadge, TaskDeadlineBadge, TaskStatusBadge } from "./task-badges"
@@ -28,6 +28,7 @@ const features = tableFeatures({
 const column = createColumnHelper<typeof features, TaskView>()
 
 const statusRank = { todo: 0, doing: 1, paused: 2, done: 3 }
+const deadlineRank = { overdue: 0, today: 1, soon: 2, later: 3, none: 4, completed: 5 }
 const columnWidths: Record<string, string> = {
   category: "w-28", assignee: "w-28", start: "w-28", deadline: "w-40", priority: "w-30", status: "w-48",
 }
@@ -36,10 +37,9 @@ function searchText(value: string) {
   return value.toLocaleLowerCase("vi-VN").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d")
 }
 
-export function TaskTable({ workspace, tasks, planning, showAll, initialStatus, initialDeadline, initialQuery, onOpen, completion }: {
+export function TaskTable({ workspace, tasks, showAll, initialStatus, initialDeadline, initialQuery, onOpen, completion }: {
   workspace: TaskWorkspace
   tasks: TaskView[]
-  planning: boolean
   showAll: boolean
   initialStatus: string
   initialDeadline: string
@@ -52,7 +52,7 @@ export function TaskTable({ workspace, tasks, planning, showAll, initialStatus, 
   const [category, setCategory] = useState("")
   const [priority, setPriority] = useState("")
   const [deadline, setDeadline] = useState(initialDeadline)
-  const [sort, setSort] = useState(planning ? "start" : "deadline")
+  const [sort, setSort] = useState("deadline")
   const [page, setPage] = useState(0)
   const categories = useMemo(() => new Map(workspace.categories.map((item) => [item.id, item.name])), [workspace.categories])
   const members = useMemo(() => new Map(workspace.members.map((item) => [item.id, item.name])), [workspace.members])
@@ -61,10 +61,10 @@ export function TaskTable({ workspace, tasks, planning, showAll, initialStatus, 
     return tasks.filter((task) =>
       (!status || task.status === status) && (!category || task.categoryId === category) &&
       (!priority || task.priority === priority) &&
-      (!deadline || task.deadlineBucket === deadline || (deadline === "upcoming" && isApproaching(task, workspace.warningDays) && task.deadlineBucket !== "today")) &&
+      (!deadline || task.deadlineBucket === deadline || (deadline === "upcoming" && task.deadlineBucket === "soon")) &&
       (!term || searchText([task.title, task.description, task.notes, task.id, categories.get(task.categoryId), members.get(task.assigneeId)].join(" ")).includes(term))
     )
-  }, [tasks, query, status, category, priority, deadline, categories, members, workspace.warningDays])
+  }, [tasks, query, status, category, priority, deadline, categories, members])
 
   const columns = useMemo(() => [
     column.display({ id: "title",
@@ -81,11 +81,11 @@ export function TaskTable({ workspace, tasks, planning, showAll, initialStatus, 
     column.accessor((task): unknown => task.startDate || "9999-12-31", {
       id: "start", sortFn: "basic", header: "Bắt đầu", cell: ({ row }) => formatDay(row.original.startDate),
     }),
-    column.accessor((task): unknown => `${task.status === "done" ? 1 : 0}${task.deadline || "9999-12-31"}`, {
+    column.accessor((task): unknown => `${task.status === "done" ? 1 : 0}${String(deadlineRank[task.deadlineBucket]).padStart(2, "0")}${task.deadline || "9999-12-31"}`, {
       id: "deadline", sortFn: "basic", header: "Deadline", cell: ({ row }) => {
         const { deadline, deadlineBucket, daysUntilDeadline, status } = row.original
         const showBadge = status !== "done" && daysUntilDeadline !== null &&
-          (deadlineBucket === "overdue" || deadlineBucket === "today" || deadlineBucket === "soon" || deadlineBucket === "week")
+          (deadlineBucket === "overdue" || deadlineBucket === "today" || deadlineBucket === "soon")
         return <div className="flex flex-col gap-1 tabular-nums">
           <span>{formatDay(deadline)}</span>
           {showBadge && <TaskDeadlineBadge deadline={deadlineBucket} days={daysUntilDeadline} />}
@@ -133,7 +133,7 @@ export function TaskTable({ workspace, tasks, planning, showAll, initialStatus, 
         </NativeSelect>
         <NativeSelect aria-label="Lọc theo deadline" value={deadline} onChange={(e) => changeFilter(setDeadline, e.target.value)}>
           <NativeSelectOption value="">Mọi deadline</NativeSelectOption>
-          <NativeSelectOption value="upcoming">Sắp đến hạn theo cài đặt</NativeSelectOption>
+          <NativeSelectOption value="upcoming">Trong 1–3 ngày</NativeSelectOption>
           {Object.entries(deadlineLabels).map(([value, label]) => <NativeSelectOption key={value} value={value}>{label}</NativeSelectOption>)}
         </NativeSelect>
         <NativeSelect aria-label="Sắp xếp theo" value={sort} onChange={(e) => changeFilter(setSort, e.target.value)}>

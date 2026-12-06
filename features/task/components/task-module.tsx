@@ -13,7 +13,7 @@ export function TaskModule({ itemId, filters, access, section }: {
   if (!item) notFound()
   const status = filters?.["trang-thai"]
   const statusFilter = typeof status === "string" && Object.hasOwn(statuses, status) ? status : ""
-  const deadlineFilter = filters?.han === "today" || filters?.han === "upcoming" ? filters.han : ""
+  const deadlineFilter = filters?.han === "today" ? filters.han : ""
   const searchFilter = typeof filters?.tim === "string" ? filters.tim.slice(0, 160) : ""
 
   return (

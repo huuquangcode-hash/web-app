@@ -16,7 +16,7 @@ export function calendarDates(day: string, mode: CalendarMode) {
 export type CalendarDayTask = {
   task: TaskView
   anchor: "deadline" | "startDate"
-  tone: TaskStatus | "overdue" | "today" | "soon" | "week"
+  tone: TaskStatus | "overdue" | "today" | "soon" | "later"
   order: number
 }
 
@@ -24,7 +24,7 @@ export function calendarDayTasks(tasks: TaskView[], date: string, today: string)
   return tasks.flatMap<CalendarDayTask>((task) => {
     if (task.deadline === date) {
       const bucket = deadlineBucket(task, today)
-      const tone = bucket === "overdue" || bucket === "today" || bucket === "soon" || bucket === "week"
+      const tone = bucket === "overdue" || bucket === "today" || bucket === "soon" || bucket === "later"
         ? bucket : task.status
       return [{ task, anchor: "deadline", tone, order: bucket === "overdue" ? 0 : 1 }]
     }

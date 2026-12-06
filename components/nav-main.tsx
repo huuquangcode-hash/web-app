@@ -50,11 +50,11 @@ const sectionIcons = {
 const activeIndicator = "relative data-[active=true]:before:pointer-events-none data-[active=true]:before:absolute data-[active=true]:before:inset-y-1 data-[active=true]:before:start-0 data-[active=true]:before:w-0.5 data-[active=true]:before:rounded-full data-[active=true]:before:bg-sidebar-primary"
 
 const taskCountTones = {
-  "tat-ca": "doing",
-  "sap-toi": "soon",
+  "tat-ca": "total",
+  cho: "todo",
+  "dang-lam": "doing",
   "qua-han": "overdue",
   "hoan-thanh": "done",
-  "ke-hoach": "week",
 } as const
 
 export function NavMain({ links }: { links: DashboardLinks }) {
@@ -67,7 +67,7 @@ export function NavMain({ links }: { links: DashboardLinks }) {
   const taskCounts = useMemo(() => {
     return new Map(workspace ? Object.entries(taskCountTones).map(([view, color]) => [
       view, {
-        count: workspace.tasks.filter((task) => matchesTaskList(task, view, workspace)).length,
+        count: workspace.tasks.filter((task) => matchesTaskList(task, view)).length,
         tone: taskAppearance[color],
       },
     ] as const) : [])

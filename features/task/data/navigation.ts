@@ -4,10 +4,10 @@ export const taskNavigation = {
   items: [
     { id: "tong-quan", title: "Tổng quan công việc" },
     { id: "tat-ca", title: "Tất cả công việc" },
+    { id: "cho", title: "Công việc chờ" },
+    { id: "dang-lam", title: "Công việc đang thực hiện" },
     { id: "qua-han", title: "Công việc quá hạn" },
     { id: "hoan-thanh", title: "Công việc đã hoàn thành" },
-    { id: "ke-hoach", title: "Công việc sắp tới" },
-    { id: "sap-toi", title: "Công việc sắp đến hạn" },
     { id: "lich", title: "Lịch công việc" },
     { id: "danh-muc", title: "Danh mục công việc" },
   ],

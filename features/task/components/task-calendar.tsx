@@ -106,9 +106,9 @@ function CalendarDay({ date, today, selected, outside, entries, ongoingCount, on
           </button>}
         </div>}
         {ongoingCount > 0 && <button type="button" onClick={onMore}
-          aria-label={`Xem ${ongoingCount} việc đang diễn ra ngày ${formatDay(date)}`}
+          aria-label={`Xem ${ongoingCount} việc trong thời hạn ngày ${formatDay(date)}`}
           className="relative block w-full cursor-pointer rounded-sm px-1 text-left text-xs leading-4 wrap-anywhere text-muted-foreground hover:underline focus-visible:outline-2 focus-visible:outline-ring">
-          {ongoingCount} đang diễn ra
+          {ongoingCount} trong thời hạn
         </button>}
       </>}
     </div>

@@ -9,7 +9,7 @@ import { Card, CardContent } from "@/components/ui/card"
 import { cn } from "@/lib/utils"
 
 import type { TaskCommand } from "../data/task-commands"
-import { formatDay, formatInstant, isApproaching } from "../data/task-dates"
+import { formatDay, formatInstant } from "../data/task-dates"
 import { priorityTasks } from "../data/task-lists"
 import type { TaskView, TaskWorkspace } from "../data/task-schema"
 import { PriorityBadge, taskAppearance, TaskDeadlineBadge, TaskStatusBadge, type TaskAppearance } from "./task-badges"
@@ -25,15 +25,14 @@ type TaskOverviewProps = {
 }
 
 export function TaskOverview({ workspace, busy, onOpen, execute, canMarkRead }: TaskOverviewProps) {
-  const { tasks, warningDays } = workspace
+  const { tasks } = workspace
   const count = (test: (task: TaskView) => boolean) => tasks.filter(test).length
   const indicators: { title: string; count: number; route: string; tone: TaskAppearance }[] = [
     { title: "Tổng số công việc", count: tasks.length, route: "tat-ca", tone: "total" },
-    { title: "Chưa thực hiện", count: count((task) => task.status === "todo"), route: "tat-ca?trang-thai=todo", tone: "todo" },
+    { title: "Chờ", count: count((task) => task.status === "todo"), route: "cho", tone: "todo" },
     { title: "Đang thực hiện", count: count((task) => task.status === "doing"), route: "dang-lam", tone: "doing" },
     { title: "Tạm dừng", count: count((task) => task.status === "paused"), route: "tat-ca?trang-thai=paused", tone: "paused" },
-    { title: "Sắp đến hạn", count: count((task) => isApproaching(task, warningDays) && task.deadlineBucket !== "today"), route: "sap-toi?han=upcoming", tone: "soon" },
-    { title: "Đến hạn hôm nay", count: count((task) => task.deadlineBucket === "today"), route: "sap-toi?han=today", tone: "today" },
+    { title: "Đến hạn hôm nay", count: count((task) => task.deadlineBucket === "today"), route: "tat-ca?han=today", tone: "today" },
     { title: "Quá hạn", count: count((task) => task.deadlineBucket === "overdue"), route: "qua-han", tone: "overdue" },
     { title: "Đã hoàn thành", count: count((task) => task.status === "done"), route: "hoan-thanh", tone: "done" },
   ]

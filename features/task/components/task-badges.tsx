@@ -14,7 +14,7 @@ const priorityAppearance = {
 
 export const deadlineLabels: Record<DeadlineBucket, string> = {
   overdue: "Quá hạn", today: "Đến hạn hôm nay", soon: "Trong 1–3 ngày",
-  week: "Trong 4–7 ngày", later: "Sau 7 ngày", none: "Chưa có deadline", completed: "Đã hoàn thành",
+  later: "Sau 3 ngày", none: "Chưa có deadline", completed: "Đã hoàn thành",
 }
 
 const neutral = { background: "bg-status-neutral", foreground: "text-status-neutral-foreground" }
@@ -33,7 +33,6 @@ export const taskAppearance = {
   overdue: { icon: CircleAlertIcon, background: "bg-status-red", foreground: "text-status-red-foreground" },
   today: { icon: AlarmClockIcon, background: "bg-status-orange", foreground: "text-status-orange-foreground" },
   soon: { icon: ClockIcon, background: "bg-status-orange", foreground: "text-status-orange-foreground" },
-  week: { ...planned, background: "bg-status-orange", foreground: "text-status-orange-foreground" },
   later: planned,
   none: { ...neutral, icon: CalendarDaysIcon },
 }
