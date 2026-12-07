@@ -12,8 +12,8 @@ import { DashboardPageActions } from "@/features/shared/components/dashboard-pag
 import { WorkspaceTable, workspaceTableFeatures } from "@/features/shared/components/workspace-table"
 import { dashboardHref } from "@/lib/dashboard-navigation"
 
-import { formatDay, formatDong, paymentAgreement, paymentStageAmounts, paymentStages, portfolioFinance, projectFinance, submissionIsOverdue } from "../data/freelance-calculations"
-import { disciplines, paymentStatuses, projectInput, projectStatuses, sourceTypes, type FreelanceWorkspace, type ProjectInput, type ProjectView, type Submission } from "../data/freelance-schema"
+import { formatDay, formatDong, formatShare, paymentAgreement, paymentStageAmounts, paymentStages, portfolioFinance, projectFinance, submissionIsOverdue } from "../data/freelance-calculations"
+import { disciplines, paymentKinds, paymentStatuses, projectInput, projectStatuses, sourceTypes, submissionStatuses, type FreelanceWorkspace, type ProjectInput, type ProjectView, type Submission } from "../data/freelance-schema"
 import type { FreelanceView } from "../data/navigation"
 import { DeleteButton, EditorSheet, Metric, NamedItem, StatusBadge } from "./freelance-controls"
 import type { ExecuteFreelance } from "./freelance-entries"
@@ -25,6 +25,9 @@ export function projectHref(view: FreelanceView, id?: string) {
 
 const projectColumn = createColumnHelper<typeof workspaceTableFeatures, ProjectView>()
 const submissionColumn = createColumnHelper<typeof workspaceTableFeatures, Submission & { project: ProjectView }>()
+
+type ProjectSummaryRow = ProjectView & { summaryId: string }
+const projectSummaryColumn = createColumnHelper<typeof workspaceTableFeatures, ProjectSummaryRow>()
 
 function MoneyPair({ team, personal, personalLabel }: { team?: number; personal?: number; personalLabel: string }) {
   return <div className="text-right text-xs leading-normal tabular-nums">
@@ -42,6 +45,30 @@ const compactColumns = {
   received: "text-right",
   outstanding: "text-right",
   actions: "text-center",
+}
+
+function PartnerSummary({ project, personalLabel, showShare }: { project: ProjectView; personalLabel: string; showShare: boolean }) {
+  return <div className="min-w-48 space-y-1 whitespace-normal text-xs">
+    {project.partners.length ? project.partners.map((partner) => <p key={partner.id} className="wrap-anywhere">
+      <span className="font-medium">{partner.name}</span>{partner.role && <span className="text-muted-foreground"> · {partner.role}</span>}
+      <span className="ml-1">{formatShare(partner.share)}</span>
+    </p>) : <span className="text-muted-foreground">Chưa có cộng sự</span>}
+    {showShare && <p className="text-red-700 dark:text-red-300">{personalLabel}: {formatShare(projectFinance(project).share / 100)}</p>}
+  </div>
+}
+
+function WorkSummary({ project }: { project: ProjectView }) {
+  const completed = project.work.filter(({ status }) => status === "done").length
+  return <div className="min-w-44 whitespace-normal text-xs">
+    <p>{completed}/{project.work.length} hạng mục hoàn thành</p>
+    {project.work.slice(0, 3).map((work) => <p key={work.id} className="wrap-anywhere text-muted-foreground">• {work.name} · {workStatusesLabel(work.status)}</p>)}
+    {project.work.length > 3 && <p className="text-muted-foreground">+{project.work.length - 3} hạng mục</p>}
+    {!project.work.length && <p className="text-muted-foreground">Chưa có hạng mục</p>}
+  </div>
+}
+
+function workStatusesLabel(status: "todo" | "doing" | "done") {
+  return status === "done" ? "Hoàn thành" : status === "doing" ? "Đang làm" : "Chưa làm"
 }
 
 export function FreelanceProjects({ workspace, overview, busy, execute }: {
@@ -93,13 +120,14 @@ export function FreelanceProjects({ workspace, overview, busy, execute }: {
   })
   const financialColumnWidth = 128
   const columnWidths = {
+    name: overview ? Math.max(144, ...projects.map(({ name }) => Math.ceil(name.length * 8 + 32))) : 220,
     discipline: 74, status: 124, counterparty: 106,
     amount: financialColumnWidth, received: financialColumnWidth, outstanding: financialColumnWidth, actions: financialColumnWidth,
     ...Object.fromEntries(stageIds.map((id) => [id, financialColumnWidth] as const)),
   }
   const tableLayout = {
     numberWidth: 32,
-    minWidth: 32 + 144 + Object.values(columnWidths).reduce((sum, width) => sum + width, 0),
+    minWidth: 32 + Object.values(columnWidths).reduce((sum, width) => sum + width, 0),
     columnWidths,
   }
   const visible = projects.filter((item) => (!status || item.status === status) &&
@@ -135,6 +163,31 @@ export function FreelanceProjects({ workspace, overview, busy, execute }: {
         remove={() => execute({ action: "delete-project", projectId: item.id, revision: item.revision })} />}
     </div> }),
   ]
+  const summaryRows: ProjectSummaryRow[] = visible.map((project) => ({ ...project, summaryId: project.id }))
+  const summaryColumns = [
+    projectSummaryColumn.display({ id: "project", header: "Tên dự án", cell: ({ row: { original: project } }) => <div className="min-w-40 whitespace-normal">
+      <Link href={projectHref("tien-do-thiet-ke", project.id)} prefetch={false} className="font-medium text-primary hover:underline">{project.name}</Link>
+      <p className="text-xs text-muted-foreground">{projectStatuses[project.status]}</p>
+    </div> }),
+    projectSummaryColumn.display({ id: "partners", header: "Cộng sự & tỷ lệ chia", cell: ({ row: { original: project } }) => <PartnerSummary project={project} personalLabel={personalLabel} showShare={canShowShare(project)} /> }),
+    projectSummaryColumn.display({ id: "work", header: "Nội dung công việc", cell: ({ row: { original: project } }) => <WorkSummary project={project} /> }),
+    projectSummaryColumn.display({ id: "payments", header: "Tạm ứng & thanh toán", cell: ({ row: { original: project } }) => <div className="min-w-44 space-y-1 whitespace-normal text-xs">
+      {project.payments.length ? project.payments.map((payment) => {
+        const agreement = paymentAgreement(payment, project.amount)
+        const amounts = paymentStageAmounts(payment, project.amount, projectFinance(project).share)
+        return <p key={payment.id} className="wrap-anywhere"><span className="font-medium">{paymentKinds[payment.kind]}</span> · {paymentStatuses[payment.status]} · {formatDay(payment.day)} · {amounts.team === undefined ? agreement?.percentage ?? "Chưa có giá trị" : formatDong(amounts.team)}</p>
+      }) : <span className="text-muted-foreground">Chưa có đợt thanh toán</span>}
+    </div> }),
+    projectSummaryColumn.display({ id: "submissions", header: "Kế hoạch nộp hồ sơ", cell: ({ row: { original: project } }) => <div className="min-w-44 space-y-1 whitespace-normal text-xs">
+      {project.submissions.length ? project.submissions.map((submission) => <p key={submission.id} className="wrap-anywhere">
+        <span className="font-medium">{submission.name}</span> · {formatDay(submission.due)} · {submissionIsOverdue(submission, today) ? "Quá hạn" : submissionStatuses[submission.status]}
+      </p>) : <span className="text-muted-foreground">Chưa có kế hoạch hồ sơ</span>}
+    </div> }),
+    projectSummaryColumn.display({ id: "actions", header: "Tác vụ", cell: ({ row: { original: project } }) => <div className="flex flex-wrap gap-1">
+      <Button variant="outline" size="icon-sm" asChild><Link href={projectHref("cong-su", project.id)} prefetch={false} title="Mở dự án"><ArrowRightIcon /><span className="sr-only">Mở dự án</span></Link></Button>
+      {project.canUpdate && <Button disabled={busy} size="icon-sm" variant="outline" title="Sửa dự án" onClick={() => edit(project)}><PencilIcon /><span className="sr-only">Sửa dự án</span></Button>}
+    </div> }),
+  ]
 
   return (
     <div className="space-y-6">
@@ -151,7 +204,7 @@ export function FreelanceProjects({ workspace, overview, busy, execute }: {
           <Metric label="Còn lại" personalLabel={personalLabel} personal={formatDong(personal.outstanding)}>{formatDong(team.outstanding)}</Metric>
         </div>
       </section>}
-      <section className="space-y-3" aria-label="Dự án thiết kế">
+      <section className="space-y-3" aria-label={overview ? "Dự án thiết kế" : "Tổng hợp dự án thiết kế"}>
         <div className="flex flex-wrap items-center gap-2">
           {overview && <h2 className="font-semibold">Dự án thiết kế</h2>}
           <Input className="w-full sm:max-w-60" aria-label="Tìm dự án" placeholder="Tìm dự án" value={query} onChange={(event) => setQuery(event.target.value)} />
@@ -160,9 +213,15 @@ export function FreelanceProjects({ workspace, overview, busy, execute }: {
             {Object.entries(projectStatuses).map(([value, label]) => <NativeSelectOption key={value} value={value}>{label}</NativeSelectOption>)}
           </NativeSelect>
         </div>
-        {!overview && shareLegend}
-        <WorkspaceTable key={`${query}:${status}`} label="Danh sách dự án thiết kế" data={visible} columns={columns}
-          empty="Chưa có dự án phù hợp." compact columnClasses={compactColumns} layout={tableLayout} />
+        {overview ? <>
+          {shareLegend}
+          <WorkspaceTable key={`overview:${query}:${status}`} label="Danh sách dự án thiết kế" data={visible} columns={columns}
+            empty="Chưa có dự án phù hợp." compact columnClasses={compactColumns} layout={tableLayout} />
+        </> : <>
+          <p className="text-xs text-muted-foreground">Tóm tắt cộng sự, nội dung công việc, tạm ứng và thanh toán, cùng kế hoạch nộp hồ sơ theo từng dự án.</p>
+          <WorkspaceTable<ProjectSummaryRow> key={`summary:${query}:${status}`} label="Tổng hợp dự án thiết kế" data={summaryRows}
+            columns={summaryColumns} empty="Chưa có dự án phù hợp." compact columnClasses={{ project: "whitespace-normal", partners: "whitespace-normal", work: "whitespace-normal", payments: "whitespace-normal", submissions: "whitespace-normal", actions: "text-center" }} />
+        </>}
       </section>
       {overview && <section id="ho-so-can-nop" className="space-y-3" aria-label="Hồ sơ cần nộp">
         <h2 className="font-semibold">Hồ sơ cần nộp</h2>
