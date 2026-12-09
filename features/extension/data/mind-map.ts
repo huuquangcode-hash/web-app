@@ -3,7 +3,7 @@ import { z } from "zod"
 import { documentId } from "./extension-schema"
 
 export const maxMindMapDepth = 9
-export const maxMindMapBranches = 150
+export const maxMindMapBranches = 300
 export const mindRootId = "mind-map-root"
 export const mindMapLayout = z.enum(["balanced", "right"])
 export type MindMapLayout = z.infer<typeof mindMapLayout>
