@@ -2,10 +2,13 @@
 
 import { createColumnHelper } from "@tanstack/react-table"
 import { PlusIcon } from "lucide-react"
+import Link from "next/link"
 import { useState, type ReactNode } from "react"
 import type { ZodType } from "zod"
 
 import { Button } from "@/components/ui/button"
+import { Label } from "@/components/ui/label"
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { DashboardPageActions } from "@/features/shared/components/dashboard-page-header"
 import { WorkspaceTable, workspaceTableFeatures, type WorkspaceColumn } from "@/features/shared/components/workspace-table"
 
@@ -17,41 +20,75 @@ import {
 import type { FreelanceView } from "../data/navigation"
 import { AgreedPayment, DeleteButton, EditorSheet, Metric, NamedItem, StatusBadge } from "./freelance-controls"
 import { FreelanceForm, partnerFields, paymentFields, submissionFields, workFields } from "./freelance-form"
+import { projectHref } from "./freelance-projects"
 
 export type ExecuteFreelance = (command: FreelanceCommand) => Promise<string | undefined>
 type EntryKind = Extract<FreelanceCommand, { action: "delete-entry" }>["kind"]
 type SaveEntry = Extract<FreelanceCommand, { action: "save-partner" | "save-work" | "save-payment" | "save-submission" }>
 type Entry = Partner | Work | Payment | Submission
 type Input<T extends Entry> = Omit<T, "id">
+/** One table row: an entry together with the project it belongs to. */
+type Row<T> = { id: string; item: T; project: ProjectView; owner?: boolean }
 
-function EntriesTable<T extends Entry>({ title, add, items, columns, schema, fields, defaults, caption, kind, today, project, busy, execute, command, sharePoints }: {
-  title: string; add: string; items: T[]; columns: WorkspaceColumn<T>[]
+const byDay = (a: string, b: string) => (a || "9999-99-99").localeCompare(b || "9999-99-99")
+
+function rowsOf<T extends Entry>(projects: ProjectView[], pick: (project: ProjectView) => T[], sort?: (a: T, b: T) => number) {
+  return projects.flatMap((project) => {
+    const items = sort ? [...pick(project)].sort(sort) : pick(project)
+    return items.map((item) => ({ id: `${project.id}:${item.id}`, item, project }))
+  })
+}
+
+function ProjectCell({ project, view }: { project: ProjectView; view: FreelanceView }) {
+  return <div className="min-w-36 max-w-56 whitespace-normal">
+    <Link href={projectHref(view, project.id)} prefetch={false} className="font-medium wrap-anywhere text-primary hover:underline">{project.name}</Link>
+    {(project.investor || project.contractor) && <p className="text-xs wrap-anywhere text-muted-foreground">{project.investor || project.contractor}</p>}
+  </div>
+}
+
+function EntriesTable<T extends Entry>({ title, add, rows, columns, schema, fields, defaults, caption, kind, today, projects, busy, execute, command, sharePoints, view, consequence }: {
+  title: string; add: string; rows: Row<T>[]; columns: WorkspaceColumn<Row<T>>[]
   schema: ZodType<Input<T>, Input<T>>
   fields: Parameters<typeof FreelanceForm<Input<T>>>[0]["fields"]
-  defaults: Input<T>; caption: string; kind: EntryKind; today: string; project: ProjectView; busy: boolean
-  execute: ExecuteFreelance; command: (input: Input<T>, entryId?: string) => SaveEntry; sharePoints?: number
+  defaults: Input<T>; caption: string; kind: EntryKind; today: string; projects: ProjectView[]; busy: boolean; view: FreelanceView
+  execute: ExecuteFreelance; command: (project: ProjectView, input: Input<T>, entryId?: string) => SaveEntry
+  sharePoints?: (project: ProjectView) => number; consequence: string
 }) {
-  const [editing, edit] = useState<{ item: T | null; revision: number }>()
-  const column = createColumnHelper<typeof workspaceTableFeatures, T>()
-  const actions = column.display({ id: "actions", header: "Tác vụ", cell: ({ row: { original: item } }) => (
+  const [editing, edit] = useState<{ item: T | null; projectId: string; revision: number }>()
+  const creatable = projects.filter(({ canCreateEntry }) => canCreateEntry)
+  const editingProject = projects.find(({ id }) => id === editing?.projectId)
+  const column = createColumnHelper<typeof workspaceTableFeatures, Row<T>>()
+  const anyActions = rows.some(({ project, owner }) => !owner && (project.canUpdate || project.canDelete))
+  const actions = column.display({ id: "actions", header: "Tác vụ", cell: ({ row: { original: { item, project, owner } } }) => owner ? null : (
     <div className="flex gap-2">
-      {project.canUpdate && <Button variant="outline" size="sm" disabled={busy} onClick={() => edit({ item, revision: project.revision })}>Sửa</Button>}
-      {project.canDelete && <DeleteButton name={item.name} title="Xóa mục này?" consequence={kind === "partners" ? "Tỷ lệ và giá trị phần riêng sẽ được tính lại." : "Mục sẽ được gỡ khỏi dự án."}
+      {project.canUpdate && <Button variant="outline" size="sm" disabled={busy} onClick={() => edit({ item, projectId: project.id, revision: project.revision })}>Sửa</Button>}
+      {project.canDelete && <DeleteButton name={item.name} title="Xóa mục này?" consequence={consequence}
         busy={busy} remove={() => execute({ action: "delete-entry", projectId: project.id, revision: project.revision, entryId: item.id, kind })} />}
     </div>
   ) })
+  const projectColumn = column.display({ id: "project", header: "Dự án", cell: ({ row: { original } }) => <ProjectCell project={original.project} view={view} /> })
+
   return (
     <div className="space-y-3">
       <h2 className="font-semibold">{title}</h2>
-      {project.canCreateEntry && <DashboardPageActions>
-        <Button size="sm" disabled={busy} onClick={() => edit({ item: null, revision: project.revision })}><PlusIcon />{add}</Button>
+      {creatable.length > 0 && <DashboardPageActions>
+        <Button size="sm" disabled={busy} onClick={() => edit({ item: null, projectId: creatable[0].id, revision: creatable[0].revision })}><PlusIcon />{add}</Button>
       </DashboardPageActions>}
-      <WorkspaceTable label={title} data={items} columns={project.canUpdate || project.canDelete ? [...columns, actions] : columns} empty="Chưa có dữ liệu cho dự án này." />
-      <EditorSheet title={editing?.item ? `Sửa ${caption}` : add} description={project.name} open={editing !== undefined} busy={busy} close={() => edit(undefined)}>
-        {editing && <FreelanceForm
-          key={editing.item?.id ?? "new"} schema={schema} fields={fields} today={today} sharePoints={sharePoints} initial={editing.item ?? defaults}
+      <WorkspaceTable label={title} data={rows} columns={[projectColumn, ...columns, ...(anyActions ? [actions] : [])]} empty="Chưa có dữ liệu cho dự án đã chọn." />
+      <EditorSheet title={editing?.item ? `Sửa ${caption}` : add} description={editingProject?.name ?? ""} open={editing !== undefined} busy={busy} close={() => edit(undefined)}>
+        {editing && !editing.item && creatable.length > 1 && <Label className="grid gap-2 px-4">Dự án
+          <NativeSelect value={editing.projectId} disabled={busy} onChange={(event) => {
+            const next = creatable.find(({ id }) => id === event.target.value)
+            if (next) edit({ item: null, projectId: next.id, revision: next.revision })
+          }}>
+            {creatable.map(({ id, name }) => <NativeSelectOption key={id} value={id}>{name}</NativeSelectOption>)}
+          </NativeSelect>
+        </Label>}
+        {editing && editingProject && <FreelanceForm
+          key={`${editing.projectId}:${editing.item?.id ?? "new"}`} schema={schema} fields={fields} today={today}
+          sharePoints={sharePoints?.(editingProject)} initial={editing.item ?? defaults}
           save={async (value) => {
-            const error = await execute({ ...command(value, editing.item?.id), revision: editing.revision })
+            const error = await execute({ ...command(editingProject, value, editing.item?.id), revision: editing.revision })
             if (!error) edit(undefined)
             return error
           }}
@@ -61,100 +98,134 @@ function EntriesTable<T extends Entry>({ title, add, items, columns, schema, fie
   )
 }
 
-const partnerColumn = createColumnHelper<typeof workspaceTableFeatures, Partner>()
-const workColumn = createColumnHelper<typeof workspaceTableFeatures, Work>()
-const paymentColumn = createColumnHelper<typeof workspaceTableFeatures, Payment>()
-const submissionColumn = createColumnHelper<typeof workspaceTableFeatures, Submission>()
-const byDay = (a: string, b: string) => (a || "9999-99-99").localeCompare(b || "9999-99-99")
+const partnerColumn = createColumnHelper<typeof workspaceTableFeatures, Row<Partner>>()
+const workColumn = createColumnHelper<typeof workspaceTableFeatures, Row<Work>>()
+const paymentColumn = createColumnHelper<typeof workspaceTableFeatures, Row<Payment>>()
+const submissionColumn = createColumnHelper<typeof workspaceTableFeatures, Row<Submission>>()
 
-export function FreelanceEntries({ view, project, today, uid, showOwnerShare, busy, execute }: {
-  view: Exclude<FreelanceView, "du-an" | "tong-quan">; project: ProjectView; today: string; uid: string; showOwnerShare: boolean; busy: boolean; execute: ExecuteFreelance
+export function FreelanceEntries({ view, projects, today, uid, showOwnerShare, busy, execute }: {
+  view: Exclude<FreelanceView, "du-an" | "tong-quan">; projects: ProjectView[]; today: string; uid: string; showOwnerShare: boolean; busy: boolean; execute: ExecuteFreelance
 }) {
-  const finance = projectFinance(project)
-  const own = project.ownerUid === uid
-  const shareOwner = showOwnerShare ? "của chủ dự án" : own ? "của tôi" : `của ${project.ownerName}`
-  const common = { project, today, busy, execute }
-  const target = { projectId: project.id, revision: project.revision }
+  const single = projects.length === 1 ? projects[0] : undefined
+  const canShowShare = (project: ProjectView) => showOwnerShare || project.ownerUid === uid
+  const ownerLabel = (project: ProjectView) => showOwnerShare ? "của chủ dự án" : project.ownerUid === uid ? "của tôi" : `của ${project.ownerName}`
+  const personalHeader = showOwnerShare ? "Phần của chủ dự án" : "Phần của tôi"
+  const finances = new Map(projects.map((project) => [project.id, projectFinance(project)]))
+  const shared = projects.filter(canShowShare)
+  const sum = (values: number[]) => values.reduce((total, value) => total + value, 0)
+  const common = { projects, today, busy, execute, view }
+  const target = (project: ProjectView) => ({ projectId: project.id, revision: project.revision })
   let summary: ReactNode
   let entries: ReactNode
 
   switch (view) {
-    case "cong-su":
-      summary = <div className="grid gap-3 sm:grid-cols-3">
-        <Metric label="Tổng tỷ lệ cộng sự">{formatShare(100 - finance.share / 100)}</Metric>
-        <Metric label={`Tỷ lệ ${shareOwner}`}>{formatShare(finance.share / 100)}</Metric>
-        <Metric label={`Giá trị thỏa thuận ${shareOwner} · Đã gồm VAT`}>{formatDong(finance.personalTotal)}</Metric>
+    case "cong-su": {
+      const ownerRows: Row<Partner>[] = shared.map((project) => ({
+        id: `${project.id}:owner`, project, owner: true,
+        item: { id: "owner", name: showOwnerShare ? `Chủ dự án · ${project.ownerName}` : project.ownerUid === uid ? "Tôi (chủ dự án)" : project.ownerName, role: "Chủ dự án", share: finances.get(project.id)!.share / 100 },
+      }))
+      const partnerRows = rowsOf(projects, ({ partners }) => partners)
+      const rows = projects.flatMap((project) => [...ownerRows, ...partnerRows].filter((row) => row.project.id === project.id))
+      summary = single ? <div className="grid gap-3 sm:grid-cols-3">
+        <Metric label="Tổng tỷ lệ cộng sự">{formatShare(100 - finances.get(single.id)!.share / 100)}</Metric>
+        <Metric label={`Tỷ lệ ${ownerLabel(single)}`}>{formatShare(finances.get(single.id)!.share / 100)}</Metric>
+        <Metric label={`Giá trị thỏa thuận ${ownerLabel(single)} · Đã gồm VAT`}>{formatDong(finances.get(single.id)!.personalTotal)}</Metric>
+      </div> : <div className="grid gap-3 sm:grid-cols-3">
+        <Metric label="Số dự án">{projects.length}</Metric>
+        <Metric label="Lượt cộng sự tham gia">{partnerRows.length}</Metric>
+        <Metric label={`${personalHeader} · Đã gồm VAT`}>{formatDong(sum(shared.map(({ id }) => finances.get(id)!.personalTotal)))}</Metric>
       </div>
       entries = <EntriesTable<Partner> {...common} kind="partners" title="Danh sách cộng sự" add="Thêm cộng sự" caption="cộng sự"
-        schema={partnerInput} fields={partnerFields} defaults={{ name: "", role: "", share: 0 }} items={project.partners}
-        command={(input, entryId) => ({ action: "save-partner", ...target, input, entryId })}
+        consequence="Tỷ lệ và giá trị phần riêng sẽ được tính lại."
+        schema={partnerInput} fields={partnerFields} defaults={{ name: "", role: "", share: 0 }} rows={rows}
+        command={(project, input, entryId) => ({ action: "save-partner", ...target(project), input, entryId })}
         columns={[
-          partnerColumn.display({ id: "name", header: "Cộng sự", cell: ({ row }) => row.original.name }),
-          partnerColumn.display({ id: "role", header: "Phần việc", cell: ({ row }) => row.original.role || "—" }),
-          partnerColumn.display({ id: "share", header: "Tỷ lệ chia", cell: ({ row }) => formatShare(row.original.share) }),
-          partnerColumn.display({ id: "amount", header: "Giá trị theo tỷ lệ đã gồm VAT", cell: ({ row }) => formatDong(allocateDong(project.amount, Math.round(row.original.share * 100))) }),
-        ]} />
-      break
-    case "tien-do-thiet-ke":
-      summary = <p className="text-sm text-muted-foreground">{project.work.filter(({ status }) => status === "done").length}/{project.work.length} hạng mục đã hoàn thành</p>
-      entries = <EntriesTable<Work> {...common} kind="work" title="Hạng mục công việc" add="Thêm hạng mục" caption="hạng mục"
-        schema={workInput} fields={workFields} defaults={{ name: "", assignee: "", due: "", status: "todo", detail: "" }}
-        items={[...project.work].sort((a, b) => byDay(a.due, b.due))}
-        command={(input, entryId) => ({ action: "save-work", ...target, input, entryId })}
-        columns={[
-          workColumn.display({ id: "name", header: "Hạng mục", cell: ({ row: { original: item } }) => <NamedItem name={item.name} detail={item.detail} /> }),
-          workColumn.display({ id: "assignee", header: "Phụ trách", cell: ({ row }) => row.original.assignee || "—" }),
-          workColumn.display({ id: "due", header: "Hạn hoàn thành", cell: ({ row }) => formatDay(row.original.due) }),
-          workColumn.display({ id: "status", header: "Trạng thái", cell: ({ row: { original: item } }) => <StatusBadge tone={item.status === "done" ? "green" : item.due && item.due < today ? "red" : item.status === "doing" ? "blue" : "muted"}>{workStatuses[item.status]}</StatusBadge> }),
-        ]} />
-      break
-    case "thu-tien-cong-no": {
-      const stages = new Map(paymentStages(project.payments).map((stage) => [stage.payment.id, stage]))
-      summary = <div className="grid gap-3 sm:grid-cols-2">
-        <Metric label="Còn lại toàn dự án · Đã gồm VAT" detail={`Đã nhận ${formatDong(finance.received)} / ${formatDong(project.amount)}`}
-          className={finance.outstanding < 0 ? "text-destructive" : undefined}>{formatDong(finance.outstanding)}</Metric>
-        <Metric label={`Còn lại phần ${shareOwner} · Đã gồm VAT`} detail={`Đã nhận ${formatDong(finance.personalReceived)} / ${formatDong(finance.personalTotal)}`}
-          className={finance.personalOutstanding < 0 ? "text-destructive" : undefined}>{formatDong(finance.personalOutstanding)}</Metric>
-      </div>
-      entries = <EntriesTable<Payment> {...common} kind="payments" title="Các đợt tạm ứng và thanh toán" add="Thêm đợt" caption="đợt"
-        schema={paymentInput} fields={paymentFields} sharePoints={finance.share}
-        defaults={{ name: "", kind: "advance", status: "planned", day: today, amount: 0, personalAmount: 0, payer: "", agreedAmount: 0, agreedPercent: 0, note: "" }}
-        items={project.payments}
-        command={(input, entryId) => ({ action: "save-payment", ...target, input, entryId })}
-        columns={[
-          paymentColumn.display({ id: "name", header: "Đợt", cell: ({ row: { original: item } }) => {
-            const stage = stages.get(item.id)!
-            return <NamedItem name={`Đợt ${stage.position} (${stage.code}) · ${item.name}`} detail={item.note} />
-          } }),
-          paymentColumn.display({ id: "kind", header: "Loại", cell: ({ row }) => paymentKinds[row.original.kind] }),
-          paymentColumn.display({ id: "day", header: "Ngày", cell: ({ row }) => formatDay(row.original.day) }),
-          paymentColumn.display({ id: "agreed", header: "Thỏa thuận đã gồm VAT", cell: ({ row }) => <AgreedPayment payment={row.original} project={project} /> }),
-          paymentColumn.display({ id: "amount", header: "Thực nhận đã gồm VAT", cell: ({ row: { original: item } }) => item.status === "received"
-            ? <NamedItem name={formatDong(item.amount)} detail={formatPaymentPercent(item.amount, project.amount)} /> : "—" }),
-          paymentColumn.display({ id: "personal", header: `Phần ${shareOwner}`, cell: ({ row: { original: item } }) => {
-            const { personal } = paymentStageAmounts(item, project.amount, finance.share)
-            return personal === undefined ? "—" : <NamedItem name={formatDong(personal)} detail={paymentStatuses[item.status]} />
-          } }),
-          paymentColumn.display({ id: "status", header: "Tình trạng", cell: ({ row }) => <StatusBadge tone={row.original.status === "received" ? "green" : "amber"}>{paymentStatuses[row.original.status]}</StatusBadge> }),
+          partnerColumn.display({ id: "name", header: "Cộng sự", cell: ({ row: { original } }) => <span className={original.owner ? "font-medium text-red-700 dark:text-red-300" : undefined}>{original.item.name}</span> }),
+          partnerColumn.display({ id: "role", header: "Phần việc", cell: ({ row }) => row.original.item.role || "—" }),
+          partnerColumn.display({ id: "share", header: "Tỷ lệ chia", cell: ({ row }) => formatShare(row.original.item.share) }),
+          partnerColumn.display({ id: "projectAmount", header: "Giá trị dự án đã gồm VAT", cell: ({ row }) => formatDong(row.original.project.amount) }),
+          partnerColumn.display({ id: "amount", header: "Giá trị theo tỷ lệ đã gồm VAT", cell: ({ row: { original } }) => formatDong(allocateDong(original.project.amount, Math.round(original.item.share * 100))) }),
         ]} />
       break
     }
-    case "san-pham-thiet-ke":
-      summary = <p className="text-sm text-muted-foreground">{project.submissions.filter((item) => submissionIsOverdue(item, today)).length} hồ sơ quá hạn nộp</p>
+    case "tien-do-thiet-ke": {
+      const rows = rowsOf(projects, ({ work }) => work, (a, b) => byDay(a.due, b.due))
+      const done = rows.filter(({ item }) => item.status === "done").length
+      const late = rows.filter(({ item }) => item.status !== "done" && item.due && item.due < today).length
+      summary = <p className="text-sm text-muted-foreground">{done}/{rows.length} hạng mục đã hoàn thành{late > 0 && ` · ${late} hạng mục quá hạn`}{!single && ` · ${projects.length} dự án`}</p>
+      entries = <EntriesTable<Work> {...common} kind="work" title="Hạng mục công việc" add="Thêm hạng mục" caption="hạng mục"
+        consequence="Mục sẽ được gỡ khỏi dự án."
+        schema={workInput} fields={workFields} defaults={{ name: "", assignee: "", due: "", status: "todo", detail: "" }} rows={rows}
+        command={(project, input, entryId) => ({ action: "save-work", ...target(project), input, entryId })}
+        columns={[
+          workColumn.display({ id: "name", header: "Hạng mục", cell: ({ row: { original: { item } } }) => <NamedItem name={item.name} detail={item.detail} /> }),
+          workColumn.display({ id: "assignee", header: "Phụ trách", cell: ({ row }) => row.original.item.assignee || "—" }),
+          workColumn.display({ id: "due", header: "Hạn hoàn thành", cell: ({ row }) => formatDay(row.original.item.due) }),
+          workColumn.display({ id: "status", header: "Trạng thái", cell: ({ row: { original: { item } } }) => <StatusBadge tone={item.status === "done" ? "green" : item.due && item.due < today ? "red" : item.status === "doing" ? "blue" : "muted"}>{workStatuses[item.status]}</StatusBadge> }),
+        ]} />
+      break
+    }
+    case "thu-tien-cong-no": {
+      const stages = new Map<string, ReturnType<typeof paymentStages>[number]>(projects.flatMap((project) => paymentStages(project.payments).map((stage) => [`${project.id}:${stage.payment.id}`, stage] as const)))
+      const rows = rowsOf(projects, ({ payments }) => payments)
+      const amount = sum(projects.map(({ amount }) => amount))
+      const received = sum(projects.map(({ id }) => finances.get(id)!.received))
+      const outstanding = sum(projects.map(({ id }) => finances.get(id)!.outstanding))
+      const personalTotal = sum(shared.map(({ id }) => finances.get(id)!.personalTotal))
+      const personalReceived = sum(shared.map(({ id }) => finances.get(id)!.personalReceived))
+      const personalOutstanding = sum(shared.map(({ id }) => finances.get(id)!.personalOutstanding))
+      summary = <div className="grid gap-3 sm:grid-cols-2">
+        <Metric label={`Còn lại ${single ? "toàn dự án" : `${projects.length} dự án`} · Đã gồm VAT`} detail={`Đã nhận ${formatDong(received)} / ${formatDong(amount)}`}
+          className={outstanding < 0 ? "text-destructive" : undefined}>{formatDong(outstanding)}</Metric>
+        <Metric label={`Còn lại ${single ? `phần ${ownerLabel(single)}` : personalHeader.toLowerCase()} · Đã gồm VAT`} detail={`Đã nhận ${formatDong(personalReceived)} / ${formatDong(personalTotal)}`}
+          className={personalOutstanding < 0 ? "text-destructive" : undefined}>{formatDong(personalOutstanding)}</Metric>
+      </div>
+      entries = <EntriesTable<Payment> {...common} kind="payments" title="Các đợt tạm ứng và thanh toán" add="Thêm đợt" caption="đợt"
+        consequence="Mục sẽ được gỡ khỏi dự án."
+        schema={paymentInput} fields={paymentFields} sharePoints={(project) => finances.get(project.id)?.share ?? projectFinance(project).share}
+        defaults={{ name: "", kind: "advance", status: "planned", day: today, amount: 0, personalAmount: 0, payer: "", agreedAmount: 0, agreedPercent: 0, note: "" }}
+        rows={rows}
+        command={(project, input, entryId) => ({ action: "save-payment", ...target(project), input, entryId })}
+        columns={[
+          paymentColumn.display({ id: "name", header: "Đợt", cell: ({ row: { original } }) => {
+            const stage = stages.get(original.id)!
+            return <NamedItem name={`Đợt ${stage.position} (${stage.code}) · ${original.item.name}`} detail={original.item.note} />
+          } }),
+          paymentColumn.display({ id: "kind", header: "Loại", cell: ({ row }) => paymentKinds[row.original.item.kind] }),
+          paymentColumn.display({ id: "day", header: "Ngày", cell: ({ row }) => formatDay(row.original.item.day) }),
+          paymentColumn.display({ id: "agreed", header: "Thỏa thuận đã gồm VAT", cell: ({ row }) => <AgreedPayment payment={row.original.item} project={row.original.project} /> }),
+          paymentColumn.display({ id: "amount", header: "Thực nhận đã gồm VAT", cell: ({ row: { original: { item, project } } }) => item.status === "received"
+            ? <NamedItem name={formatDong(item.amount)} detail={formatPaymentPercent(item.amount, project.amount)} /> : "—" }),
+          paymentColumn.display({ id: "personal", header: personalHeader, cell: ({ row: { original: { item, project } } }) => {
+            if (!canShowShare(project)) return "—"
+            const { personal } = paymentStageAmounts(item, project.amount, finances.get(project.id)!.share)
+            return personal === undefined ? "—" : <NamedItem name={formatDong(personal)} detail={paymentStatuses[item.status]} />
+          } }),
+          paymentColumn.display({ id: "status", header: "Tình trạng", cell: ({ row }) => <StatusBadge tone={row.original.item.status === "received" ? "green" : "amber"}>{paymentStatuses[row.original.item.status]}</StatusBadge> }),
+        ]} />
+      break
+    }
+    case "san-pham-thiet-ke": {
+      const rows = rowsOf(projects, ({ submissions }) => submissions, (a, b) => byDay(a.due, b.due))
+      const overdue = rows.filter(({ item }) => submissionIsOverdue(item, today)).length
+      const waiting = rows.filter(({ item }) => item.status === "planned").length
+      summary = <p className="text-sm text-muted-foreground">{waiting} hồ sơ chưa nộp · {overdue} hồ sơ quá hạn nộp{!single && ` · ${projects.length} dự án`}</p>
       entries = <EntriesTable<Submission> {...common} kind="submissions" title="Lịch nộp hồ sơ" add="Thêm lịch nộp" caption="lịch nộp"
+        consequence="Mục sẽ được gỡ khỏi dự án."
         schema={submissionInput} fields={submissionFields}
         defaults={{ name: "", source: "investor", requester: "", due: "", submitted: "", status: "planned", detail: "" }}
-        items={[...project.submissions].sort((a, b) => byDay(a.due, b.due))}
-        command={(input, entryId) => ({ action: "save-submission", ...target, input, entryId })}
+        rows={rows}
+        command={(project, input, entryId) => ({ action: "save-submission", ...target(project), input, entryId })}
         columns={[
-          submissionColumn.display({ id: "name", header: "Hồ sơ", cell: ({ row: { original: item } }) => <NamedItem name={item.name} detail={item.detail} /> }),
-          submissionColumn.display({ id: "source", header: "Bên yêu cầu", cell: ({ row: { original: item } }) => <NamedItem name={sourceTypes[item.source]} detail={item.requester || (item.source === "investor" ? project.investor : project.contractor)} /> }),
-          submissionColumn.display({ id: "due", header: "Hạn nộp", cell: ({ row }) => formatDay(row.original.due) }),
-          submissionColumn.display({ id: "submitted", header: "Ngày đã nộp", cell: ({ row }) => formatDay(row.original.submitted) }),
-          submissionColumn.display({ id: "status", header: "Tình trạng", cell: ({ row: { original: item } }) => submissionIsOverdue(item, today)
+          submissionColumn.display({ id: "name", header: "Hồ sơ", cell: ({ row: { original: { item } } }) => <NamedItem name={item.name} detail={item.detail} /> }),
+          submissionColumn.display({ id: "source", header: "Bên yêu cầu", cell: ({ row: { original: { item, project } } }) => <NamedItem name={sourceTypes[item.source]} detail={item.requester || (item.source === "investor" ? project.investor : project.contractor)} /> }),
+          submissionColumn.display({ id: "due", header: "Hạn nộp", cell: ({ row }) => formatDay(row.original.item.due) }),
+          submissionColumn.display({ id: "submitted", header: "Ngày đã nộp", cell: ({ row }) => formatDay(row.original.item.submitted) }),
+          submissionColumn.display({ id: "status", header: "Tình trạng", cell: ({ row: { original: { item } } }) => submissionIsOverdue(item, today)
             ? <StatusBadge tone="red">Quá hạn</StatusBadge> : <StatusBadge tone={item.status === "accepted" ? "green" : item.status === "submitted" ? "blue" : "amber"}>{submissionStatuses[item.status]}</StatusBadge> }),
         ]} />
       break
+    }
   }
   return <div className="space-y-5">{summary}{entries}</div>
 }

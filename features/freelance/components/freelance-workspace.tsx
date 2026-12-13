@@ -24,6 +24,7 @@ export function FreelanceWorkspaceView({ view, initialProjectId }: { view: Freel
   const [error, setError] = useState("")
   const [busy, setBusy] = useState(false)
   const [loading, setLoading] = useState(true)
+  // Project filter for the detail views; "" shows every project. Reset when the route's project changes.
   const [selection, setSelection] = useState<{ routeProject?: string; id: string }>()
   const writing = useRef(false)
 
@@ -69,8 +70,10 @@ export function FreelanceWorkspaceView({ view, initialProjectId }: { view: Freel
   if (error) return <div className="space-y-2"><Alert variant="destructive">{error}</Alert><Button variant="outline" onClick={refreshWorkspace}>Thử lại</Button></div>
   if (!workspace || loading) return <p role="status" className="text-sm text-muted-foreground">Đang tải dữ liệu FREELANCE…</p>
 
-  const selected = selection?.routeProject === initialProjectId && selection ? selection.id : initialProjectId
-  const project = workspace.projects.find(({ id }) => id === selected) ?? workspace.projects[0]
+  const selected = selection?.routeProject === initialProjectId && selection ? selection.id : initialProjectId ?? ""
+  const filtered = selected ? workspace.projects.filter(({ id }) => id === selected) : []
+  const shownProjects = filtered.length ? filtered : workspace.projects
+  const filterValue = filtered.length ? selected : ""
   const isProjectList = view === "tong-quan" || view === "du-an"
 
   return (
@@ -78,21 +81,22 @@ export function FreelanceWorkspaceView({ view, initialProjectId }: { view: Freel
       <DashboardPageActions>
         <Button variant="outline" size="sm" disabled={busy} onClick={refreshWorkspace}><RefreshCwIcon />Tải lại</Button>
       </DashboardPageActions>
-      {!isProjectList && project && <div className="flex flex-wrap items-end gap-2">
-        <Label className="grid gap-2">Dự án đang xem
-          <NativeSelect value={project.id} disabled={busy} onChange={(event) => setSelection({ routeProject: initialProjectId, id: event.target.value })}>
+      {!isProjectList && workspace.projects.length > 0 && <div className="flex flex-wrap items-end gap-2">
+        <Label className="grid gap-2">Lọc theo dự án
+          <NativeSelect value={filterValue} disabled={busy} onChange={(event) => setSelection({ routeProject: initialProjectId, id: event.target.value })}>
+            <NativeSelectOption value="">Tất cả dự án ({workspace.projects.length})</NativeSelectOption>
             {workspace.projects.map(({ id, name }) => <NativeSelectOption value={id} key={id}>{name}</NativeSelectOption>)}
           </NativeSelect>
         </Label>
       </div>}
       {isProjectList ? <FreelanceProjects workspace={workspace} overview={view === "tong-quan"} busy={busy} execute={execute} />
-        : project ? <>
+        : workspace.projects.length ? <>
           <nav aria-label="Chi tiết dự án" className="flex flex-wrap gap-2">
             {freelanceNavigation.items.slice(2).map((item) => <Button key={item.id} size="sm" variant={item.id === view ? "secondary" : "outline"} asChild>
-              <Link href={projectHref(item.id, project.id)} prefetch={false} aria-current={item.id === view ? "page" : undefined}>{item.title}</Link>
+              <Link href={projectHref(item.id, filterValue || undefined)} prefetch={false} aria-current={item.id === view ? "page" : undefined}>{item.title}</Link>
             </Button>)}
           </nav>
-          <FreelanceEntries key={project.id} view={view} project={project} today={workspace.today} uid={workspace.uid}
+          <FreelanceEntries key={filterValue} view={view} projects={shownProjects} today={workspace.today} uid={workspace.uid}
             showOwnerShare={workspace.showOwnerShare} busy={busy} execute={execute} />
         </> : <Alert>Chưa có dự án để quản lý. <Link className="font-medium underline" href={projectHref("du-an")}>Mở danh sách dự án</Link></Alert>}
     </div>
