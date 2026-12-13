@@ -1,5 +1,7 @@
 import { z } from "zod"
 
+import { areaKey, areaKeys, areaScopes, areaSectionScope } from "./areas"
+
 export const scopes = {
   system: "Toàn hệ thống",
   personal: "Cá nhân & Gia đình",
@@ -39,6 +41,8 @@ export type Role = {
   delegable: boolean
   retired: boolean
   deletedAt?: string
+  /** Groups/items ("section/item") the role is limited to. Absent on legacy roles, which cover their whole scope. */
+  areas?: string[]
 }
 export type Grant = { roleId: string; scope: Scope; project?: string; record?: string; by: string; at: string }
 export type Access = { uid: string; superAdmin: boolean; state: "pending" | "active" | "locked" | "revoked" | "deleted"; grants: (Grant & { role: Role })[] }
@@ -66,15 +70,30 @@ export function can(access: Access, permission: Permission, target: Target) {
   if (access.state !== "active") return false
   return access.grants.some(({ role, scope, project, record }) =>
     !role.retired && role.permissions.includes(permission) &&
-    (scope === "system" || scope === target.scope) &&
+    (role.areas?.length ? areaScopes(role.areas).includes(target.scope) : scope === "system" || scope === target.scope) &&
     (!project || project === target.project) && (!record || record === target.record)
   )
 }
 
 export function isSystemReadOnly(access: Access) {
-  return !access.superAdmin && can(access, "read", { scope: "system" }) &&
+  // Read-only viewers (system-wide, or limited by areas) look at the super admin's shared workspace.
+  const viewer = access.state === "active" && access.grants.some(({ scope, role }) =>
+    !role.retired && role.permissions.includes("read") && (role.areas?.length ? true : scope === "system"))
+  return !access.superAdmin && (can(access, "read", { scope: "system" }) || viewer) &&
     access.grants.every(({ scope, role }) =>
-      (scope !== "system" && scope !== "personal") || role.permissions.every((permission) => permission === "read"))
+      (!role.areas?.length && scope !== "system" && scope !== "personal") || role.permissions.every((permission) => permission === "read"))
+}
+
+/**
+ * Item-level visibility from role areas. Legacy grants allow every item of their scope;
+ * area-limited grants allow only their checked items. "Tổng quan" is not area-limited.
+ */
+export function canOpenArea(access: Access, section: string, item: string) {
+  if (access.superAdmin) return true
+  const scope = areaSectionScope(section)
+  if (!scope) return true
+  return access.state === "active" && access.grants.some(({ role, scope: grantScope }) => !role.retired && (
+    role.areas?.length ? role.areas.includes(areaKey(section, item)) : grantScope === "system" || grantScope === scope))
 }
 
 export function isSystemAdmin(access: Access) {
@@ -120,6 +139,7 @@ export const roleInput = z.object({
   scope: scopeSchema,
   permissions: z.array(z.custom<Permission>((p) => typeof p === "string" && permissionKeys.includes(p as Permission))).min(1, "Chọn ít nhất một quyền.").max(permissionKeys.length),
   delegable: z.boolean(),
+  areas: z.array(z.string().refine((value) => areaKeys.includes(value), "Nhóm/mục không hợp lệ.")).max(areaKeys.length).optional(),
 })
 const target = z.object({
   scope: scopeSchema,

@@ -7,6 +7,7 @@ import { useCallback, useState } from "react"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
+import { BrowserNotificationSetting } from "@/features/overview/components/browser-reminders"
 import { DashboardModulePage } from "@/features/shared/components/dashboard-module-page"
 
 import { matchesTaskList } from "../data/task-lists"
@@ -76,6 +77,7 @@ export function TaskWorkspace({ view, title, section = "Nhiệm vụ - TASK", st
             </div>)}
           </section>}
         </>}
+        {workspace && view === "nhac-viec" && <BrowserNotificationSetting subject="khi công việc hết hạn" />}
         {workspace && view === "nhac-viec" && <TaskNotifications workspace={workspace} busy={busy} onOpen={openTask} execute={execute} canMarkRead={permissions.update} />}
         {workspace && view === "danh-muc" && <TaskSettings workspace={workspace} execute={execute} busy={busy} permissions={permissions} />}
         {workspace && view === "lich" && <TaskCalendar workspace={workspace}

@@ -10,7 +10,7 @@ import { OverviewDashboardPage } from "@/features/overview/components/overview-d
 import { PersonalModule } from "@/features/personal/components/personal-module"
 import type { DashboardProfile } from "@/features/shared/components/profile-details"
 import { SystemModule } from "@/features/system/components/system-module"
-import { can, hasSystemItem } from "@/features/system/data/access"
+import { can, canOpenArea, hasSystemItem } from "@/features/system/data/access"
 import { TaskModule } from "@/features/task/components/task-module"
 import { taskRecordFilter } from "@/features/task/data/task-access"
 import { dashboardHref, dashboardNavigation, type DashboardSectionId } from "@/lib/dashboard-navigation"
@@ -75,10 +75,13 @@ async function DashboardSection({
     // The four detail sections were merged into one "Nội dung chi tiết" item; old links open the matching tab.
     if (isFreelanceDetailTab(replacement)) redirect(freelanceDetailHref(replacement, project))
     if (replacement !== itemId) redirect(dashboardHref("freelance", replacement))
+    if (!canOpenArea(profile.access, "freelance", itemId)) notFound()
     const tab = isFreelanceDetailTab(query.muc) ? query.muc : undefined
     return <FreelanceModule itemId={itemId} projectId={project} tab={tab} />
   }
   if (!section || !section.items.some(({ id }) => id === itemId)) notFound()
+  // Roles limited by "Phạm vi áp dụng" only open their checked items.
+  if (!canOpenArea(profile.access, section.id, itemId)) notFound()
   if (section.id === "quan-tri") {
     if (!hasSystemItem(profile.access, itemId)) notFound()
     return <SystemModule itemId={itemId} access={profile.access} />

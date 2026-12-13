@@ -6,24 +6,61 @@ import { useState, type FormEvent } from "react"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Label } from "@/components/ui/label"
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { DashboardPageActions } from "@/features/shared/components/dashboard-page-header"
 
-import { extensionNavigation } from "@/features/extension/data/navigation"
-import { freelanceNavigation } from "@/features/freelance/data/navigation"
-import { companyNavigation } from "@/features/company/data/navigation"
-import { personalNavigation } from "@/features/personal/data/navigation"
-import { taskNavigation } from "@/features/task/data/navigation"
+import { permissionKeys, permissions, roleTemplates, scopes, type AccountRow, type Permission, type Role, type Target } from "../data/access"
+import { areaGroups, areaKey, areaScopes, areaSummary, areasOfScope } from "../data/areas"
+import { ConfirmButton, TextField, type AdminControls, type Execute } from "./admin-controls"
 
-import { permissionKeys, permissions, roleTemplates, scopes, type AccountRow, type Permission, type Role, type Scope } from "../data/access"
-import { ConfirmButton, targetLabel, TextField, type AdminControls, type Execute } from "./admin-controls"
+/** "Nhóm: mục…" lines describing where a role applies; legacy roles cover their whole scope. */
+export function RoleScope({ role, compact = false }: { role: Role; compact?: boolean }) {
+  const lines = areaSummary(role.areas?.length ? role.areas : areasOfScope(role.scope))
+  return <div className={compact ? "space-y-0.5 text-xs" : "space-y-1 text-xs"}>
+    {!role.areas?.length && <p className="font-medium">{scopes[role.scope]}</p>}
+    {lines.map(({ group, items }) => <p key={group}><b>{group}:</b> {items}</p>)}
+  </div>
+}
+
+function AreaPicker({ value, onChange }: { value: string[]; onChange: (next: string[]) => void }) {
+  const selected = new Set(value)
+  const toggle = (keys: string[], on: boolean) => {
+    const next = new Set(selected)
+    keys.forEach((key) => on ? next.add(key) : next.delete(key))
+    onChange([...next])
+  }
+  return (
+    <fieldset className="space-y-2">
+      <legend className="mb-1 text-sm font-medium">Phạm vi áp dụng</legend>
+      <p className="text-xs text-muted-foreground">Tích chọn nhóm (áp dụng cho mọi mục) hoặc từng mục con. Tài khoản được gán vai trò chỉ thấy và mở được các mục đã chọn.</p>
+      {areaGroups.map((group) => {
+        const keys = group.items.map((item) => areaKey(group.id, item.id))
+        const count = keys.filter((key) => selected.has(key)).length
+        return <div key={group.id} className="rounded-lg border p-2">
+          <Label className="font-semibold">
+            <Checkbox checked={count === keys.length ? true : count ? "indeterminate" : false} onCheckedChange={(on) => toggle(keys, on === true)} />
+            {group.title}
+          </Label>
+          <div className="mt-2 grid gap-2 pl-6 sm:grid-cols-2">
+            {group.items.map((item) => {
+              const key = areaKey(group.id, item.id)
+              return <Label key={key} className="items-start font-normal leading-snug">
+                <Checkbox checked={selected.has(key)} onCheckedChange={(on) => toggle([key], on === true)} /> {item.title}
+              </Label>
+            })}
+          </div>
+        </div>
+      })}
+    </fieldset>
+  )
+}
 
 function RoleForm({ role, copy, busy, execute, close }: { role?: Role; copy: boolean; busy: boolean; execute: Execute; close: () => void }) {
-  const [scope, setScope] = useState<Scope>(role?.scope ?? "personal")
+  const [areas, setAreas] = useState<string[]>(role ? role.areas?.length ? role.areas : areasOfScope(role.scope) : [])
   const [selected, setSelected] = useState<Permission[]>(role?.permissions ?? [])
   const [delegable, setDelegable] = useState(role?.delegable ?? false)
   const id = copy ? undefined : role?.id
@@ -33,18 +70,14 @@ function RoleForm({ role, copy, busy, execute, close }: { role?: Role; copy: boo
     const form = new FormData(event.currentTarget)
     const name = String(form.get("name"))
     const description = String(form.get("description"))
-    if (await execute({ action: "save-role", id, name, description, scope, delegable, permissions: selected })) close()
+    const scope = areaScopes(areas)[0] ?? "personal"
+    if (await execute({ action: "save-role", id, name, description, scope, delegable, permissions: selected, areas })) close()
   }
 
   return (
     <form className="space-y-4 px-4 pb-5" onSubmit={(event) => void save(event)}>
       <TextField label="Tên vai trò" name="name" value={role && (copy ? `${role.name} (Bản sao)` : role.name)} required />
       <TextField label="Mô tả" name="description" value={role?.description} />
-      <Label className="grid gap-2">Phạm vi áp dụng
-        <NativeSelect value={scope} disabled={!!id} onChange={(event) => setScope(event.target.value as Scope)}>
-          {Object.entries(scopes).map(([value, label]) => <NativeSelectOption key={value} value={value}>{label}</NativeSelectOption>)}
-        </NativeSelect>
-      </Label>
       {!id && <Label className="grid gap-2">Áp dụng mẫu quyền
         <NativeSelect defaultValue="" onChange={(event) => { if (event.target.value) setSelected(roleTemplates[event.target.value]) }}>
           <NativeSelectOption value="">Chọn mẫu</NativeSelectOption>
@@ -52,15 +85,17 @@ function RoleForm({ role, copy, busy, execute, close }: { role?: Role; copy: boo
         </NativeSelect>
       </Label>}
       <fieldset className="grid grid-cols-2 gap-3">
-        <legend className="mb-2 text-sm font-medium">Quyền</legend>
+        <legend className="mb-2 text-sm font-medium">Quyền (xem, sửa, xóa…)</legend>
         {permissionKeys.map((permission) => <Label key={permission} className="items-start leading-snug">
           <Checkbox checked={selected.includes(permission)} onCheckedChange={(on) =>
             setSelected((old) => on ? [...old, permission] : old.filter((value) => value !== permission))
           } /> {permissions[permission]}
         </Label>)}
       </fieldset>
+      <AreaPicker value={areas} onChange={setAreas} />
       <Label className="leading-snug"><Checkbox checked={delegable} onCheckedChange={(on) => setDelegable(on === true)} /> Cho phép quản lý không gian gán vai trò này</Label>
-      <Button disabled={busy || !selected.length}>Lưu vai trò</Button>
+      <Button disabled={busy || !selected.length || !areas.length}>Lưu vai trò</Button>
+      {!areas.length && <p className="text-xs text-muted-foreground">Chọn ít nhất một nhóm hoặc mục.</p>}
     </form>
   )
 }
@@ -73,8 +108,15 @@ export function canRevokeGrant(account: AccountRow, grant: AccountRow["grants"][
   )
 }
 
+/** The grant target for a role: its own scope (where the role's groups apply), within the admin's delegated targets. */
+function roleTarget(role: Role, controls: AdminControls): Target | undefined {
+  if (controls.manageRoles) return { scope: role.scope }
+  return role.delegable ? controls.grantTargets.find((target) => target.scope === role.scope) : undefined
+}
+
 type GrantFormProps = { roles: Role[]; controls: AdminControls; busy: boolean; execute: Execute }
 
+/** Assign (or replace) a role: only the role is chosen; where it applies comes from the role itself. */
 export function GrantForm({ roles, controls, busy, execute, ...recipient }: GrantFormProps & (
   { accounts: AccountRow[]; fixedUid?: never; onAssigned?: never } |
   { accounts?: never; fixedUid: string; onAssigned: () => void }
@@ -83,26 +125,26 @@ export function GrantForm({ roles, controls, busy, execute, ...recipient }: Gran
   const params = useSearchParams()
   const [account, setAccount] = useState(params.get("account") ?? "")
   const [emailMode, setEmailMode] = useState(false)
-  const [targetIndex, setTargetIndex] = useState(0)
   const [roleId, setRoleId] = useState("")
-  const target = controls.grantTargets[targetIndex]
-  const candidates = roles.filter((role) => !role.retired && role.scope === target?.scope && (controls.manageRoles || role.delegable))
+  const candidates = roles.filter((role) => !role.retired && roleTarget(role, controls))
   const chosen = candidates.find(({ id }) => id === roleId)
-  if (!target) return null
+  if (!controls.grantTargets.length) return null
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    const target = chosen && roleTarget(chosen, controls)
     if (!chosen || !target) return
     const form = new FormData(event.currentTarget)
-    const value = (field: string) => String(form.get(field) ?? "").trim() || undefined
-    const saved = await execute({ action: "grant", roleId: chosen.id, uid: fixedUid ?? (emailMode ? undefined : account), email: !fixedUid && emailMode ? value("email") : undefined, target: {
-      ...target, project: target.project || value("project"), record: target.record || value("record"),
-    } })
-    if (saved) onAssigned?.()
+    const email = String(form.get("email") ?? "").trim() || undefined
+    const saved = await execute({ action: "grant", roleId: chosen.id, uid: fixedUid ?? (emailMode ? undefined : account), email: !fixedUid && emailMode ? email : undefined, target })
+    if (saved) {
+      setRoleId("")
+      onAssigned?.()
+    }
   }
 
   return (
-    <form className={fixedUid ? "space-y-4" : "space-y-4 rounded-lg border p-4"} onSubmit={(event) => void save(event)}>
+    <form className={fixedUid ? "space-y-3" : "space-y-4 rounded-lg border p-4"} onSubmit={(event) => void save(event)}>
       {!fixedUid && <>
         <h2 className="font-semibold">Gán hoặc thay thế vai trò</h2>
         <Label><Checkbox checked={emailMode} onCheckedChange={(on) => setEmailMode(on === true)} /> Cấp quyền theo email Firebase</Label>
@@ -117,29 +159,16 @@ export function GrantForm({ roles, controls, busy, execute, ...recipient }: Gran
               )}
             </NativeSelect>
           </Label>)}
-        <Label className="grid gap-2">Không gian hoặc phạm vi
-          <NativeSelect value={targetIndex} onChange={(event) => { setTargetIndex(Number(event.target.value)); setRoleId("") }}>
-            {controls.grantTargets.map((entry, index) => <NativeSelectOption key={index} value={index}>{targetLabel(entry)}</NativeSelectOption>)}
-          </NativeSelect>
-        </Label>
-        <Label className="grid gap-2">Vai trò
+        <Label className="grid gap-2">Vai trò (đã thiết lập ở Phân quyền)
           <NativeSelect required value={roleId} onChange={(event) => setRoleId(event.target.value)}>
             <NativeSelectOption value="">Chọn vai trò</NativeSelectOption>
             {candidates.map(({ id, name }) => <NativeSelectOption key={id} value={id}>{name}</NativeSelectOption>)}
           </NativeSelect>
         </Label>
-        {target.scope !== "system" && !target.project && <div className="grid gap-1">
-          <TextField label="Mã dự án (tùy chọn)" name="project" />
-          <p className="text-xs text-muted-foreground">Chỉ cấp quyền trong một dự án (mã định danh của dự án). Để trống: áp dụng cho toàn bộ {scopes[target.scope]}.</p>
-        </div>}
-        {target.scope !== "system" && !target.record && <div className="grid gap-1">
-          <TextField label="Mã bản ghi (tùy chọn)" name="record" />
-          <p className="text-xs text-muted-foreground">Chỉ cấp quyền trên một bản ghi cụ thể, ví dụ mã một công việc TASK. Để trống: áp dụng cho mọi bản ghi.</p>
-        </div>}
       </div>
-      {chosen && <div className="space-y-2 text-sm">
-        <p>Xem trước quyền của vai trò</p>
+      {chosen && <div className="space-y-2 rounded-lg bg-muted/40 p-2 text-sm">
         <div className="flex flex-wrap gap-1.5">{chosen.permissions.map((permission) => <Badge key={permission} variant="secondary">{permissions[permission]}</Badge>)}</div>
+        <RoleScope role={chosen} compact />
       </div>}
       <Button disabled={busy || !chosen}>Xác nhận gán vai trò</Button>
     </form>
@@ -151,11 +180,6 @@ export function RolesPanel({ accounts, roles, controls, busy, execute }: {
 }) {
   const [editing, setEditing] = useState<{ role?: Role; copy: boolean } | null>(null)
   const roleById = new Map(roles.map((role) => [role.id, role]))
-  const scopeItems = (scope: Scope) => scope === "personal"
-    ? [{ title: "PERSONAL", items: personalNavigation.items }, { title: "Nhiệm vụ - TASK", items: taskNavigation.items }, { title: "Tiện ích - EXTENSION", items: extensionNavigation.items }]
-    : scope === "company" ? [{ title: "COMPANY", items: companyNavigation.items }]
-      : scope === "freelance" ? [{ title: "FREELANCE", items: freelanceNavigation.items }]
-        : [{ title: "Toàn bộ hệ thống", items: [{ id: "all", title: "Tất cả nhóm và mục con" }] }]
 
   return (
     <div className="space-y-6">
@@ -175,22 +199,26 @@ export function RolesPanel({ accounts, roles, controls, busy, execute }: {
               </TableRow>}
               {roles.map((role, index) => {
                 const members = accounts.filter(({ grants }) => grants.some(({ roleId }) => roleId === role.id))
-                const applicable = scopeItems(role.scope)
-                const permissionText = role.permissions.map((permission) => permissions[permission]).join(", ")
+                const inUse = members.length
+                  ? ` Vai trò đang được gán cho ${members.length} tài khoản (${members.map(({ name, email }) => name || email).join(", ")}); hệ thống sẽ tự thu hồi khỏi các tài khoản này và họ cần đăng nhập lại.`
+                  : ""
                 return <TableRow key={role.id}>
                   <TableCell>{index + 1 + Number(controls.manageRoles)}</TableCell>
-                  <TableCell className="min-w-40 whitespace-normal"><b>{role.name}</b>{role.retired && <Badge className="ml-2" variant="outline">Đã ngừng</Badge>}{role.description && <p className="mt-1 text-xs text-muted-foreground">{role.description}</p>}</TableCell>
-                  <TableCell className="min-w-48 whitespace-normal">{permissionText}</TableCell>
-                  <TableCell className="min-w-64 whitespace-normal">
-                    <p className="font-medium">{scopes[role.scope]}</p>
-                    {applicable.map((group) => <p key={group.title} className="mt-1 text-xs"><b>{group.title}:</b> {group.items.map((item) => item.title).join(", ")}</p>)}
+                  <TableCell className="min-w-40 whitespace-normal">
+                    <b>{role.name}</b>{role.retired && <Badge className="ml-2" variant="outline">Đã ngừng</Badge>}
+                    {role.description && <p className="mt-1 text-xs text-muted-foreground">{role.description}</p>}
+                    <p className="mt-1 text-xs text-muted-foreground">{members.length ? `${members.length} tài khoản đang dùng` : "Chưa gán cho tài khoản nào"}</p>
                   </TableCell>
+                  <TableCell className="min-w-48 whitespace-normal">{role.permissions.map((permission) => permissions[permission]).join(", ")}</TableCell>
+                  <TableCell className="min-w-64 whitespace-normal"><RoleScope role={role} /></TableCell>
                   <TableCell><div className="flex flex-wrap gap-1">
                     {controls.manageRoles && <>
                       {!role.retired && <Button variant="outline" size="sm" disabled={busy} onClick={() => setEditing({ role, copy: false })}>Sửa</Button>}
                       <Button variant="outline" size="sm" disabled={busy} onClick={() => setEditing({ role, copy: true })}>Sao chép</Button>
-                      {!role.retired && <ConfirmButton label="Ngừng" title="Ngừng sử dụng vai trò?" description="Hãy thay thế vai trò của các thành viên trước." disabled={busy || members.length > 0} action={() => execute({ action: "retire-role", id: role.id })} />}
-                      <ConfirmButton label="Xóa" title={`Xóa vai trò ${role.name}?`} description="Vai trò được lưu trong nhật ký. Hãy thu hồi khỏi mọi tài khoản trước." disabled={busy || members.length > 0} destructive action={() => execute({ action: "delete-role", id: role.id })} />
+                      {!role.retired && <ConfirmButton label="Ngừng" title={`Ngừng sử dụng vai trò ${role.name}?`}
+                        description={`Vai trò sẽ không thể gán thêm.${inUse}`} disabled={busy} action={() => execute({ action: "retire-role", id: role.id })} />}
+                      <ConfirmButton label="Xóa" title={`Xóa vai trò ${role.name}?`}
+                        description={`Vai trò được ẩn khỏi danh sách và lưu trong nhật ký.${inUse}`} disabled={busy} destructive action={() => execute({ action: "delete-role", id: role.id })} />
                     </>}
                     {controls.audit && <Button variant="outline" size="sm" asChild><Link href={`/dashboard/quan-tri/nhat-ky-hoat-dong?subject=${role.id}`}>Lịch sử</Link></Button>}
                   </div></TableCell>
@@ -201,29 +229,20 @@ export function RolesPanel({ accounts, roles, controls, busy, execute }: {
           </Table>
         </div>
       </section>
-      <details className="rounded-lg border bg-muted/30 p-4 text-sm">
-        <summary className="cursor-pointer font-semibold">Mã dự án và Mã bản ghi là gì?</summary>
-        <div className="mt-2 space-y-2 text-muted-foreground">
-          <p><b className="text-foreground">Mã dự án</b>: thu hẹp vai trò vào một dự án duy nhất trong không gian đã chọn. Ví dụ gán &quot;Người chỉ xem&quot; ở Dự án Freelance với mã dự án của dự án A thì người đó chỉ xem được dự án A, không thấy các dự án khác.</p>
-          <p><b className="text-foreground">Mã bản ghi</b>: thu hẹp hơn nữa, chỉ vào một bản ghi cụ thể, ví dụ một công việc trong TASK (mã công việc). Người được gán chỉ thao tác được trên đúng bản ghi đó.</p>
-          <p>Để trống cả hai: vai trò có hiệu lực trên toàn bộ không gian. Phạm vi &quot;Toàn hệ thống&quot; không nhận mã dự án hay mã bản ghi. Mã chỉ gồm chữ, số, dấu gạch ngang hoặc gạch dưới.</p>
-        </div>
-      </details>
-      <GrantForm accounts={accounts} roles={roles} controls={controls} busy={busy} execute={execute} />
       <div className="space-y-2">
         <h2 className="font-semibold">Vai trò đã gán</h2>
+        <p className="text-xs text-muted-foreground">Gán hoặc thay thế vai trò cho từng tài khoản tại mục Quản lý tài khoản → Chỉnh sửa.</p>
         <div className="overflow-x-auto rounded-lg border">
           <Table aria-label="Vai trò đã gán cho tài khoản">
             <TableHeader><TableRow>{["STT", "Tài khoản", "Vai trò", "Phạm vi", "Tác vụ"].map((heading) => <TableHead key={heading}>{heading}</TableHead>)}</TableRow></TableHeader>
             <TableBody>{accounts.flatMap((account) => account.grants.map((grant) => ({ account, grant }))).map(({ account, grant }, index) => {
               const role = roleById.get(grant.roleId)
-              const allowed = canRevokeGrant(account, grant, role, controls)
               return <TableRow key={account.uid + JSON.stringify(grant)}>
                 <TableCell>{index + 1}</TableCell>
                 <TableCell>{account.name || account.email}</TableCell>
                 <TableCell>{role?.name ?? grant.roleId}</TableCell>
-                <TableCell className="whitespace-normal">{targetLabel(grant)}</TableCell>
-                <TableCell>{allowed && <ConfirmButton label="Thu hồi" title="Thu hồi vai trò?" description="Quyền trong phạm vi này hết hiệu lực ngay. Thành viên cần đăng nhập lại." disabled={busy} destructive action={() =>
+                <TableCell className="min-w-56 whitespace-normal">{role ? <RoleScope role={role} compact /> : scopes[grant.scope]}</TableCell>
+                <TableCell>{canRevokeGrant(account, grant, role, controls) && <ConfirmButton label="Thu hồi" title="Thu hồi vai trò?" description="Quyền của vai trò hết hiệu lực ngay. Thành viên cần đăng nhập lại." disabled={busy} destructive action={() =>
                   execute({ action: "revoke", uid: account.uid, target: { scope: grant.scope, project: grant.project, record: grant.record } })
                 } />}</TableCell>
               </TableRow>
@@ -233,8 +252,8 @@ export function RolesPanel({ accounts, roles, controls, busy, execute }: {
         </div>
       </div>
       <Sheet open={!!editing} onOpenChange={(open) => { if (!open) setEditing(null) }}>
-        <SheetContent className="overflow-y-auto sm:max-w-lg">
-          <SheetHeader><SheetTitle>{editing?.role && !editing.copy ? "Sửa vai trò" : "Tạo vai trò"}</SheetTitle><SheetDescription>Chọn các quyền được phép trong phạm vi áp dụng.</SheetDescription></SheetHeader>
+        <SheetContent className="overflow-y-auto sm:max-w-xl">
+          <SheetHeader><SheetTitle>{editing?.role && !editing.copy ? "Sửa vai trò" : "Tạo vai trò"}</SheetTitle><SheetDescription>Chọn quyền và các nhóm/mục mà vai trò được áp dụng.</SheetDescription></SheetHeader>
           {editing && <RoleForm {...editing} busy={busy} execute={execute} close={() => setEditing(null)} />}
         </SheetContent>
       </Sheet>

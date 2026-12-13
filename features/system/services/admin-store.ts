@@ -5,6 +5,7 @@ import type { Query } from "firebase-admin/firestore"
 
 import { getAppAdminAuth, getAppFirestore } from "@/lib/firestore-admin"
 
+import { areaKeys, areaScopes } from "../data/areas"
 import { auditScopeKey, can, hasSystemItem, scopeKeys, type Access, type AccountRow, type AdminCommand, type AdminView, type AuditRow, type Grant, type Role, type Scope, type Settings, type Target } from "../data/access"
 import { accountAccess, auditCollection, isReservedIdentity, isSuperAdminIdentity, logTransaction, onlineWindowMs, presenceCollection, rolesCollection, settingsCollection, superAdminEmail, writeAudit, type AccountAccessDocument } from "./access-store"
 
@@ -86,14 +87,29 @@ async function changeRole(access: Access, command: Extract<AdminCommand, { actio
     let after: Role
     if (command.action === "retire-role" || command.action === "delete-role") {
       if (!before) throw new AdminError("Không tìm thấy vai trò.", 404)
-      const assignments = await tx.get(accountAccess().where("roleIds", "array-contains", ref.id).limit(1))
-      if (!assignments.empty) throw new AdminError("Hãy thu hồi hoặc thay thế vai trò của các thành viên đang sử dụng trước.", 409)
+      // Super Admin may retire/delete a role that is still assigned: it is revoked from every account first.
+      const assignments = await tx.get(accountAccess().where("roleIds", "array-contains", ref.id))
+      const sessionsAfter = Math.floor(Date.now() / 1000) + 1
+      assignments.docs.forEach((doc) => {
+        const current = (doc.data() as AccountAccessDocument).grants ?? []
+        const grants = current.filter((grant) => grant.roleId !== ref.id)
+        tx.set(doc.ref, { grants, roleIds: [...new Set(grants.map((grant) => grant.roleId))], revoked: grants.length === 0, sessionsAfter }, { merge: true })
+        current.filter((grant) => grant.roleId === ref.id).forEach((grant) =>
+          logTransaction(tx, access.uid, "revoke", doc.id, { scope: grant.scope, ...(grant.project && { project: grant.project }), ...(grant.record && { record: grant.record }) }, "success", {
+            before: grant, after: null, detail: `Tự thu hồi khi ${command.action === "delete-role" ? "xóa" : "ngừng"} vai trò ${before.name}.`,
+          }))
+      })
       after = { ...before, retired: true, ...(command.action === "delete-role" && { deletedAt: new Date().toISOString() }) }
     } else {
-      if (before && (before.retired || before.scope !== command.scope)) throw new AdminError("Không thể đổi phạm vi hoặc sửa vai trò đã ngừng sử dụng.", 409)
+      const areas = command.areas ? areaKeys.filter((key) => command.areas!.includes(key)) : before?.areas
+      if (areas && !areas.length) throw new AdminError("Chọn ít nhất một nhóm hoặc mục trong phạm vi áp dụng.", 400)
+      // Area roles derive their data scope from the checked groups; legacy roles keep their single scope.
+      const scope = areas?.length ? areaScopes(areas)[0] : command.scope
+      if (before?.retired) throw new AdminError("Không thể sửa vai trò đã ngừng sử dụng.", 409)
+      if (before && !areas?.length && before.scope !== scope) throw new AdminError("Không thể đổi phạm vi của vai trò.", 409)
       if (/super[ -]*admin|quản trị viên cao nhất/iu.test(command.name)) throw new AdminError("Tên này dành riêng cho vai trò được bảo vệ.", 400)
-      const { name, description, scope, delegable, permissions } = command
-      after = { id: ref.id, name, description, scope, delegable, permissions: [...new Set(permissions)], retired: false }
+      const { name, description, delegable, permissions } = command
+      after = { id: ref.id, name, description, scope, delegable, permissions: [...new Set(permissions)], retired: false, ...(areas?.length && { areas }) }
     }
     tx.set(ref, after)
     logTransaction(tx, access.uid, command.action, ref.id, { scope: after.scope }, "success", { before: before ?? null, after })

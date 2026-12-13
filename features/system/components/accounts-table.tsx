@@ -13,7 +13,7 @@ import { DashboardPageActions } from "@/features/shared/components/dashboard-pag
 
 import { accountStates, scopes, type AccountRow, type Role } from "../data/access"
 import { ConfirmButton, dateLabel, targetLabel, TextField, type AdminControls, type Execute } from "./admin-controls"
-import { canRevokeGrant, GrantForm } from "./roles-panel"
+import { canRevokeGrant, GrantForm, RoleScope } from "./roles-panel"
 
 export function AccountsTable({ accounts, roles, controls, busy, execute }: {
   accounts: AccountRow[]; roles: Role[]; controls: AdminControls; busy: boolean; execute: Execute
@@ -90,7 +90,7 @@ export function AccountsTable({ accounts, roles, controls, busy, execute }: {
                 <TableCell><Badge variant={account.state === "locked" || account.state === "deleted" ? "destructive" : "secondary"}>{accountStates[account.state]}</Badge></TableCell>
                 <TableCell><Badge variant="outline" className={account.online ? "bg-emerald-100 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200" : ""}>{account.online ? "Đang online" : "Ngoại tuyến"}</Badge></TableCell>
                 <TableCell className="whitespace-normal">
-                  {account.superAdmin ? "Super Admin" : account.grants.map((grant) => <p key={JSON.stringify(grant)}>{names.get(grant.roleId) ?? "—"} · {targetLabel(grant)}</p>)}
+                  {account.superAdmin ? "Super Admin" : account.grants.map((grant) => <p key={JSON.stringify(grant)}>{names.get(grant.roleId) ?? "—"}{!roleById.get(grant.roleId)?.areas?.length && ` · ${targetLabel(grant)}`}</p>)}
                   {!account.superAdmin && !account.grants.length && "—"}
                 </TableCell>
                 <TableCell>{dateLabel(account.lastLogin)}</TableCell>
@@ -149,7 +149,8 @@ export function AccountsTable({ accounts, roles, controls, busy, execute }: {
                 {selectedAccount.superAdmin ? <p className="text-sm">Super Admin · toàn quyền hệ thống</p> : <ul className="space-y-2 text-sm">
                   {selectedAccount.grants.map((grant) => <li key={JSON.stringify(grant)} className="flex flex-wrap items-start justify-between gap-2">
                     <div className="min-w-0">
-                      <b>{names.get(grant.roleId) ?? grant.roleId}</b> · {targetLabel(grant)}
+                      <b>{names.get(grant.roleId) ?? grant.roleId}</b>
+                      {roleById.get(grant.roleId) ? <RoleScope role={roleById.get(grant.roleId)!} compact /> : <p className="text-xs">{targetLabel(grant)}</p>}
                       <p className="break-all text-xs text-muted-foreground">Cấp bởi {accounts.find(({ uid }) => uid === grant.by)?.email || grant.by} · {dateLabel(grant.at)}</p>
                     </div>
                     {canRevokeGrant(selectedAccount, grant, roleById.get(grant.roleId), controls) && <ConfirmButton label="Thu hồi" title="Thu hồi vai trò?"
@@ -160,7 +161,7 @@ export function AccountsTable({ accounts, roles, controls, busy, execute }: {
                 </ul>}
                 {canGrantTo(selectedAccount) && <div className="space-y-2 border-t pt-3">
                   <p className="text-sm font-medium">Gán hoặc thay thế vai trò</p>
-                  <p className="text-xs text-muted-foreground">Chọn vai trò đã thiết lập ở mục Phân quyền. Gán vào phạm vi đã có vai trò sẽ thay thế vai trò cũ.</p>
+                  <p className="text-xs text-muted-foreground">Chỉ cần chọn vai trò đã thiết lập ở mục Phân quyền; nhóm/mục được áp dụng theo vai trò. Vai trò mới cùng phạm vi chính sẽ thay thế vai trò cũ.</p>
                   <GrantForm key={selectedAccount.uid} fixedUid={selectedAccount.uid} roles={roles} controls={controls} busy={busy} execute={execute} onAssigned={() => {}} />
                 </div>}
               </section>

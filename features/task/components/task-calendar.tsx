@@ -19,6 +19,8 @@ import { TaskDeadlineBadge, TaskStatusBadge, taskAppearance, type TaskAppearance
 import { TaskCategoryFilter } from "./task-category-filter"
 import type { ScheduleAnchor } from "./task-editor"
 
+/** Rounded frame + light green fill for lunar 1st and 15th (mùng 1, rằm). */
+const lunarMarkClass = "rounded-md bg-green-100 ring-2 ring-inset ring-green-600 dark:bg-green-900/40 dark:ring-green-500"
 const weekdays = ["T2", "T3", "T4", "T5", "T6", "T7", "CN"]
 const monthFormat = new Intl.DateTimeFormat("vi-VN", { timeZone: "UTC", month: "long", year: "numeric" })
 
@@ -56,7 +58,7 @@ function CalendarDay({ date, today, selected, outside, entries, ongoingCount, on
       "relative min-h-11 min-w-0 bg-card p-0.5 @3xl/task-calendar:min-h-14 @3xl/task-calendar:px-1.5 @3xl/task-calendar:py-1",
       weekend && "bg-table-hover",
       outside && "bg-muted text-muted-foreground",
-      lunarMark && "rounded-md bg-emerald-50 ring-1 ring-inset ring-emerald-500 dark:bg-emerald-950/50 dark:ring-emerald-600",
+      lunarMark && lunarMarkClass,
       selected && "z-10 bg-status-blue ring-2 ring-inset ring-primary",
     )}>
       <Tooltip>
@@ -207,7 +209,7 @@ export function TaskCalendar({ workspace, onOpen, onCreate }: {
               onMore={() => openAgenda(date)} onOpen={onOpen} />)}
           </div>
           <p className="flex items-center gap-2 border-t px-2 py-1 text-xs text-muted-foreground">
-            <span aria-hidden="true" className="size-3 rounded-sm bg-emerald-50 ring-1 ring-inset ring-emerald-500 dark:bg-emerald-950/50 dark:ring-emerald-600" />
+            <span aria-hidden="true" className={cn("size-3.5", lunarMarkClass)} />
             Mùng 1 và ngày rằm (15) âm lịch
           </p>
         </div>
@@ -216,7 +218,7 @@ export function TaskCalendar({ workspace, onOpen, onCreate }: {
       <Card>
         <CardContent>
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
+            <div className={cn((selected.lunar?.day === 1 || selected.lunar?.day === 15) && cn(lunarMarkClass, "px-2 py-1"))}>
               <h3 ref={agendaHeading} tabIndex={-1} className="scroll-mt-4 rounded-sm font-semibold focus-visible:outline-2 focus-visible:outline-ring">Công việc ngày {formatDay(day)}</h3>
               {(selected.lunar || selected.holiday) && <p className="text-xs text-muted-foreground">
                 {selected.lunar && <span className={cn(selected.highlightLunar && "text-status-red-foreground")}>{lunarLabel(selected)}</span>}

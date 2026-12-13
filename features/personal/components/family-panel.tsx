@@ -10,6 +10,7 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
+import { BrowserNotificationSetting } from "@/features/overview/components/browser-reminders"
 import { DashboardPageActions } from "@/features/shared/components/dashboard-page-header"
 import { WorkspaceTable, type WorkspaceColumn } from "@/features/shared/components/workspace-table"
 import { cn } from "@/lib/utils"
@@ -193,6 +194,7 @@ export function FamilyPanel({ view, permissions }: { view: FamilyView; permissio
     {isMemberList && <WorkspaceTable data={members} columns={memberColumns} label="Danh sách thành viên gia đình" empty="Chưa có thành viên." stickyHeader />}
     {view === "tai-lieu-ca-nhan" && <WorkspaceTable data={documents} columns={documentColumns} label="Tài liệu các thành viên" empty="Chưa có tài liệu. Có thể đính kèm tệp từ hồ sơ của từng thành viên." />}
     {view === "ngay-sinh-su-kien" && <section className="space-y-3">
+      <BrowserNotificationSetting subject="khi sự kiện bắt đầu" />
       <p className="text-sm text-muted-foreground">Sinh nhật và giấy tờ đến hạn trong {familyReminderDays} ngày tới, cùng giấy tờ đã hết hạn.</p>
       {!reminders.length && <p className="rounded-lg border border-dashed p-6 text-center text-muted-foreground">Không có nhắc nhở trong khoảng này.</p>}
       {reminders.map(({ id, member, kind, title, days, date }) => {

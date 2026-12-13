@@ -4,6 +4,7 @@ import { AppSidebar } from "@/components/app-sidebar"
 import { DashboardViewport } from "@/components/site-header"
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar"
 import { TaskWorkspaceProvider } from "@/features/task/components/task-workspace-provider"
+import { BrowserReminders } from "@/features/overview/components/browser-reminders"
 import { IdleLogout } from "@/features/system/components/idle-logout"
 import { Presence } from "@/features/system/components/presence"
 import { dashboardLinks, getSystemSettings } from "@/features/system/services/access-store"
@@ -32,6 +33,7 @@ async function DashboardShell({ children }: { children: ReactNode }) {
       <TaskWorkspaceProvider key={uid} canReadTasks={links.task}>
         <Presence uid={uid} state={access.state} />
         <IdleLogout />
+        <BrowserReminders personal={links.scopes.includes("personal")} tasks={links.task} />
         <AppSidebar variant="inset" user={{ name, email, avatar }} links={links} workspaceName={settings?.name || "Hữu Quang's Home"} />
         <SidebarInset className="@container/main min-h-0 min-w-0 overflow-hidden">
           <DashboardViewport awaitingAccess={access.state === "pending" || access.state === "revoked"}>

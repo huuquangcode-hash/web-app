@@ -7,7 +7,8 @@ import type { FirebaseProfile } from "@/lib/firebase-session"
 import { canOpenFreelance } from "@/features/freelance/data/freelance-access"
 import { taskRecordFilter } from "@/features/task/data/task-access"
 
-import { auditScopeKey, hasSystemItem, can, isSystemAdmin, isSystemReadOnly, type Access, type AuditRow, type Grant, type Role, type Scope, type Settings, type Target } from "../data/access"
+import { areaKeys } from "../data/areas"
+import { auditScopeKey, canOpenArea, hasSystemItem, can, isSystemAdmin, isSystemReadOnly, type Access, type AuditRow, type Grant, type Role, type Scope, type Settings, type Target } from "../data/access"
 
 export const superAdminEmail = "huuquangcode@gmail.com"
 export const onlineWindowMs = 90_000
@@ -43,7 +44,8 @@ export async function getAccess(user: FirebaseProfile): Promise<Access> {
   const byId = new Map(roles.filter((doc) => doc.exists).map((doc) => [doc.id, doc.data() as Role]))
   const effective = grants.flatMap((grant) => {
     const role = byId.get(grant.roleId)
-    return role && !role.retired && role.scope === grant.scope ? [{ ...grant, role }] : []
+    // Area roles may change their primary scope when edited; the grant still applies.
+    return role && !role.retired && (role.scope === grant.scope || !!role.areas?.length) ? [{ ...grant, role }] : []
   })
   const state = data?.status ?? (
     user.authTime < (data?.sessionsAfter ?? 0) ? "revoked" : effective.length ? "active" : data?.revoked ? "revoked" : "pending"
@@ -57,7 +59,12 @@ export function dashboardLinks(access: Access) {
     scopes: (["personal", "company", "freelance"] as const).filter((scope) =>
       scope === "freelance" ? canOpenFreelance(access) : can(access, "read", { scope })),
     task: taskRead === null || taskRead.length > 0,
-    system: ["tong-quan", "tai-khoan", "phan-quyen", "nhat-ky-hoat-dong", "cai-dat-he-thong"].filter((item) => hasSystemItem(access, item)),
+    system: ["tong-quan", "tai-khoan", "phan-quyen", "nhat-ky-hoat-dong", "cai-dat-he-thong"].filter((item) => hasSystemItem(access, item) && canOpenArea(access, "quan-tri", item)),
+    // Group/item keys ("section/item") the account may open; roles limited by "Phạm vi áp dụng" narrow this list.
+    areas: areaKeys.filter((key) => {
+      const [section, item] = key.split("/")
+      return canOpenArea(access, section, item)
+    }),
   }
 }
 
