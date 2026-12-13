@@ -20,3 +20,27 @@ export function matchesTaskList(task: TaskView, view: string) {
     default: return true
   }
 }
+
+/** Display groups: in progress, not started (incl. paused), then completed. */
+export const taskGroupLabels = { doing: "Công việc đang thực hiện", todo: "Công việc chưa thực hiện", done: "Công việc đã hoàn thành" } as const
+export type TaskGroup = keyof typeof taskGroupLabels
+const groupRank: Record<TaskGroup, number> = { doing: 0, todo: 1, done: 2 }
+
+export function taskGroup(task: Pick<TaskView, "status">): TaskGroup {
+  return task.status === "done" ? "done" : task.status === "doing" ? "doing" : "todo"
+}
+
+/**
+ * Doing and not-started tasks: earliest deadline (fewest days left, overdue first) on top, no deadline last.
+ * Completed tasks: most recently completed on top.
+ */
+export function compareTaskGroups(a: TaskView, b: TaskView) {
+  const group = taskGroup(a)
+  const order = groupRank[group] - groupRank[taskGroup(b)]
+  if (order) return order
+  if (group === "done") {
+    return (b.completedAt ?? b.updatedAt).localeCompare(a.completedAt ?? a.updatedAt) || a.title.localeCompare(b.title, "vi")
+  }
+  return (a.deadline || "9999-12-31").localeCompare(b.deadline || "9999-12-31") ||
+    priorityRank[b.priority] - priorityRank[a.priority] || a.title.localeCompare(b.title, "vi")
+}

@@ -5,7 +5,7 @@ import {
   rowPaginationFeature, rowSortingFeature, sortFn_basic, tableFeatures, useTable, type SortingState,
 } from "@tanstack/react-table"
 import { SearchIcon } from "lucide-react"
-import { useMemo, useState } from "react"
+import { Fragment, useMemo, useState } from "react"
 
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -15,7 +15,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { cn } from "@/lib/utils"
 
 import { formatDay } from "../data/task-dates"
-import { priorityRank } from "../data/task-lists"
+import { compareTaskGroups, priorityRank, taskGroup, taskGroupLabels } from "../data/task-lists"
 import { priorities, statuses, type TaskView, type TaskWorkspace } from "../data/task-schema"
 import { deadlineLabels, PriorityBadge, TaskDeadlineBadge, TaskStatusBadge } from "./task-badges"
 import { TaskCategoryFilter } from "./task-category-filter"
@@ -52,19 +52,20 @@ export function TaskTable({ workspace, tasks, showAll, initialStatus, initialDea
   const [category, setCategory] = useState("")
   const [priority, setPriority] = useState("")
   const [deadline, setDeadline] = useState(initialDeadline)
-  const [sort, setSort] = useState("deadline")
+  const [sort, setSort] = useState("group")
   const [page, setPage] = useState(0)
   const categories = useMemo(() => new Map(workspace.categories.map((item) => [item.id, item.name])), [workspace.categories])
   const members = useMemo(() => new Map(workspace.members.map((item) => [item.id, item.name])), [workspace.members])
   const visible = useMemo(() => {
     const term = searchText(query.trim())
-    return tasks.filter((task) =>
+    const rows = tasks.filter((task) =>
       (!status || task.status === status) && (!category || task.categoryId === category) &&
       (!priority || task.priority === priority) &&
       (!deadline || task.deadlineBucket === deadline || (deadline === "upcoming" && task.deadlineBucket === "soon")) &&
       (!term || searchText([task.title, task.description, task.notes, task.id, categories.get(task.categoryId), members.get(task.assigneeId)].join(" ")).includes(term))
     )
-  }, [tasks, query, status, category, priority, deadline, categories, members])
+    return sort === "group" ? rows.sort(compareTaskGroups) : rows
+  }, [tasks, query, status, category, priority, deadline, categories, members, sort])
 
   const columns = useMemo(() => [
     column.display({ id: "title",
@@ -100,7 +101,7 @@ export function TaskTable({ workspace, tasks, showAll, initialStatus, initialDea
         <TaskStatusBadge status={row.original.status} progress={row.original.progress} />,
     }),
   ], [categories, members, onOpen])
-  const sorting = useMemo<SortingState>(() => [{ id: sort, desc: sort === "priority" }], [sort])
+  const sorting = useMemo<SortingState>(() => sort === "group" ? [] : [{ id: sort, desc: sort === "priority" }], [sort])
   const pageSize = showAll ? Math.max(visible.length, 1) : 10
   const pageIndex = Math.min(page, Math.max(0, Math.ceil(visible.length / pageSize) - 1))
   const table = useTable({
@@ -137,6 +138,7 @@ export function TaskTable({ workspace, tasks, showAll, initialStatus, initialDea
           {Object.entries(deadlineLabels).map(([value, label]) => <NativeSelectOption key={value} value={value}>{label}</NativeSelectOption>)}
         </NativeSelect>
         <NativeSelect aria-label="Sắp xếp theo" value={sort} onChange={(e) => changeFilter(setSort, e.target.value)}>
+          <NativeSelectOption value="group">Theo nhóm công việc</NativeSelectOption>
           <NativeSelectOption value="deadline">Theo deadline</NativeSelectOption>
           <NativeSelectOption value="priority">Theo mức ưu tiên</NativeSelectOption>
           <NativeSelectOption value="status">Theo trạng thái</NativeSelectOption>
@@ -158,7 +160,13 @@ export function TaskTable({ workspace, tasks, showAll, initialStatus, initialDea
             </TableRow>)}
           </TableHeader>
           <TableBody>
-            {table.getRowModel().rows.map((row, index) => <TableRow key={row.id} className={cn(row.original.status === "done" && "text-muted-foreground")}>
+            {table.getRowModel().rows.map((row, index, rows) => <Fragment key={row.id}>
+              {sort === "group" && (index === 0 || taskGroup(rows[index - 1].original) !== taskGroup(row.original)) && <TableRow className="bg-muted/50 hover:bg-muted/50">
+                <TableCell colSpan={columns.length + (completion ? 2 : 1)} className="py-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                  {taskGroupLabels[taskGroup(row.original)]}
+                </TableCell>
+              </TableRow>}
+              <TableRow className={cn(row.original.status === "done" && "text-muted-foreground")}>
               <TableCell className="px-1 text-center tabular-nums text-muted-foreground">{pageIndex * pageSize + index + 1}</TableCell>
               {row.getAllCells().map((cell) => <TableCell key={cell.id} className={cn(
                 (cell.column.id === "category" || cell.column.id === "assignee") && "whitespace-normal wrap-anywhere",
@@ -175,7 +183,7 @@ export function TaskTable({ workspace, tasks, showAll, initialStatus, initialDea
                   </div>
                 </TableCell>
               )}
-            </TableRow>)}
+            </TableRow></Fragment>)}
             {!visible.length && <TableRow><TableCell colSpan={columns.length + (completion ? 2 : 1)} className="h-24 text-center text-muted-foreground">Chưa có công việc phù hợp.</TableCell></TableRow>}
           </TableBody>
         </Table>

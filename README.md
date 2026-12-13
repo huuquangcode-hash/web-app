@@ -42,7 +42,7 @@ Mỗi nhóm có `data/` cho cấu hình và dữ liệu, `components/` cho giao 
 3. Áp dụng Rules và indexes bằng `firebase deploy --only firestore:rules,firestore:indexes --project web-app-8d1b9`. Nếu dự án đã có bucket Cloud Storage, áp dụng thêm `firebase deploy --only storage --project web-app-8d1b9`. Tệp TASK đi qua API và hiện lưu trong Firestore.
 4. Trên Vercel, đặt các biến máy chủ cho môi trường đích rồi redeploy. Đăng nhập bằng Super Admin, mở **Quản trị hệ thống → Phân quyền**, tạo vai trò và gán cho các tài khoản cần tiếp tục làm việc. Tài khoản hiện có giữ dữ liệu theo UID và sẽ ở trạng thái chờ cho đến khi được gán quyền.
 
-Mục **Tài khoản** ghi nhận trực tuyến từ tín hiệu định kỳ của trang dashboard trong 90 giây gần nhất. Đăng xuất xóa tín hiệu của phiên hiện tại. Xóa tài khoản trên giao diện là xóa mềm, giữ UID và dữ liệu để phục hồi. Thành viên đặt mật khẩu qua liên kết tự phục vụ trên trang đăng nhập.
+Mục **Quản lý tài khoản** ghi nhận trực tuyến từ tín hiệu định kỳ của trang dashboard trong 90 giây gần nhất. Biểu mẫu **Gán hoặc thay thế vai trò** (trước đây ở mục Thành viên không gian làm việc) nằm dưới bảng tài khoản; người quản lý không gian có quyền quản lý thành viên vẫn mở được mục này và chỉ thấy tài khoản trong phạm vi của mình. Đăng xuất xóa tín hiệu của phiên hiện tại. Trình duyệt tự đăng xuất sau 20 phút không có thao tác (chuột, bàn phím, chạm, cuộn), tính chung cho mọi tab, và cảnh báo trước 1 phút. Xóa tài khoản trên giao diện là xóa mềm, giữ UID và dữ liệu để phục hồi. Thành viên đặt mật khẩu qua liên kết tự phục vụ trên trang đăng nhập.
 
 Để dùng nút **Xóa vĩnh viễn**, thêm `firebaseauth.users.delete` vào vai trò IAM của service account. Chỉ Super Admin có thể xóa vĩnh viễn tài khoản đã xóa mềm. Thao tác xóa danh tính đăng nhập Firebase và bỏ quyền truy cập, giữ dữ liệu công việc và nhật ký kiểm toán.
 
@@ -93,7 +93,7 @@ Lệnh nhập giữ UID tài khoản, bỏ công việc mẫu, giữ các bản 
 
 ### Nhắc việc
 
-Máy chủ phân loại deadline theo ngày Việt Nam. Deadline có hiệu lực hết ngày đã chọn. Nhắc trước hạn đặt lúc 08:00 giờ Việt Nam. Nhắc tùy chỉnh và nhắc lặp dùng giờ đã chọn trong biểu mẫu. Trang TASK làm mới dữ liệu từ máy chủ khi mở và mỗi phút khi đang hiển thị.
+Máy chủ phân loại deadline theo ngày Việt Nam. Deadline có hiệu lực hết ngày đã chọn. Nhắc trước hạn đặt lúc 08:00 giờ Việt Nam. Mọi công việc chưa hoàn thành có deadline được nhắc tự động một lần khi còn 3 ngày đến hạn (kể cả công việc tạo khi đã còn dưới 3 ngày); nhắc 1 và 7 ngày vẫn tùy chọn theo từng công việc. Nhắc tùy chỉnh và nhắc lặp dùng giờ đã chọn trong biểu mẫu. Trang TASK làm mới dữ liệu từ máy chủ khi mở và mỗi phút khi đang hiển thị.
 
 Khi máy chủ Node.js chạy liên tục, tiến trình ứng dụng tự quét nhắc việc lúc khởi động và mỗi phút. Trên Vercel, dùng bộ lập lịch bên ngoài để gọi API nhắc việc. Đặt `TASK_REMINDER_SECRET` giống nhau ở ứng dụng và tiến trình xử lý, rồi chạy `npm run tasks:reminders`. Lệnh hỗ trợ `-- --watch` và `TASK_APP_URL` để trỏ tới bản triển khai.
 

@@ -51,6 +51,7 @@ async function DashboardSection({
   if (sectionId === "task" && itemId === "ke-hoach") redirect(dashboardHref("task", "dang-lam"))
   if (sectionId === "task" && itemId === "sap-toi") redirect(dashboardHref("task", "tat-ca"))
   if (sectionId === "personal" && itemId === "ho-so-ca-nhan") redirect("/dashboard/ho-so")
+  if (sectionId === "quan-tri" && itemId === "thanh-vien-khong-gian") redirect(dashboardHref("quan-tri", "tai-khoan"))
   if (sectionId === "personal" && (itemId === "giay-to-tuy-than" || itemId === "bao-hiem")) {
     redirect(dashboardHref("personal", "tai-lieu-ca-nhan"))
   }

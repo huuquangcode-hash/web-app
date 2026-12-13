@@ -41,8 +41,8 @@ function AccountGrantDialog({ account, roles, controls, busy, execute }: {
   )
 }
 
-export function AccountsTable({ accounts, roles, controls, busy, execute, members }: {
-  accounts: AccountRow[]; roles: Role[]; controls: AdminControls; busy: boolean; execute: Execute; members: boolean
+export function AccountsTable({ accounts, roles, controls, busy, execute }: {
+  accounts: AccountRow[]; roles: Role[]; controls: AdminControls; busy: boolean; execute: Execute
 }) {
   const [query, setQuery] = useState("")
   const [state, setState] = useState("")
@@ -60,7 +60,7 @@ export function AccountsTable({ accounts, roles, controls, busy, execute, member
   const [page, setPage] = useState(0)
   const last = Math.max(0, Math.ceil(visible.length / 15) - 1)
   const current = Math.min(page, last)
-  const canManage = controls.manageAccounts && !members
+  const canManage = controls.manageAccounts
   const canEdit = (account: AccountRow) => canManage && account.uid !== controls.uid && !account.protected && !account.superAdmin
 
   async function save(event: FormEvent<HTMLFormElement>) {
@@ -94,7 +94,7 @@ export function AccountsTable({ accounts, roles, controls, busy, execute, member
         </NativeSelect>
       </div>
       <div className="rounded-lg border">
-        <Table aria-label={members ? "Danh sách thành viên" : "Danh sách tài khoản"}>
+        <Table aria-label="Danh sách tài khoản">
           <TableHeader><TableRow>
             {["STT", "Tài khoản", "Trạng thái", "Trực tuyến", "Vai trò và phạm vi", "Lần đăng nhập gần nhất"].map((heading) => <TableHead key={heading}>{heading}</TableHead>)}
             {canManage && <TableHead>Tác vụ</TableHead>}
@@ -146,6 +146,7 @@ export function AccountsTable({ accounts, roles, controls, busy, execute, member
           <Button variant="outline" size="sm" disabled={current === last} onClick={() => setPage(current + 1)}>Sau</Button>
         </div>}
       </div>
+      {controls.grantTargets.length > 0 && <GrantForm accounts={accounts} roles={roles} controls={controls} busy={busy} execute={execute} />}
       <Sheet open={selected !== null} onOpenChange={(open) => { if (!open) select(null) }}>
         <SheetContent className="overflow-y-auto sm:max-w-lg">
           <SheetHeader>
