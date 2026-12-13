@@ -65,6 +65,14 @@ function RoleForm({ role, copy, busy, execute, close }: { role?: Role; copy: boo
   )
 }
 
+/** Whether the current admin may revoke this grant (same rule as the server's delegation check). */
+export function canRevokeGrant(account: AccountRow, grant: AccountRow["grants"][number], role: Role | undefined, controls: AdminControls) {
+  return account.uid !== controls.uid && !account.superAdmin && (
+    controls.manageRoles || !!role?.delegable && controls.grantTargets.some((target) =>
+      target.scope === grant.scope && (!target.project || target.project === grant.project) && (!target.record || target.record === grant.record))
+  )
+}
+
 type GrantFormProps = { roles: Role[]; controls: AdminControls; busy: boolean; execute: Execute }
 
 export function GrantForm({ roles, controls, busy, execute, ...recipient }: GrantFormProps & (
@@ -209,10 +217,7 @@ export function RolesPanel({ accounts, roles, controls, busy, execute }: {
             <TableHeader><TableRow>{["STT", "Tài khoản", "Vai trò", "Phạm vi", "Tác vụ"].map((heading) => <TableHead key={heading}>{heading}</TableHead>)}</TableRow></TableHeader>
             <TableBody>{accounts.flatMap((account) => account.grants.map((grant) => ({ account, grant }))).map(({ account, grant }, index) => {
               const role = roleById.get(grant.roleId)
-              const allowed = account.uid !== controls.uid && !account.superAdmin && (
-                controls.manageRoles || role?.delegable && controls.grantTargets.some((target) =>
-                  target.scope === grant.scope && (!target.project || target.project === grant.project) && (!target.record || target.record === grant.record))
-              )
+              const allowed = canRevokeGrant(account, grant, role, controls)
               return <TableRow key={account.uid + JSON.stringify(grant)}>
                 <TableCell>{index + 1}</TableCell>
                 <TableCell>{account.name || account.email}</TableCell>

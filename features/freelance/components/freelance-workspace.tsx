@@ -13,12 +13,12 @@ import { DashboardPageActions } from "@/features/shared/components/dashboard-pag
 
 import { vietnamDay } from "../data/freelance-calculations"
 import type { FreelanceWorkspace, ProjectView } from "../data/freelance-schema"
-import { freelanceNavigation, type FreelanceView } from "../data/navigation"
+import { freelanceDetailTabs, type FreelanceDetailTab, type FreelanceView } from "../data/navigation"
 import { freelanceFetch } from "../services/freelance-client"
 import { FreelanceEntries, type ExecuteFreelance } from "./freelance-entries"
 import { FreelanceProjects, projectHref } from "./freelance-projects"
 
-export function FreelanceWorkspaceView({ view, initialProjectId }: { view: FreelanceView; initialProjectId?: string }) {
+export function FreelanceWorkspaceView({ view, initialProjectId, initialTab }: { view: FreelanceView; initialProjectId?: string; initialTab?: FreelanceDetailTab }) {
   const [workspace, setWorkspace] = useState<FreelanceWorkspace>()
   const [refresh, reload] = useState(0)
   const [error, setError] = useState("")
@@ -26,6 +26,7 @@ export function FreelanceWorkspaceView({ view, initialProjectId }: { view: Freel
   const [loading, setLoading] = useState(true)
   // Project filter for the detail views; "" shows every project. Reset when the route's project changes.
   const [selection, setSelection] = useState<{ routeProject?: string; id: string }>()
+  const [tabSelection, setTabSelection] = useState<{ routeTab?: string; id: FreelanceDetailTab }>()
   const writing = useRef(false)
 
   useEffect(() => {
@@ -75,6 +76,8 @@ export function FreelanceWorkspaceView({ view, initialProjectId }: { view: Freel
   const shownProjects = filtered.length ? filtered : workspace.projects
   const filterValue = filtered.length ? selected : ""
   const isProjectList = view === "tong-quan" || view === "du-an"
+  const tab = (tabSelection?.routeTab === initialTab && tabSelection ? tabSelection.id : initialTab) ?? freelanceDetailTabs[0].id
+  const filterProject = (id: string) => setSelection({ routeProject: initialProjectId, id })
 
   return (
     <div className="space-y-4">
@@ -83,7 +86,7 @@ export function FreelanceWorkspaceView({ view, initialProjectId }: { view: Freel
       </DashboardPageActions>
       {!isProjectList && workspace.projects.length > 0 && <div className="flex flex-wrap items-end gap-2">
         <Label className="grid gap-2">Lọc theo dự án
-          <NativeSelect value={filterValue} disabled={busy} onChange={(event) => setSelection({ routeProject: initialProjectId, id: event.target.value })}>
+          <NativeSelect value={filterValue} disabled={busy} onChange={(event) => filterProject(event.target.value)}>
             <NativeSelectOption value="">Tất cả dự án ({workspace.projects.length})</NativeSelectOption>
             {workspace.projects.map(({ id, name }) => <NativeSelectOption value={id} key={id}>{name}</NativeSelectOption>)}
           </NativeSelect>
@@ -91,12 +94,11 @@ export function FreelanceWorkspaceView({ view, initialProjectId }: { view: Freel
       </div>}
       {isProjectList ? <FreelanceProjects workspace={workspace} overview={view === "tong-quan"} busy={busy} execute={execute} />
         : workspace.projects.length ? <>
-          <nav aria-label="Chi tiết dự án" className="flex flex-wrap gap-2">
-            {freelanceNavigation.items.slice(2).map((item) => <Button key={item.id} size="sm" variant={item.id === view ? "secondary" : "outline"} asChild>
-              <Link href={projectHref(item.id, filterValue || undefined)} prefetch={false} aria-current={item.id === view ? "page" : undefined}>{item.title}</Link>
-            </Button>)}
-          </nav>
-          <FreelanceEntries key={filterValue} view={view} projects={shownProjects} today={workspace.today} uid={workspace.uid}
+          <div role="tablist" aria-label="Nội dung chi tiết" className="flex flex-wrap gap-2">
+            {freelanceDetailTabs.map((item) => <Button key={item.id} type="button" role="tab" size="sm" aria-selected={item.id === tab}
+              variant={item.id === tab ? "secondary" : "outline"} onClick={() => setTabSelection({ routeTab: initialTab, id: item.id })}>{item.title}</Button>)}
+          </div>
+          <FreelanceEntries key={`${tab}:${filterValue}`} view={tab} onFilter={filterProject} projects={shownProjects} today={workspace.today} uid={workspace.uid}
             showOwnerShare={workspace.showOwnerShare} busy={busy} execute={execute} />
         </> : <Alert>Chưa có dự án để quản lý. <Link className="font-medium underline" href={projectHref("du-an")}>Mở danh sách dự án</Link></Alert>}
     </div>

@@ -1,7 +1,6 @@
 "use client"
 
 import Link from "next/link"
-import { Dialog } from "radix-ui"
 import { useState, type FormEvent } from "react"
 
 import { Badge } from "@/components/ui/badge"
@@ -14,32 +13,7 @@ import { DashboardPageActions } from "@/features/shared/components/dashboard-pag
 
 import { accountStates, scopes, type AccountRow, type Role } from "../data/access"
 import { ConfirmButton, dateLabel, targetLabel, TextField, type AdminControls, type Execute } from "./admin-controls"
-import { GrantForm } from "./roles-panel"
-
-function AccountGrantDialog({ account, roles, controls, busy, execute }: {
-  account: AccountRow; roles: Role[]; controls: AdminControls; busy: boolean; execute: Execute
-}) {
-  const [open, setOpen] = useState(false)
-
-  return (
-    <Dialog.Root open={open} onOpenChange={(nextOpen) => { if (!busy) setOpen(nextOpen) }}>
-      <Dialog.Trigger asChild><Button type="button" variant="outline" size="sm" disabled={busy}>Gán vai trò</Button></Dialog.Trigger>
-      <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-50 bg-black/30" />
-        <Dialog.Content className="fixed inset-x-4 top-1/2 z-50 mx-auto max-h-[85dvh] max-w-lg -translate-y-1/2 space-y-4 overflow-y-auto rounded-lg border bg-popover p-5 text-popover-foreground shadow-lg">
-          <div className="space-y-1">
-            <Dialog.Title className="text-lg font-semibold">Gán vai trò</Dialog.Title>
-            <Dialog.Description className="break-words text-sm text-muted-foreground">
-              {account.email || account.name}
-            </Dialog.Description>
-          </div>
-          <GrantForm fixedUid={account.uid} roles={roles} controls={controls} busy={busy} execute={execute} onAssigned={() => setOpen(false)} />
-          <Dialog.Close asChild><Button type="button" variant="outline" disabled={busy}>Hủy</Button></Dialog.Close>
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
-  )
-}
+import { canRevokeGrant, GrantForm } from "./roles-panel"
 
 export function AccountsTable({ accounts, roles, controls, busy, execute }: {
   accounts: AccountRow[]; roles: Role[]; controls: AdminControls; busy: boolean; execute: Execute
@@ -49,8 +23,12 @@ export function AccountsTable({ accounts, roles, controls, busy, execute }: {
   const [scope, setScope] = useState("")
   const [role, setRole] = useState("")
   const [selected, select] = useState<string | null>(null)
-  const selectedAccount = accounts.find(({ uid }) => uid === selected)
+  // After "Thêm tài khoản" the sheet switches to the new account (matched by email) so a role can be assigned right away.
+  const selectedAccount = accounts.find(({ uid, email }) => uid === selected || (!!email && `email:${email}` === selected))
   const names = new Map(roles.map(({ id, name }) => [id, name]))
+  const roleById = new Map(roles.map((item) => [item.id, item]))
+  const canGrantTo = (account: AccountRow) => controls.grantTargets.length > 0 && account.uid !== controls.uid &&
+    !account.protected && !account.superAdmin && account.state !== "deleted"
   const visible = accounts.filter((account) => {
     const text = [account.name, account.email, accountStates[account.state]].join(" ").toLocaleLowerCase("vi")
     return text.includes(query.trim().toLocaleLowerCase("vi")) && (!state || state === account.state) &&
@@ -70,7 +48,9 @@ export function AccountsTable({ accounts, roles, controls, busy, execute }: {
     const command = selectedAccount
       ? { action: "edit-account" as const, uid: selectedAccount.uid, name }
       : { action: "create-account" as const, name, email: String(form.get("email") ?? "") }
-    if (await execute(command)) select(null)
+    if (!(await execute(command))) return
+    if (command.action === "create-account" && controls.grantTargets.length > 0) select(`email:${command.email.trim().toLowerCase()}`)
+    else select(null)
   }
 
   return (
@@ -161,16 +141,30 @@ export function AccountsTable({ accounts, roles, controls, busy, execute }: {
                 <dt>Trạng thái</dt><dd>{accountStates[selectedAccount.state]}</dd>
                 <dt>Phiên web</dt><dd>{selectedAccount.online ? "Đang online" : "Ngoại tuyến"}</dd>
               </dl>
-              <ul className="space-y-2 text-sm">
-                {selectedAccount.grants.map((grant) => <li key={JSON.stringify(grant)}>
-                  <b>{names.get(grant.roleId) ?? grant.roleId}</b> · {targetLabel(grant)}
-                  <p className="break-all text-xs text-muted-foreground">Cấp bởi {accounts.find(({ uid }) => uid === grant.by)?.email || grant.by} · {dateLabel(grant.at)}</p>
-                </li>)}
-              </ul>
+              <section className="space-y-3 rounded-lg border p-3" aria-label="Vai trò của tài khoản">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-sm font-semibold">Vai trò (theo Phân quyền)</h3>
+                  {controls.manageRoles && <Link href="/dashboard/quan-tri/phan-quyen" className="text-xs text-primary hover:underline">Thiết lập vai trò</Link>}
+                </div>
+                {selectedAccount.superAdmin ? <p className="text-sm">Super Admin · toàn quyền hệ thống</p> : <ul className="space-y-2 text-sm">
+                  {selectedAccount.grants.map((grant) => <li key={JSON.stringify(grant)} className="flex flex-wrap items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <b>{names.get(grant.roleId) ?? grant.roleId}</b> · {targetLabel(grant)}
+                      <p className="break-all text-xs text-muted-foreground">Cấp bởi {accounts.find(({ uid }) => uid === grant.by)?.email || grant.by} · {dateLabel(grant.at)}</p>
+                    </div>
+                    {canRevokeGrant(selectedAccount, grant, roleById.get(grant.roleId), controls) && <ConfirmButton label="Thu hồi" title="Thu hồi vai trò?"
+                      description="Quyền trong phạm vi này hết hiệu lực ngay. Thành viên cần đăng nhập lại." disabled={busy} destructive
+                      action={() => execute({ action: "revoke", uid: selectedAccount.uid, target: { scope: grant.scope, project: grant.project, record: grant.record } })} />}
+                  </li>)}
+                  {!selectedAccount.grants.length && <li className="text-muted-foreground">Chưa được gán vai trò.</li>}
+                </ul>}
+                {canGrantTo(selectedAccount) && <div className="space-y-2 border-t pt-3">
+                  <p className="text-sm font-medium">Gán hoặc thay thế vai trò</p>
+                  <p className="text-xs text-muted-foreground">Chọn vai trò đã thiết lập ở mục Phân quyền. Gán vào phạm vi đã có vai trò sẽ thay thế vai trò cũ.</p>
+                  <GrantForm key={selectedAccount.uid} fixedUid={selectedAccount.uid} roles={roles} controls={controls} busy={busy} execute={execute} onAssigned={() => {}} />
+                </div>}
+              </section>
               <div className="flex flex-wrap gap-2">
-                {controls.grantTargets.length > 0 && selectedAccount.uid !== controls.uid && !selectedAccount.protected &&
-                  !selectedAccount.superAdmin && selectedAccount.state !== "deleted" &&
-                  <AccountGrantDialog key={selectedAccount.uid} account={selectedAccount} roles={roles} controls={controls} busy={busy} execute={execute} />}
                 {controls.audit && <Button variant="outline" size="sm" asChild><Link href={`/dashboard/quan-tri/nhat-ky-hoat-dong?subject=${encodeURIComponent(selectedAccount.uid)}`}>Lịch sử</Link></Button>}
               </div>
             </>}

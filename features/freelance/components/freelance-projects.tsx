@@ -14,7 +14,7 @@ import { dashboardHref } from "@/lib/dashboard-navigation"
 
 import { formatDay, formatDong, formatShare, paymentAgreement, paymentStageAmounts, paymentStages, portfolioFinance, projectFinance, submissionIsOverdue } from "../data/freelance-calculations"
 import { disciplines, paymentKinds, paymentStatuses, projectInput, projectStatuses, sourceTypes, submissionStatuses, type FreelanceWorkspace, type ProjectInput, type ProjectView, type Submission } from "../data/freelance-schema"
-import type { FreelanceView } from "../data/navigation"
+import { freelanceDetailHref, type FreelanceView } from "../data/navigation"
 import { DeleteButton, EditorSheet, Metric, NamedItem, StatusBadge } from "./freelance-controls"
 import type { ExecuteFreelance } from "./freelance-entries"
 import { FreelanceForm, projectFields } from "./freelance-form"
@@ -108,7 +108,7 @@ export function FreelanceProjects({ workspace, overview, busy, execute }: {
           `Đợt ${stage.position} (${stage.code}) · ${payment.name}`, status, formatDay(payment.day), counterparty,
           agreement?.amount !== undefined ? `Thỏa thuận ${formatDong(agreement.amount)} (${agreement.percentage})` : "",
         ].filter(Boolean).join(" · ")
-        return <Link href={projectHref("thu-tien-cong-no", project.id)} prefetch={false} title={description} className="block rounded-sm hover:underline">
+        return <Link href={freelanceDetailHref("thu-tien-cong-no", project.id)} prefetch={false} title={description} className="block rounded-sm hover:underline">
           <span className="sr-only">{description}</span>
           <MoneyPair team={amounts.team} personalLabel={personalLabel} personal={canShowShare(project) ? amounts.personal : undefined} />
           <p className="text-right text-xs leading-tight text-muted-foreground">
@@ -155,7 +155,7 @@ export function FreelanceProjects({ workspace, overview, busy, execute }: {
       return <MoneyPair team={outstanding} personalLabel={personalLabel} personal={canShowShare(item) ? personalOutstanding : undefined} />
     } }),
     projectColumn.display({ id: "actions", header: "Tác vụ", cell: ({ row: { original: item } }) => <div className="flex justify-center gap-1">
-      <Button variant="outline" size="icon-sm" asChild><Link href={projectHref("tien-do-thiet-ke", item.id)} prefetch={false} title="Mở dự án"><ArrowRightIcon /><span className="sr-only">Mở dự án</span></Link></Button>
+      <Button variant="outline" size="icon-sm" asChild><Link href={freelanceDetailHref("tien-do-thiet-ke", item.id)} prefetch={false} title="Mở dự án"><ArrowRightIcon /><span className="sr-only">Mở dự án</span></Link></Button>
       {item.canUpdate && <Button disabled={busy} size="icon-sm" variant="outline" title="Sửa dự án" onClick={() => edit(item)}>
         <PencilIcon /><span className="sr-only">Sửa dự án</span>
       </Button>}
@@ -166,7 +166,7 @@ export function FreelanceProjects({ workspace, overview, busy, execute }: {
   const summaryRows: ProjectSummaryRow[] = visible.map((project) => ({ ...project, summaryId: project.id }))
   const summaryColumns = [
     projectSummaryColumn.display({ id: "project", header: "Tên dự án", cell: ({ row: { original: project } }) => <div className="min-w-40 whitespace-normal">
-      <Link href={projectHref("tien-do-thiet-ke", project.id)} prefetch={false} className="font-medium text-primary hover:underline">{project.name}</Link>
+      <Link href={freelanceDetailHref("tien-do-thiet-ke", project.id)} prefetch={false} className="font-medium text-primary hover:underline">{project.name}</Link>
       <p className="text-xs text-muted-foreground">{projectStatuses[project.status]}</p>
     </div> }),
     projectSummaryColumn.display({ id: "partners", header: "Cộng sự & tỷ lệ chia", cell: ({ row: { original: project } }) => <PartnerSummary project={project} personalLabel={personalLabel} showShare={canShowShare(project)} /> }),
@@ -184,7 +184,7 @@ export function FreelanceProjects({ workspace, overview, busy, execute }: {
       </p>) : <span className="text-muted-foreground">Chưa có kế hoạch hồ sơ</span>}
     </div> }),
     projectSummaryColumn.display({ id: "actions", header: "Tác vụ", cell: ({ row: { original: project } }) => <div className="flex flex-wrap gap-1">
-      <Button variant="outline" size="icon-sm" asChild><Link href={projectHref("cong-su", project.id)} prefetch={false} title="Mở dự án"><ArrowRightIcon /><span className="sr-only">Mở dự án</span></Link></Button>
+      <Button variant="outline" size="icon-sm" asChild><Link href={freelanceDetailHref("cong-su", project.id)} prefetch={false} title="Mở dự án"><ArrowRightIcon /><span className="sr-only">Mở dự án</span></Link></Button>
       {project.canUpdate && <Button disabled={busy} size="icon-sm" variant="outline" title="Sửa dự án" onClick={() => edit(project)}><PencilIcon /><span className="sr-only">Sửa dự án</span></Button>}
     </div> }),
   ]
@@ -234,7 +234,7 @@ export function FreelanceProjects({ workspace, overview, busy, execute }: {
             submissionColumn.display({ id: "day", header: "Hạn nộp", cell: ({ row }) => formatDay(row.original.due) }),
             submissionColumn.display({ id: "status", header: "Tình trạng", cell: ({ row }) => submissionIsOverdue(row.original, today) ? <StatusBadge tone="red">Quá hạn</StatusBadge> : <StatusBadge tone="amber">{row.original.due === today ? "Hôm nay" : "Chưa nộp"}</StatusBadge> }),
             submissionColumn.display({ id: "open", header: "Kế hoạch", cell: ({ row }) => <Button size="sm" variant="outline" asChild>
-              <Link href={projectHref("san-pham-thiet-ke", row.original.project.id)} prefetch={false}>Xem lịch nộp</Link>
+              <Link href={freelanceDetailHref("san-pham-thiet-ke", row.original.project.id)} prefetch={false}>Xem lịch nộp</Link>
             </Button> }),
           ]} />
       </section>}

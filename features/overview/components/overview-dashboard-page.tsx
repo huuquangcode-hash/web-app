@@ -4,7 +4,7 @@ import { DashboardModulePage } from "@/features/shared/components/dashboard-modu
 import { can, type Access } from "@/features/system/data/access"
 import { superAdminEmail } from "@/features/system/services/access-store"
 import { taskRecordFilter } from "@/features/task/data/task-access"
-import { dashboardHref } from "@/lib/dashboard-navigation"
+import { freelanceDetailHref } from "@/features/freelance/data/navigation"
 
 import { OverviewDashboard, type OverviewFreelance } from "./overview-dashboard"
 
@@ -20,7 +20,7 @@ async function loadFreelanceOverview(access: Access): Promise<OverviewFreelance 
       activity: projects.map((project) => ({
         id: project.id, title: project.name, at: project.updatedAt || project.createdAt,
         description: project.updatedAt === project.createdAt ? "Tạo dự án thiết kế" : "Cập nhật dự án thiết kế",
-        href: `${dashboardHref("freelance", "tien-do-thiet-ke")}?${new URLSearchParams({ duAn: project.id })}`,
+        href: freelanceDetailHref("tien-do-thiet-ke", project.id),
       })),
     }
   } catch (error) {

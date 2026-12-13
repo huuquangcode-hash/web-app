@@ -2,7 +2,6 @@
 
 import { createColumnHelper } from "@tanstack/react-table"
 import { PlusIcon } from "lucide-react"
-import Link from "next/link"
 import { useState, type ReactNode } from "react"
 import type { ZodType } from "zod"
 
@@ -17,10 +16,9 @@ import {
   partnerInput, paymentInput, paymentKinds, paymentStatuses, sourceTypes, submissionInput, submissionStatuses, workInput, workStatuses,
   type FreelanceCommand, type Partner, type Payment, type ProjectView, type Submission, type Work,
 } from "../data/freelance-schema"
-import type { FreelanceView } from "../data/navigation"
+import type { FreelanceDetailTab } from "../data/navigation"
 import { AgreedPayment, DeleteButton, EditorSheet, Metric, NamedItem, StatusBadge } from "./freelance-controls"
 import { FreelanceForm, partnerFields, paymentFields, submissionFields, workFields } from "./freelance-form"
-import { projectHref } from "./freelance-projects"
 
 export type ExecuteFreelance = (command: FreelanceCommand) => Promise<string | undefined>
 type EntryKind = Extract<FreelanceCommand, { action: "delete-entry" }>["kind"]
@@ -39,18 +37,18 @@ function rowsOf<T extends Entry>(projects: ProjectView[], pick: (project: Projec
   })
 }
 
-function ProjectCell({ project, view }: { project: ProjectView; view: FreelanceView }) {
+function ProjectCell({ project, onFilter }: { project: ProjectView; onFilter: (id: string) => void }) {
   return <div className="min-w-36 max-w-56 whitespace-normal">
-    <Link href={projectHref(view, project.id)} prefetch={false} className="font-medium wrap-anywhere text-primary hover:underline">{project.name}</Link>
+    <button type="button" title="Chỉ xem dự án này" onClick={() => onFilter(project.id)} className="cursor-pointer text-left font-medium wrap-anywhere text-primary hover:underline">{project.name}</button>
     {(project.investor || project.contractor) && <p className="text-xs wrap-anywhere text-muted-foreground">{project.investor || project.contractor}</p>}
   </div>
 }
 
-function EntriesTable<T extends Entry>({ title, add, rows, columns, schema, fields, defaults, caption, kind, today, projects, busy, execute, command, sharePoints, view, consequence }: {
+function EntriesTable<T extends Entry>({ title, add, rows, columns, schema, fields, defaults, caption, kind, today, projects, busy, execute, command, sharePoints, onFilter, consequence }: {
   title: string; add: string; rows: Row<T>[]; columns: WorkspaceColumn<Row<T>>[]
   schema: ZodType<Input<T>, Input<T>>
   fields: Parameters<typeof FreelanceForm<Input<T>>>[0]["fields"]
-  defaults: Input<T>; caption: string; kind: EntryKind; today: string; projects: ProjectView[]; busy: boolean; view: FreelanceView
+  defaults: Input<T>; caption: string; kind: EntryKind; today: string; projects: ProjectView[]; busy: boolean; onFilter: (id: string) => void
   execute: ExecuteFreelance; command: (project: ProjectView, input: Input<T>, entryId?: string) => SaveEntry
   sharePoints?: (project: ProjectView) => number; consequence: string
 }) {
@@ -66,7 +64,7 @@ function EntriesTable<T extends Entry>({ title, add, rows, columns, schema, fiel
         busy={busy} remove={() => execute({ action: "delete-entry", projectId: project.id, revision: project.revision, entryId: item.id, kind })} />}
     </div>
   ) })
-  const projectColumn = column.display({ id: "project", header: "Dự án", cell: ({ row: { original } }) => <ProjectCell project={original.project} view={view} /> })
+  const projectColumn = column.display({ id: "project", header: "Dự án", cell: ({ row: { original } }) => <ProjectCell project={original.project} onFilter={onFilter} /> })
 
   return (
     <div className="space-y-3">
@@ -103,8 +101,8 @@ const workColumn = createColumnHelper<typeof workspaceTableFeatures, Row<Work>>(
 const paymentColumn = createColumnHelper<typeof workspaceTableFeatures, Row<Payment>>()
 const submissionColumn = createColumnHelper<typeof workspaceTableFeatures, Row<Submission>>()
 
-export function FreelanceEntries({ view, projects, today, uid, showOwnerShare, busy, execute }: {
-  view: Exclude<FreelanceView, "du-an" | "tong-quan">; projects: ProjectView[]; today: string; uid: string; showOwnerShare: boolean; busy: boolean; execute: ExecuteFreelance
+export function FreelanceEntries({ view, projects, today, uid, showOwnerShare, busy, execute, onFilter }: {
+  view: FreelanceDetailTab; onFilter: (id: string) => void; projects: ProjectView[]; today: string; uid: string; showOwnerShare: boolean; busy: boolean; execute: ExecuteFreelance
 }) {
   const single = projects.length === 1 ? projects[0] : undefined
   const canShowShare = (project: ProjectView) => showOwnerShare || project.ownerUid === uid
@@ -113,7 +111,7 @@ export function FreelanceEntries({ view, projects, today, uid, showOwnerShare, b
   const finances = new Map(projects.map((project) => [project.id, projectFinance(project)]))
   const shared = projects.filter(canShowShare)
   const sum = (values: number[]) => values.reduce((total, value) => total + value, 0)
-  const common = { projects, today, busy, execute, view }
+  const common = { projects, today, busy, execute, onFilter }
   const target = (project: ProjectView) => ({ projectId: project.id, revision: project.revision })
   let summary: ReactNode
   let entries: ReactNode

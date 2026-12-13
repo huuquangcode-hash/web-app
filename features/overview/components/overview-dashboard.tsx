@@ -10,15 +10,15 @@ import { PriorityBadge, TaskDeadlineBadge, taskAppearance, type TaskAppearance }
 import { useTaskWorkspace } from "@/features/task/components/task-workspace-provider"
 import { formatDay, formatInstant } from "@/features/task/data/task-dates"
 import { priorityTasks } from "@/features/task/data/task-lists"
+import { freelanceDetailHref } from "@/features/freelance/data/navigation"
 import { dashboardHref } from "@/lib/dashboard-navigation"
 import { cn } from "@/lib/utils"
 
 const allTasks = dashboardHref("task", "tat-ca")
-const submissionsHref = dashboardHref("freelance", "san-pham-thiet-ke")
 const allSubmissions = `${dashboardHref("freelance", "tong-quan")}#ho-so-can-nop`
 const portfolioHref = dashboardHref("freelance", "du-an")
 const taskHref = (id: string) => `${allTasks}?${new URLSearchParams({ tim: id })}`
-const submissionHref = (project: string) => `${submissionsHref}?${new URLSearchParams({ duAn: project })}`
+const submissionHref = (project: string) => freelanceDetailHref("san-pham-thiet-ke", project)
 
 type Activity = { id: string; title: string; at: string; description: string; href: string }
 
@@ -69,7 +69,7 @@ export function OverviewDashboard({ canReadTasks, canReadFreelance, canReadPerso
     { label: "Lịch công việc", href: dashboardHref("tong-quan", "lich-cong-viec"), icon: CalendarDaysIcon, visible: true },
     { label: "Tất cả công việc", href: allTasks, icon: ListTodoIcon, visible: canReadTasks },
     { label: "Thông báo và nhắc việc", href: dashboardHref("tong-quan", "thong-bao-nhac-viec"), icon: BellIcon, visible: canReadTasks },
-    { label: "Kế hoạch nộp hồ sơ", href: submissionsHref, icon: FileTextIcon, visible: canReadFreelance },
+    { label: "Kế hoạch nộp hồ sơ", href: freelanceDetailHref("san-pham-thiet-ke"), icon: FileTextIcon, visible: canReadFreelance },
     { label: "Dự án thiết kế", href: portfolioHref, icon: PencilRulerIcon, visible: canReadFreelance },
     { label: "Danh sách thành viên", href: dashboardHref("personal", "thanh-vien-gia-dinh"), icon: UsersIcon, visible: canReadPersonal },
     { label: "Ghi chú", href: dashboardHref("tien-ich", "ghi-chu"), icon: NotebookPenIcon, visible: canReadPersonal },

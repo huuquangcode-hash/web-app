@@ -5,7 +5,7 @@ import { CompanyModule } from "@/features/company/components/company-module"
 import { ExtensionModule } from "@/features/extension/components/extension-module"
 import { FreelanceModule } from "@/features/freelance/components/freelance-module"
 import { canOpenFreelance } from "@/features/freelance/data/freelance-access"
-import { freelanceLegacyRoutes } from "@/features/freelance/data/navigation"
+import { freelanceDetailHref, freelanceLegacyRoutes, isFreelanceDetailTab } from "@/features/freelance/data/navigation"
 import { OverviewDashboardPage } from "@/features/overview/components/overview-dashboard-page"
 import { PersonalModule } from "@/features/personal/components/personal-module"
 import type { DashboardProfile } from "@/features/shared/components/profile-details"
@@ -69,10 +69,14 @@ async function DashboardSection({
   }
   if (section?.id === "freelance") {
     if (!canOpenFreelance(profile.access)) notFound()
-    const replacement = freelanceLegacyRoutes.get(itemId)
-    if (replacement) redirect(dashboardHref("freelance", replacement))
-    const project = (await searchParams).duAn
-    return <FreelanceModule itemId={itemId} projectId={typeof project === "string" ? project : undefined} />
+    const query = await searchParams
+    const project = typeof query.duAn === "string" ? query.duAn : undefined
+    const replacement = freelanceLegacyRoutes.get(itemId) ?? itemId
+    // The four detail sections were merged into one "Nội dung chi tiết" item; old links open the matching tab.
+    if (isFreelanceDetailTab(replacement)) redirect(freelanceDetailHref(replacement, project))
+    if (replacement !== itemId) redirect(dashboardHref("freelance", replacement))
+    const tab = isFreelanceDetailTab(query.muc) ? query.muc : undefined
+    return <FreelanceModule itemId={itemId} projectId={project} tab={tab} />
   }
   if (!section || !section.items.some(({ id }) => id === itemId)) notFound()
   if (section.id === "quan-tri") {
