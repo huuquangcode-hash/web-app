@@ -104,7 +104,7 @@ async function changeRole(access: Access, command: Extract<AdminCommand, { actio
       const areas = command.areas ? areaKeys.filter((key) => command.areas!.includes(key)) : before?.areas
       if (areas && !areas.length) throw new AdminError("Chọn ít nhất một nhóm hoặc mục trong phạm vi áp dụng.", 400)
       // Area roles derive their data scope from the checked groups; legacy roles keep their single scope.
-      const scope = areas?.length ? areaScopes(areas)[0] : command.scope
+      const scope = areas?.length ? areaScopes(areas)[0] ?? "personal" : command.scope
       if (before?.retired) throw new AdminError("Không thể sửa vai trò đã ngừng sử dụng.", 409)
       if (before && !areas?.length && before.scope !== scope) throw new AdminError("Không thể đổi phạm vi của vai trò.", 409)
       if (/super[ -]*admin|quản trị viên cao nhất/iu.test(command.name)) throw new AdminError("Tên này dành riêng cho vai trò được bảo vệ.", 400)

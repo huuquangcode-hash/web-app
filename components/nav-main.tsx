@@ -79,7 +79,7 @@ export function NavMain({ links }: { links: DashboardLinks }) {
         <SidebarMenu className="gap-1">
           {dashboardNavigation.map((section) => {
             const items = section.items.filter((item) => {
-              if (section.id !== "tong-quan" && !links.areas.includes(`${section.id}/${item.id}`)) return false
+              if (!links.areas.includes(`${section.id}/${item.id}`)) return false
               if (section.id === "tong-quan") return item.id === "dashboard" || item.id === "lich-cong-viec" || links.task
               if (section.id === "quan-tri") return links.system.includes(item.id)
               if (section.id === "task") return links.task

@@ -2,7 +2,7 @@ import "server-only"
 
 import { randomUUID } from "node:crypto"
 
-import { can, isSystemAdmin, type Access } from "@/features/system/data/access"
+import { can, canSeeFreelanceOwnShare, isSystemAdmin, type Access } from "@/features/system/data/access"
 import { logTransaction } from "@/features/system/services/access-store"
 import { getAppFirestore } from "@/lib/firestore-admin"
 import type { FirebaseProfile } from "@/lib/firebase-session"
@@ -43,7 +43,7 @@ export async function getFreelanceWorkspace(access: Access): Promise<FreelanceWo
   projects.sort((a, b) => b.createdAt.localeCompare(a.createdAt) || a.id.localeCompare(b.id))
   return {
     projects, uid: access.uid, canCreate: canWriteFreelance(access, "create", freelanceScope) && readable === null,
-    showOwnerShare: isSystemAdmin(access), today: vietnamDay(),
+    showOwnerShare: isSystemAdmin(access) || canSeeFreelanceOwnShare(access), today: vietnamDay(),
   }
 }
 

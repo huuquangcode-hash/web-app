@@ -19,8 +19,8 @@ import { TaskDeadlineBadge, TaskStatusBadge, taskAppearance, type TaskAppearance
 import { TaskCategoryFilter } from "./task-category-filter"
 import type { ScheduleAnchor } from "./task-editor"
 
-/** Rounded frame + light green fill for lunar 1st and 15th (mùng 1, rằm). */
-const lunarMarkClass = "rounded-md bg-green-100 ring-2 ring-inset ring-green-600 dark:bg-green-900/40 dark:ring-green-500"
+/** Rounded pill + light green fill around the lunar date of the 1st and 15th (mùng 1, rằm), not the whole cell. */
+const lunarMarkClass = "rounded-full bg-green-100 px-1.5 font-semibold text-green-800 ring-1 ring-green-600 dark:bg-green-900/50 dark:text-green-200 dark:ring-green-500"
 const weekdays = ["T2", "T3", "T4", "T5", "T6", "T7", "CN"]
 const monthFormat = new Intl.DateTimeFormat("vi-VN", { timeZone: "UTC", month: "long", year: "numeric" })
 
@@ -46,7 +46,7 @@ function CalendarDay({ date, today, selected, outside, entries, ongoingCount, on
   const isToday = date === today
   const weekday = dateFromDay(date).getUTCDay()
   const weekend = weekday === 0 || weekday === 6
-  // Mùng 1 and rằm (15) of every lunar month get a rounded frame and a light green background.
+  // The lunar date of mùng 1 and rằm (15) is shown in a rounded light-green pill.
   const lunarMark = info.lunar?.day === 1 || info.lunar?.day === 15
   const preview = entries.slice(0, calendarPreviewLimit)
   const more = entries.length - preview.length
@@ -58,7 +58,6 @@ function CalendarDay({ date, today, selected, outside, entries, ongoingCount, on
       "relative min-h-11 min-w-0 bg-card p-0.5 @3xl/task-calendar:min-h-14 @3xl/task-calendar:px-1.5 @3xl/task-calendar:py-1",
       weekend && "bg-table-hover",
       outside && "bg-muted text-muted-foreground",
-      lunarMark && lunarMarkClass,
       selected && "z-10 bg-status-blue ring-2 ring-inset ring-primary",
     )}>
       <Tooltip>
@@ -69,7 +68,7 @@ function CalendarDay({ date, today, selected, outside, entries, ongoingCount, on
             <span className="flex flex-wrap items-center justify-between">
               <span className={cn("rounded-full px-1", isToday && !info.holiday && "bg-primary text-primary-foreground",
                 info.holiday && "font-semibold text-status-red-foreground", isToday && info.holiday && "bg-status-red ring-1 ring-primary")}>{Number(date.slice(-2))}</span>
-              {info.lunar && <span className={cn("text-xs leading-tight", info.highlightLunar ? "font-semibold text-status-red-foreground" : "font-normal text-muted-foreground")}>
+              {info.lunar && <span className={cn("text-xs leading-tight", lunarMark ? lunarMarkClass : info.highlightLunar ? "font-semibold text-status-red-foreground" : "font-normal text-muted-foreground")}>
                 {`${info.lunar.day}/${info.lunar.month}${info.lunar.leap ? "*" : ""}`}
               </span>}
             </span>
@@ -209,7 +208,7 @@ export function TaskCalendar({ workspace, onOpen, onCreate }: {
               onMore={() => openAgenda(date)} onOpen={onOpen} />)}
           </div>
           <p className="flex items-center gap-2 border-t px-2 py-1 text-xs text-muted-foreground">
-            <span aria-hidden="true" className={cn("size-3.5", lunarMarkClass)} />
+            <span aria-hidden="true" className={cn("text-[10px] leading-tight", lunarMarkClass)}>1/1</span>
             Mùng 1 và ngày rằm (15) âm lịch
           </p>
         </div>
@@ -218,10 +217,10 @@ export function TaskCalendar({ workspace, onOpen, onCreate }: {
       <Card>
         <CardContent>
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className={cn((selected.lunar?.day === 1 || selected.lunar?.day === 15) && cn(lunarMarkClass, "px-2 py-1"))}>
+            <div>
               <h3 ref={agendaHeading} tabIndex={-1} className="scroll-mt-4 rounded-sm font-semibold focus-visible:outline-2 focus-visible:outline-ring">Công việc ngày {formatDay(day)}</h3>
               {(selected.lunar || selected.holiday) && <p className="text-xs text-muted-foreground">
-                {selected.lunar && <span className={cn(selected.highlightLunar && "text-status-red-foreground")}>{lunarLabel(selected)}</span>}
+                {selected.lunar && <span className={cn(selected.lunar.day === 1 || selected.lunar.day === 15 ? lunarMarkClass : selected.highlightLunar && "text-status-red-foreground")}>{lunarLabel(selected)}</span>}
                 {selected.lunar && selected.holiday && " · "}
                 {selected.holiday && <span className="text-status-red-foreground">{selected.holiday}</span>}
               </p>}

@@ -1,6 +1,6 @@
 import { z } from "zod"
 
-import { areaKey, areaKeys, areaScopes, areaSectionScope } from "./areas"
+import { areaKey, areaKeys, areaScopes, areaSectionScope, freelanceOwnShareArea } from "./areas"
 
 export const scopes = {
   system: "Toàn hệ thống",
@@ -91,9 +91,15 @@ export function isSystemReadOnly(access: Access) {
 export function canOpenArea(access: Access, section: string, item: string) {
   if (access.superAdmin) return true
   const scope = areaSectionScope(section)
-  if (!scope) return true
+  if (scope === undefined) return true
   return access.state === "active" && access.grants.some(({ role, scope: grantScope }) => !role.retired && (
-    role.areas?.length ? role.areas.includes(areaKey(section, item)) : grantScope === "system" || grantScope === scope))
+    role.areas?.length ? role.areas.includes(areaKey(section, item)) : scope === null || grantScope === "system" || grantScope === scope))
+}
+
+/** FREELANCE "Giá trị của tôi": roles that check this item see the project owner's personal share. */
+export function canSeeFreelanceOwnShare(access: Access) {
+  return !access.superAdmin && access.state === "active" &&
+    access.grants.some(({ role }) => !role.retired && !!role.areas?.includes(freelanceOwnShareArea))
 }
 
 export function isSystemAdmin(access: Access) {

@@ -58,6 +58,7 @@ async function DashboardSection({
   const section = dashboardNavigation.find((entry) => entry.id === sectionId)
   if (section?.id === "tong-quan") {
     if (itemId === "lich-cong-viec") redirect("/dashboard")
+    if (!canOpenArea(profile.access, "tong-quan", itemId)) notFound()
     if (itemId === "dashboard") {
       if (profile.access.state !== "active") redirect("/dashboard")
       return <OverviewDashboardPage access={profile.access} name={profile.name} email={profile.email} />
