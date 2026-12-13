@@ -228,7 +228,6 @@ async function loadAccounts(access: Access, global: boolean, view: string) {
     page.forEach((user, j) => {
       const metadata = byUid.get(user.uid)
       const grants = visibleGrants(metadata?.grants ?? [])
-      if (view === "thanh-vien-khong-gian" && !grants.length && !isSuperAdminIdentity(user)) return
       const sessions = presence[j].get("sessions") as Record<string, number> | undefined
       const superAdmin = isSuperAdminIdentity(user)
       const state = metadata?.status ?? (user.disabled ? "locked" : (grants.length || superAdmin) ? "active" : metadata?.revoked ? "revoked" : "pending")
@@ -256,6 +255,16 @@ async function loadAccounts(access: Access, global: boolean, view: string) {
   return rows.sort((a, b) => (a.name || a.email).localeCompare(b.name || b.email, "vi"))
 }
 
+async function withActorLabels(rows: AuditRow[]) {
+  const ids = [...new Set(rows.map(({ actor }) => actor).filter(Boolean))]
+  const labels = new Map<string, string>()
+  for (let i = 0; i < ids.length; i += 100) {
+    const { users } = await getAppAdminAuth().getUsers(ids.slice(i, i + 100).map((uid) => ({ uid })))
+    users.forEach((user) => labels.set(user.uid, user.email || user.displayName || user.uid))
+  }
+  return rows.map((row) => ({ ...row, actorLabel: labels.get(row.actor) }))
+}
+
 export async function loadAdminView(access: Access, item: string, subject?: string): Promise<AdminView> {
   check(hasSystemItem(access, item))
   const globalAccounts = can(access, "accounts.read", system) || can(access, "accounts.manage", system)
@@ -275,7 +284,8 @@ export async function loadAdminView(access: Access, item: string, subject?: stri
     }
     const audit = await Promise.all(queries.map((part) => part.get()))
     const rows = new Map(audit.flatMap((page) => page.docs.map((doc) => [doc.id, { ...doc.data(), id: doc.id } as AuditRow])))
-    return { audit: [...rows.values()].sort((a, b) => b.at.localeCompare(a.at)).slice(0, 100) }
+    const sorted = [...rows.values()].sort((a, b) => b.at.localeCompare(a.at)).slice(0, 100)
+    return { audit: await withActorLabels(sorted) }
   }
   if (item === "cai-dat-he-thong") {
     const allowed = scopeKeys.filter((scope) => can(access, "settings.manage", { scope }))
@@ -285,7 +295,7 @@ export async function loadAdminView(access: Access, item: string, subject?: stri
     }])) }
   }
   const showAllAccounts = item === "tong-quan" || globalAccounts ||
-    ((item === "phan-quyen" || item === "thanh-vien-khong-gian") && (can(access, "roles.manage", system) || can(access, "members.manage", system)))
+    ((item === "phan-quyen" || item === "tai-khoan") && (can(access, "roles.manage", system) || can(access, "members.manage", system)))
   const [accounts, roles] = await Promise.all([
     loadAccounts(access, showAllAccounts, item),
     rolesCollection().get(),
@@ -306,7 +316,7 @@ export async function loadAdminView(access: Access, item: string, subject?: stri
         roles: rolesInUse.length, permissions: new Set(rolesInUse.flatMap((role) => role.permissions)).size,
         members: Object.fromEntries(scopeKeys.map((scope) => [scope, accounts.filter((user) => user.grants.some((grant) => grant.scope === scope)).length])) as Record<Scope, number>,
       },
-      audit: recent?.docs.map((doc) => ({ ...doc.data(), id: doc.id }) as AuditRow),
+      audit: recent ? await withActorLabels(recent.docs.map((doc) => ({ ...doc.data(), id: doc.id }) as AuditRow)) : undefined,
     }
   }
   return { accounts, roles: roleRows }

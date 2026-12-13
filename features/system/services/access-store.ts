@@ -57,7 +57,7 @@ export function dashboardLinks(access: Access) {
     scopes: (["personal", "company", "freelance"] as const).filter((scope) =>
       scope === "freelance" ? canOpenFreelance(access) : can(access, "read", { scope })),
     task: taskRead === null || taskRead.length > 0,
-    system: ["tong-quan", "tai-khoan", "phan-quyen", "thanh-vien-khong-gian", "nhat-ky-hoat-dong", "cai-dat-he-thong"].filter((item) => hasSystemItem(access, item)),
+    system: ["tong-quan", "tai-khoan", "phan-quyen", "nhat-ky-hoat-dong", "cai-dat-he-thong"].filter((item) => hasSystemItem(access, item)),
   }
 }
 

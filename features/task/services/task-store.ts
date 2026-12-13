@@ -46,6 +46,8 @@ function normalizeName(name: string) {
   return name.normalize("NFKC").toLocaleLowerCase("vi-VN")
 }
 
+const autoReminderDays = "3"
+
 function reminderEvents(task: TaskDocument, today: string, now: Date) {
   const events: { key: string; message: string }[] = []
   if (task.status === "done") return events
@@ -54,11 +56,18 @@ function reminderEvents(task: TaskDocument, today: string, now: Date) {
     events.push({ key: `overdue:${task.deadline}`, message: `Công việc quá hạn: ${task.title}` })
   }
   if (task.deadline && task.deadline >= today) {
-    for (const days of new Set(task.reminderDays)) {
+    // Every open task with a deadline is reminded automatically once it is within 3 days of the deadline,
+    // even when it was created inside that window; "3" shares its key with the per-task option to avoid duplicates.
+    for (const days of new Set([autoReminderDays, ...task.reminderDays])) {
       const reminderDay = addDays(task.deadline, -Number(days))
       const trigger = vietnamInstant(`${reminderDay}T08:00`)
-      if (trigger <= timestamp && (trigger >= task.createdAt || reminderDay === today)) {
-        events.push({ key: `deadline:${task.deadline}:${days}`, message: `Nhắc trước hạn ${days} ngày: ${task.title}` })
+      const automatic = days === autoReminderDays
+      if (trigger <= timestamp && (automatic || trigger >= task.createdAt || reminderDay === today)) {
+        const remaining = daysBetween(today, task.deadline)
+        const message = automatic && remaining < Number(days)
+          ? `${remaining === 0 ? "Đến hạn hôm nay" : `Còn ${remaining} ngày đến hạn`}: ${task.title}`
+          : `Nhắc trước hạn ${days} ngày: ${task.title}`
+        events.push({ key: `deadline:${task.deadline}:${days}`, message })
       }
     }
   }

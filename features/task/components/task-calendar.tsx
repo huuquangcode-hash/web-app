@@ -44,6 +44,8 @@ function CalendarDay({ date, today, selected, outside, entries, ongoingCount, on
   const isToday = date === today
   const weekday = dateFromDay(date).getUTCDay()
   const weekend = weekday === 0 || weekday === 6
+  // Mùng 1 and rằm (15) of every lunar month get a rounded frame and a light green background.
+  const lunarMark = info.lunar?.day === 1 || info.lunar?.day === 15
   const preview = entries.slice(0, calendarPreviewLimit)
   const more = entries.length - preview.length
   const total = entries.length + ongoingCount
@@ -54,6 +56,7 @@ function CalendarDay({ date, today, selected, outside, entries, ongoingCount, on
       "relative min-h-11 min-w-0 bg-card p-0.5 @3xl/task-calendar:min-h-14 @3xl/task-calendar:px-1.5 @3xl/task-calendar:py-1",
       weekend && "bg-table-hover",
       outside && "bg-muted text-muted-foreground",
+      lunarMark && "rounded-md bg-emerald-50 ring-1 ring-inset ring-emerald-500 dark:bg-emerald-950/50 dark:ring-emerald-600",
       selected && "z-10 bg-status-blue ring-2 ring-inset ring-primary",
     )}>
       <Tooltip>
@@ -203,6 +206,10 @@ export function TaskCalendar({ workspace, onOpen, onCreate }: {
               onSelect={() => mode === "week" ? openAgenda(date) : setDay(date)}
               onMore={() => openAgenda(date)} onOpen={onOpen} />)}
           </div>
+          <p className="flex items-center gap-2 border-t px-2 py-1 text-xs text-muted-foreground">
+            <span aria-hidden="true" className="size-3 rounded-sm bg-emerald-50 ring-1 ring-inset ring-emerald-500 dark:bg-emerald-950/50 dark:ring-emerald-600" />
+            Mùng 1 và ngày rằm (15) âm lịch
+          </p>
         </div>
       )}
 

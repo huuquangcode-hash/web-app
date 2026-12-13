@@ -47,7 +47,6 @@ export const systemItems = {
   "tong-quan": ["system", "system.dashboard.read"],
   "tai-khoan": ["system", "accounts.read"],
   "phan-quyen": ["system", "roles.manage"],
-  "thanh-vien-khong-gian": ["system", "members.manage"],
   "nhat-ky-hoat-dong": ["system", "audit.read"],
   "cai-dat-he-thong": ["system", "settings.manage"],
 } as const
@@ -89,12 +88,14 @@ export function hasSystemItem(access: Access, item: string) {
   if (!entry) return false
   const [, permission] = entry
   if (item === "tai-khoan") {
-    return can(access, "accounts.read", { scope: "system" }) || can(access, "accounts.manage", { scope: "system" })
+    // "Quản lý tài khoản" also hosts the former workspace-member grant form, so space managers keep access.
+    return can(access, "accounts.read", { scope: "system" }) || can(access, "accounts.manage", { scope: "system" }) ||
+      scopeKeys.some((scope) => can(access, "members.manage", { scope })) ||
+      (access.state === "active" && access.grants.some((grant) => can(access, "members.manage", grant)))
   }
-  if (item === "phan-quyen" || item === "thanh-vien-khong-gian" || item === "nhat-ky-hoat-dong" || item === "cai-dat-he-thong") {
+  if (item === "phan-quyen" || item === "nhat-ky-hoat-dong" || item === "cai-dat-he-thong") {
     return scopeKeys.some((scope) => can(access, permission, { scope })) ||
-      ((item === "phan-quyen" || item === "thanh-vien-khong-gian" || item === "nhat-ky-hoat-dong") && access.state === "active" &&
-        access.grants.some((grant) => can(access, permission, grant)))
+      (item !== "cai-dat-he-thong" && access.state === "active" && access.grants.some((grant) => can(access, permission, grant)))
   }
   return can(access, permission, { scope: "system" })
 }
@@ -154,7 +155,7 @@ export type AccountRow = {
   state: Access["state"]; superAdmin: boolean; protected: boolean; purgePending: boolean; grants: Grant[]
 }
 export type AuditRow = {
-  id: string; at: string; actor: string; action: string; subject: string; target: Target
+  id: string; at: string; actor: string; actorLabel?: string; action: string; subject: string; target: Target
   result: "success" | "denied" | "failed" | "started"; detail?: string; before?: unknown; after?: unknown
 }
 export type AdminView = {

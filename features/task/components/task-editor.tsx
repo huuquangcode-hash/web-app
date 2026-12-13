@@ -142,13 +142,14 @@ export function TaskEditor({ selection, categories, members, today, busy, editab
               <div className="flex flex-wrap gap-4">
                 {(["1", "3", "7"] as const).map((days) => (
                   <FieldLabel key={days} htmlFor={`${prefix}-days-${days}`} className="flex items-center gap-2 font-normal">
-                    <Checkbox id={`${prefix}-days-${days}`} checked={reminderDays.includes(days)} onCheckedChange={(checked) => {
+                    <Checkbox id={`${prefix}-days-${days}`} checked={days === "3" || reminderDays.includes(days)} disabled={days === "3"} onCheckedChange={(checked) => {
                       setValue("reminderDays", checked === true ? [...reminderDays, days] : reminderDays.filter((item) => item !== days), { shouldValidate: true })
                     }} />
-                    Trước hạn {days} ngày
+                    Trước hạn {days} ngày{days === "3" && " (tự động)"}
                   </FieldLabel>
                 ))}
               </div>
+              <p className="text-xs text-muted-foreground">Mọi công việc có deadline đều được tự động nhắc khi còn 3 ngày đến hạn.</p>
               <FieldGroup className="grid gap-3 sm:grid-cols-2">
                 {field("reminderAt", "Thời điểm tùy chỉnh (giờ Việt Nam)", (
                   <Controller
