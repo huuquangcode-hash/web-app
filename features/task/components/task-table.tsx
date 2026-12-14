@@ -145,7 +145,7 @@ export function TaskTable({ workspace, tasks, showAll, initialStatus, initialDea
           <NativeSelectOption value="start">Theo ngày bắt đầu</NativeSelectOption>
         </NativeSelect>
       </div>
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-xl border bg-card">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-xl border bg-card shadow-(--card-shadow)">
         <Table aria-label="Danh sách công việc" scrollRegion="Danh sách công việc" className={cn("table-fixed", completion ? "min-w-[1100px]" : "min-w-[1012px]")}>
           <colgroup>
             <col className="w-10" />

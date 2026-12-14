@@ -30,7 +30,7 @@ export function WorkspaceTable<T extends { id: string }>({ data, columns, label,
 
   return (
     <div className={cn("min-w-0", stickyHeader ? "flex min-h-0 flex-1 flex-col gap-2" : "space-y-2")}>
-      <div className={cn("overflow-hidden rounded-xl border bg-card", stickyHeader && "flex min-h-0 flex-1 flex-col")}>
+      <div className={cn("overflow-hidden rounded-xl border bg-card shadow-(--card-shadow)", stickyHeader && "flex min-h-0 flex-1 flex-col")}>
         <Table aria-label={label} scrollRegion={stickyHeader ? label : undefined} className={layout ? "table-fixed" : undefined} style={layout ? { minWidth: layout.minWidth } : undefined}>
           {layout && <colgroup>
             <col style={{ width: layout.numberWidth }} />

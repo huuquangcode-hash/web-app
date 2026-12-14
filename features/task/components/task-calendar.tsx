@@ -58,7 +58,7 @@ function CalendarDay({ date, today, selected, outside, entries, ongoingCount, on
       "relative min-h-11 min-w-0 bg-card p-0.5 @3xl/task-calendar:min-h-14 @3xl/task-calendar:px-1.5 @3xl/task-calendar:py-1",
       weekend && "bg-table-hover",
       outside && "bg-muted text-muted-foreground",
-      selected && "z-10 bg-status-blue ring-2 ring-inset ring-primary",
+      selected && "z-10 bg-accent ring-2 ring-inset ring-primary",
     )}>
       <Tooltip>
         <TooltipTrigger asChild>
@@ -196,7 +196,7 @@ export function TaskCalendar({ workspace, onOpen, onCreate }: {
       </div>
 
       {mode !== "day" && (
-        <div className="overflow-hidden rounded-xl border bg-card">
+        <div className="overflow-hidden rounded-xl border bg-card shadow-(--card-shadow)">
           <div className="grid grid-cols-7 border-b bg-table-heading text-center text-xs font-medium text-muted-foreground">
             {weekdays.map((weekday, index) => <span key={weekday} className={cn("py-1", index >= 5 && "bg-table-hover")}>{weekday}</span>)}
           </div>

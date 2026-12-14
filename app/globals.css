@@ -65,48 +65,53 @@
 }
 
 :root {
-    --background: #eef2f7;
-    --foreground: oklch(0.145 0 0);
-    --card: #ffffff;
-    --card-foreground: oklch(0.145 0 0);
+    /* "Cà phê & Cam": cream surfaces, espresso text, burnt-orange accents, dark coffee sidebar. */
+    --background: #f6efe7;
+    --foreground: #2b1d14;
+    --card: #fffdf9;
+    --card-foreground: #2b1d14;
     --popover: var(--card);
-    --popover-foreground: oklch(0.145 0 0);
-    --primary: #2563eb;
+    --popover-foreground: #2b1d14;
+    --primary: #c2410c;
     --primary-foreground: #ffffff;
-    --secondary: oklch(0.97 0 0);
-    --secondary-foreground: oklch(0.205 0 0);
-    --muted: oklch(0.97 0 0);
-    --muted-foreground: #475569;
-    --accent: oklch(0.97 0 0);
-    --accent-foreground: oklch(0.205 0 0);
-    --destructive: #991b1b;
-    --border: #d5dde8;
-    --input: #738199;
-    --ring: #1d4ed8;
-    --chart-1: oklch(0.87 0 0);
-    --chart-2: oklch(0.556 0 0);
-    --chart-3: oklch(0.439 0 0);
-    --chart-4: oklch(0.371 0 0);
-    --chart-5: oklch(0.269 0 0);
+    --secondary: #f1e4d6;
+    --secondary-foreground: #3b2a20;
+    --muted: #f3e8dc;
+    --muted-foreground: #6b5444;
+    --accent: #fbe6d2;
+    --accent-foreground: #3b2a20;
+    --destructive: #b91c1c;
+    --border: #e7d7c6;
+    --input: #9c7f69;
+    --ring: #ea580c;
+    --chart-1: #fb923c;
+    --chart-2: #ea580c;
+    --chart-3: #b45309;
+    --chart-4: #7c4a2d;
+    --chart-5: #4a3226;
     --radius: 0.625rem;
-    --sidebar: oklch(0.985 0 0);
-    --sidebar-foreground: oklch(0.145 0 0);
-    --sidebar-primary: var(--primary);
-    --sidebar-primary-foreground: var(--primary-foreground);
-    --sidebar-accent: var(--status-blue-bg);
-    --sidebar-accent-foreground: var(--status-blue-fg);
-    --sidebar-border: var(--border);
-    --sidebar-ring: var(--ring);
-    --primary-hover: #1d4ed8;
-    --table-heading: #e9eff6;
-    --table-hover: #f1f5fa;
-    --card-shadow: 0 1px 2px rgb(15 23 42 / 8%), 0 6px 16px rgb(15 23 42 / 8%);
+    --sidebar: #3b2a20;
+    --sidebar-foreground: #f5e9dc;
+    --sidebar-primary: #fb923c;
+    --sidebar-primary-foreground: #2b1406;
+    --sidebar-accent: #5c3d2a;
+    --sidebar-accent-foreground: #ffedd5;
+    --sidebar-border: #57402f;
+    --sidebar-ring: #fb923c;
+    --primary-hover: #9a3412;
+    --table-heading: #f1e4d6;
+    --table-hover: #fbf3ea;
+    /* Raised 3D module edges: top highlight + tight contact shadow + soft warm drop shadow. Never blurs content. */
+    --card-shadow: inset 0 1px 0 rgb(255 255 255 / 85%), 0 0 0 1px rgb(124 74 45 / 4%), 0 1px 2px rgb(59 42 32 / 10%),
+        0 6px 12px -4px rgb(59 42 32 / 12%), 0 18px 32px -14px rgb(124 74 45 / 30%);
+    --panel-shadow: 0 1px 2px rgb(31 20 14 / 30%), 0 12px 32px -8px rgb(15 9 6 / 45%);
+    --button-shadow: inset 0 1px 0 rgb(255 255 255 / 22%), 0 1px 2px rgb(124 45 18 / 35%), 0 6px 14px -6px rgb(194 65 12 / 55%);
     --card-radius: 12px;
     --hover-lift: -2px;
     --pressed-offset: 1px;
     --table-max-height: min(36rem, 65svh);
-    --status-neutral-bg: #eef2f7;
-    --status-neutral-fg: #475569;
+    --status-neutral-bg: #f1e9e0;
+    --status-neutral-fg: #5b4637;
     --status-blue-bg: #dbeafe;
     --status-blue-fg: #1e40af;
     --status-orange-bg: #ffedd5;
@@ -115,62 +120,96 @@
     --status-red-fg: #991b1b;
     --status-green-bg: #dcfce7;
     --status-green-fg: #166534;
-    --status-purple-bg: #ede9fe;
-    --status-purple-fg: #5b21b6;
+    --status-purple-bg: #f3e8ff;
+    --status-purple-fg: #6b21a8;
     --status-teal-bg: #ccfbf1;
     --status-teal-fg: #115e59;
 }
 
 .dark {
-    --background: #101827;
-    --foreground: oklch(0.985 0 0);
-    --card: #182335;
-    --card-foreground: oklch(0.985 0 0);
+    /* Espresso night: deep roasted surfaces, cream text, bright orange accents. */
+    --background: #17110d;
+    --foreground: #f5ebe0;
+    --card: #221913;
+    --card-foreground: #f5ebe0;
     --popover: var(--card);
-    --popover-foreground: oklch(0.985 0 0);
-    --primary: #93c5fd;
-    --primary-foreground: #10213b;
-    --secondary: oklch(0.269 0 0);
-    --secondary-foreground: oklch(0.985 0 0);
-    --muted: oklch(0.269 0 0);
-    --muted-foreground: #bfcbdd;
-    --accent: oklch(0.269 0 0);
-    --accent-foreground: oklch(0.985 0 0);
+    --popover-foreground: #f5ebe0;
+    --primary: #fb923c;
+    --primary-foreground: #2b1406;
+    --secondary: #33251c;
+    --secondary-foreground: #f5ebe0;
+    --muted: #2c2018;
+    --muted-foreground: #c9b5a3;
+    --accent: #3d2b20;
+    --accent-foreground: #f5ebe0;
     --destructive: #fca5a5;
-    --border: #36465e;
-    --input: #7d90ab;
-    --ring: #93c5fd;
-    --chart-1: oklch(0.87 0 0);
-    --chart-2: oklch(0.556 0 0);
-    --chart-3: oklch(0.439 0 0);
-    --chart-4: oklch(0.371 0 0);
-    --chart-5: oklch(0.269 0 0);
-    --sidebar: var(--card);
-    --sidebar-foreground: oklch(0.985 0 0);
-    --sidebar-primary: var(--primary);
-    --sidebar-primary-foreground: var(--primary-foreground);
-    --sidebar-accent: var(--status-blue-bg);
-    --sidebar-accent-foreground: var(--status-blue-fg);
-    --sidebar-border: var(--border);
-    --sidebar-ring: var(--ring);
-    --primary-hover: #bfdbfe;
-    --table-heading: #233247;
-    --table-hover: #202e43;
-    --card-shadow: 0 1px 2px rgb(0 0 0 / 36%), 0 6px 16px rgb(0 0 0 / 30%);
-    --status-neutral-bg: #293549;
-    --status-neutral-fg: #d2dbea;
+    --border: #3f2e23;
+    --input: #8f735f;
+    --ring: #fb923c;
+    --chart-1: #fdba74;
+    --chart-2: #fb923c;
+    --chart-3: #ea580c;
+    --chart-4: #b45309;
+    --chart-5: #92644a;
+    --sidebar: #120d0a;
+    --sidebar-foreground: #f5e9dc;
+    --sidebar-primary: #fb923c;
+    --sidebar-primary-foreground: #2b1406;
+    --sidebar-accent: #3a2a20;
+    --sidebar-accent-foreground: #ffedd5;
+    --sidebar-border: #33251c;
+    --sidebar-ring: #fb923c;
+    --primary-hover: #fdba74;
+    --table-heading: #2c2018;
+    --table-hover: #2a1f18;
+    --card-shadow: inset 0 1px 0 rgb(255 237 213 / 6%), 0 0 0 1px rgb(0 0 0 / 25%), 0 2px 4px rgb(0 0 0 / 35%),
+        0 16px 32px -12px rgb(0 0 0 / 60%);
+    --panel-shadow: 0 1px 2px rgb(0 0 0 / 50%), 0 12px 32px -8px rgb(0 0 0 / 70%);
+    --button-shadow: inset 0 1px 0 rgb(255 255 255 / 25%), 0 1px 2px rgb(0 0 0 / 45%), 0 6px 14px -6px rgb(251 146 60 / 40%);
+    --status-neutral-bg: #33261d;
+    --status-neutral-fg: #e5d5c5;
     --status-blue-bg: #17365d;
     --status-blue-fg: #bfdbfe;
-    --status-orange-bg: #492b1f;
+    --status-orange-bg: #4a2a17;
     --status-orange-fg: #fed7aa;
     --status-red-bg: #4c232e;
     --status-red-fg: #fecaca;
     --status-green-bg: #163b2d;
     --status-green-fg: #bbf7d0;
-    --status-purple-bg: #352752;
-    --status-purple-fg: #ddd6fe;
+    --status-purple-bg: #3b2550;
+    --status-purple-fg: #e9d5ff;
     --status-teal-bg: #153c3b;
     --status-teal-fg: #99f6e4;
+}
+
+/* Inside the dark coffee sidebar, use the dark-surface status palette so icons and counters stay legible. */
+[data-sidebar="sidebar"] {
+    --foreground: var(--sidebar-foreground);
+    --muted-foreground: #cbb6a3;
+    --border: var(--sidebar-border);
+    --status-neutral-bg: #4a3528;
+    --status-neutral-fg: #f0e2d4;
+    --status-blue-bg: #1e3a5f;
+    --status-blue-fg: #bfdbfe;
+    --status-orange-bg: #5a3018;
+    --status-orange-fg: #fed7aa;
+    --status-red-bg: #5a2430;
+    --status-red-fg: #fecaca;
+    --status-green-bg: #1c4433;
+    --status-green-fg: #bbf7d0;
+    --status-purple-bg: #45295c;
+    --status-purple-fg: #e9d5ff;
+    --status-teal-bg: #184442;
+    --status-teal-fg: #99f6e4;
+}
+
+/* Unlayered so they win over the shadcn utility shadows; only box-shadows, text is never filtered or blurred. */
+[data-slot="sidebar-inset"] {
+    box-shadow: var(--panel-shadow);
+}
+
+[data-slot="button"].bg-primary {
+    box-shadow: var(--button-shadow);
 }
 
 @layer base {

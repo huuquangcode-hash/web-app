@@ -100,7 +100,7 @@ export function DriveExplorer({ account }: { account: DriveAccount }) {
   ]
 
   return (
-    <section aria-label="Trình duyệt tệp Google Drive" className="overflow-hidden rounded-xl border bg-card">
+    <section aria-label="Trình duyệt tệp Google Drive" className="overflow-hidden rounded-xl border bg-card shadow-(--card-shadow)">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3">
         <h2 className="font-semibold">Thư mục và tệp</h2>
         <p className="text-sm wrap-anywhere text-muted-foreground">{account.email}</p>
