@@ -65,7 +65,7 @@
 }
 
 :root {
-    /* "Cà phê & Cam": cream surfaces, espresso text, burnt-orange accents, mocha sidebar. */
+    /* "Cà phê & Cam": cream surfaces, espresso text, burnt-orange accents, dark coffee sidebar. */
     --background: #f6efe7;
     --foreground: #2b1d14;
     --card: #fffdf9;
@@ -90,13 +90,13 @@
     --chart-4: #7c4a2d;
     --chart-5: #4a3226;
     --radius: 0.625rem;
-    --sidebar: #6f4e3b;
+    --sidebar: #3b2a20;
     --sidebar-foreground: #f5e9dc;
     --sidebar-primary: #fb923c;
     --sidebar-primary-foreground: #2b1406;
-    --sidebar-accent: #80604a;
+    --sidebar-accent: #5c3d2a;
     --sidebar-accent-foreground: #ffedd5;
-    --sidebar-border: #84634e;
+    --sidebar-border: #57402f;
     --sidebar-ring: #fb923c;
     --primary-hover: #9a3412;
     --table-heading: #f1e4d6;
@@ -185,7 +185,7 @@
 /* Inside the dark coffee sidebar, use the dark-surface status palette so icons and counters stay legible. */
 [data-sidebar="sidebar"] {
     --foreground: var(--sidebar-foreground);
-    --muted-foreground: #dccbbb;
+    --muted-foreground: #cbb6a3;
     --border: var(--sidebar-border);
     --status-neutral-bg: #4a3528;
     --status-neutral-fg: #f0e2d4;
