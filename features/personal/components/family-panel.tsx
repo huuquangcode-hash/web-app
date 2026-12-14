@@ -19,6 +19,7 @@ import { birthCertificateLabel, familyFileLimit, familyReminderDays, familyRemin
 import { personalNavigation } from "../data/navigation"
 import { familyFetch, familyFileUrl, type FamilyPermissions } from "../services/family-client"
 import { FamilyFiles, type FamilyConfirm } from "./family-files"
+import { FamilyMemberDetails } from "./family-member-details"
 import { FamilyMemberForm } from "./family-member-form"
 import { FamilyAvatar, FamilyTree } from "./family-tree"
 
@@ -51,6 +52,8 @@ export function FamilyPanel({ view, permissions }: { view: FamilyView; permissio
   const [loadError, setLoadError] = useState("")
   const [reload, setReload] = useState(0)
   const [selection, select] = useState<string | "new">()
+  // Org chart clicks open a read-only profile; editing is a separate, explicit step.
+  const [viewing, setViewing] = useState<string>()
   const [busy, setBusy] = useState(false)
   const [confirm, setConfirm] = useState<FamilyConfirm>()
   const pending = useRef(false)
@@ -190,7 +193,7 @@ export function FamilyPanel({ view, permissions }: { view: FamilyView; permissio
       {permissions.create && (view === "so-do-to-chuc" || isMemberList) && <Button size="sm" onClick={() => select("new")}><PlusIcon />Thêm thành viên</Button>}
     </DashboardPageActions>
     {loadError && <Alert variant="destructive">{loadError}</Alert>}
-    {view === "so-do-to-chuc" && <FamilyTree members={members} open={select} />}
+    {view === "so-do-to-chuc" && <FamilyTree members={members} open={setViewing} />}
     {isMemberList && <WorkspaceTable data={members} columns={memberColumns} label="Danh sách thành viên gia đình" empty="Chưa có thành viên." stickyHeader />}
     {view === "tai-lieu-ca-nhan" && <WorkspaceTable data={documents} columns={documentColumns} label="Tài liệu các thành viên" empty="Chưa có tài liệu. Có thể đính kèm tệp từ hồ sơ của từng thành viên." />}
     {view === "ngay-sinh-su-kien" && <section className="space-y-3">
@@ -224,6 +227,9 @@ export function FamilyPanel({ view, permissions }: { view: FamilyView; permissio
         </div>
       </SheetContent>
     </Sheet>
+    <FamilyMemberDetails member={members.find(({ id }) => id === viewing) ?? null} members={members} documents={documents} today={today}
+      canEdit={permissions.update} canDownload={permissions.download} onClose={() => setViewing(undefined)}
+      onEdit={(id) => { setViewing(undefined); select(id) }} />
     <AlertDialog open={!!confirm} onOpenChange={(open) => { if (!open) setConfirm(undefined) }}>
       <AlertDialogContent>
         <AlertDialogHeader><AlertDialogTitle>{confirm?.title}</AlertDialogTitle><AlertDialogDescription>{confirm?.description}</AlertDialogDescription></AlertDialogHeader>

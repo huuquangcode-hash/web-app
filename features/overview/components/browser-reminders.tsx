@@ -150,6 +150,15 @@ export function BrowserNotificationSetting({ subject }: { subject: string }) {
         <b>{permission === "granted" ? "Đang bật" : permission === "denied" ? "Bị chặn trong trình duyệt" : permission === "unsupported" ? "Trình duyệt không hỗ trợ (hiện trong ứng dụng)" : "Chưa bật"}</b>
       </p>
       {permission === "default" && <Button size="sm" variant="outline" onClick={() => void enableBrowserNotifications().then(setPermission)}>Bật thông báo</Button>}
+      {permission === "denied" && <div className="basis-full space-y-1 text-xs text-muted-foreground">
+        <p>Trình duyệt đã chặn thông báo cho trang này nên trang không thể tự hỏi lại. Cách bỏ chặn:</p>
+        <ol className="list-decimal space-y-0.5 pl-5">
+          <li>Bấm biểu tượng <b>ổ khóa / cài đặt trang</b> ở bên trái thanh địa chỉ.</li>
+          <li>Ở mục <b>Thông báo</b> (Notifications), chọn <b>Cho phép</b> (Allow). Chrome/Edge: có thể vào <b>Quyền cho trang web</b> → Thông báo.</li>
+          <li>Tải lại trang (F5). Trên Windows, kiểm tra thêm Cài đặt → Hệ thống → Thông báo đã bật cho trình duyệt.</li>
+        </ol>
+        <p>Trong lúc bị chặn, nhắc trước 1 ngày vẫn hiện ngay trong ứng dụng khi mở trang.</p>
+      </div>}
     </div>
   )
 }
