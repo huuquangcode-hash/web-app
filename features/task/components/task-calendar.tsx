@@ -80,7 +80,7 @@ function CalendarDay({ date, today, selected, outside, entries, ongoingCount, on
 
       {total > 0 && <>
         <div aria-hidden="true" className="mt-1 flex flex-wrap items-center gap-0.5 px-0.5 text-xs font-medium tabular-nums @3xl/task-calendar:hidden">
-          {tones.map((tone) => <span key={tone} className={cn("size-1.5 shrink-0 rounded-full bg-current", taskAppearance[tone].foreground)} />)}
+          {tones.map((tone) => <span key={tone} className={cn("size-1.5 shrink-0 rounded-full", taskAppearance[tone].foreground, taskAppearance[tone].accent)} />)}
           <span>{total}</span>
         </div>
         {entries.length > 0 && <div className="mt-0.5 hidden min-w-0 space-y-0.5 @3xl/task-calendar:block">
@@ -88,7 +88,7 @@ function CalendarDay({ date, today, selected, outside, entries, ongoingCount, on
             const label = anchor === "deadline" ? "Hạn" : "Bắt đầu"
             const done = task.status === "done"
             const content = <>
-              <span aria-hidden="true" className={cn("absolute inset-y-0 start-0 w-[3px] bg-current", outside && "opacity-60")} />
+              <span aria-hidden="true" className={cn("absolute inset-y-0 start-0 w-[3px]", taskAppearance[tone].accent, outside && "opacity-60")} />
               <span className={cn("line-clamp-2 wrap-anywhere", outside || done ? "text-muted-foreground" : "text-foreground", done && "line-through")}>{task.title}</span>
               <span className={cn("block", outside && "text-muted-foreground")}>{label}</span>
             </>

@@ -12,7 +12,7 @@ import { Separator } from "@/components/ui/separator"
 import { SidebarTrigger } from "@/components/ui/sidebar"
 import { dashboardLocation } from "@/lib/dashboard-navigation"
 
-function SiteHeader({ pathname, awaitingAccess }: { pathname: string; awaitingAccess: boolean }) {
+function SiteHeader({ pathname, homeHref, awaitingAccess }: { pathname: string; homeHref: string; awaitingAccess: boolean }) {
   const { section, item } = dashboardLocation(pathname)
   const { resolvedTheme, setTheme } = useTheme()
   const home = pathname === "/dashboard"
@@ -34,7 +34,7 @@ function SiteHeader({ pathname, awaitingAccess }: { pathname: string; awaitingAc
             <BreadcrumbItem className="shrink-0">
               {home ? <span>Tổng quan</span> : (
                 <BreadcrumbLink asChild>
-                  <Link href="/dashboard" prefetch={false}>{overview ? "Tổng quan" : "Trang chủ"}</Link>
+                  <Link href={overview ? "/dashboard" : homeHref} prefetch={false}>{overview ? "Tổng quan" : "Trang chủ"}</Link>
                 </BreadcrumbLink>
               )}
             </BreadcrumbItem>
@@ -63,11 +63,11 @@ function SiteHeader({ pathname, awaitingAccess }: { pathname: string; awaitingAc
   )
 }
 
-export function DashboardViewport({ awaitingAccess, children }: { awaitingAccess: boolean; children: ReactNode }) {
+export function DashboardViewport({ homeHref, awaitingAccess, children }: { homeHref: string; awaitingAccess: boolean; children: ReactNode }) {
   const pathname = usePathname()
   return (
     <>
-      <SiteHeader pathname={pathname} awaitingAccess={awaitingAccess} />
+      <SiteHeader pathname={pathname} homeHref={homeHref} awaitingAccess={awaitingAccess} />
       <div key={pathname} data-dashboard-scroll="" role="region" aria-label="Nội dung trang" tabIndex={0}
         className="min-h-0 min-w-0 flex-1 overflow-y-auto focus-visible:-outline-offset-2 focus-visible:outline-ring [--table-max-height:none]">
         {children}

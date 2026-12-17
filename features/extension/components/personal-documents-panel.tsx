@@ -18,7 +18,7 @@ import { DashboardPageActions } from "@/features/shared/components/dashboard-pag
 import { WorkspaceTable, workspaceTableFeatures } from "@/features/shared/components/workspace-table"
 
 import { maxDocumentContent, maxDocumentPurpose, maxDocumentTitle, personalDocumentInput, type PersonalDocument, type PersonalDocumentCommand, type PersonalDocumentInput, type PersonalDocumentSummary } from "../data/personal-document"
-import { extensionFetch } from "../services/extension-client"
+import { extensionFetch, notifyCountsChanged } from "../services/extension-client"
 
 const endpoint = "personal-documents"
 const column = createColumnHelper<typeof workspaceTableFeatures, PersonalDocumentSummary>()
@@ -109,6 +109,7 @@ export function PersonalDocumentsPanel({ permissions }: { permissions: { create:
       const response = await fetch(`/api/extension/${endpoint}`, { method: "POST", headers: { "x-extension-request": "1" }, body: form, cache: "no-store" })
       const result = await response.json().catch(() => null)
       if (!response.ok || !result) throw new Error(result?.error ?? "Không lưu được tài liệu.")
+      notifyCountsChanged(command)
       const { document, deletedId } = result as { document?: PersonalDocumentSummary; deletedId?: string }
       setItems((current) => {
         const remaining = (current ?? []).filter(({ id }) => id !== (document?.id ?? deletedId))

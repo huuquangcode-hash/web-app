@@ -22,9 +22,10 @@ import {
 export function AppSidebar({
   user,
   links,
+  homeHref,
   workspaceName,
   ...props
-}: ComponentProps<typeof Sidebar> & { user: NavUserProfile; links: DashboardLinks; workspaceName: string }) {
+}: ComponentProps<typeof Sidebar> & { user: NavUserProfile; links: DashboardLinks; homeHref: string; workspaceName: string }) {
   const { isMobile, setOpenMobile } = useSidebar()
 
   return (
@@ -33,7 +34,7 @@ export function AppSidebar({
         <SidebarMenu>
           <SidebarMenuItem>
             <SidebarMenuButton asChild size="lg" tooltip={workspaceName}>
-              <Link href="/dashboard" prefetch={false} onClick={() => {
+              <Link href={homeHref} prefetch={false} onClick={() => {
                 if (isMobile) setOpenMobile(false)
               }}>
                 <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-sidebar-primary text-sidebar-primary-foreground">

@@ -9,13 +9,15 @@ import { Alert } from "@/components/ui/alert"
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
 
-import type { DriveAccount } from "../data/extension-schema"
+import type { DriveAccount, DriveSetup } from "../data/extension-schema"
 import { extensionDate, extensionFetch } from "../services/extension-client"
 import { DriveExplorer, formatDriveBytes } from "./drive-explorer"
+import { DriveSetupGuide } from "./drive-setup-guide"
 import { DashboardPageActions } from "@/features/shared/components/dashboard-page-header"
 import { WorkspaceTable as ExtensionTable, workspaceTableFeatures as extensionTableFeatures } from "@/features/shared/components/workspace-table"
 
 const column = createColumnHelper<typeof extensionTableFeatures, DriveAccount>()
+type DriveData = { accounts: DriveAccount[]; configured: boolean; setup?: DriveSetup }
 const connectionMessages: Record<string, string> = {
   connected: "Đã kết nối tài khoản Google Drive.",
   cancelled: "Bạn đã hủy kết nối Google Drive.",
@@ -43,7 +45,7 @@ function Quota({ account }: { account: DriveAccount }) {
 }
 
 export function DrivePanel({ manage, result }: { manage: boolean; result?: string }) {
-  const [data, setData] = useState<{ accounts: DriveAccount[]; configured: boolean }>()
+  const [data, setData] = useState<DriveData>()
   const [error, setError] = useState("")
   const [revision, reload] = useState(0)
   const [busy, setBusy] = useState(false)
@@ -51,7 +53,7 @@ export function DrivePanel({ manage, result }: { manage: boolean; result?: strin
 
   useEffect(() => {
     const controller = new AbortController()
-    void extensionFetch<{ accounts: DriveAccount[]; configured: boolean }>("drive", { signal: controller.signal })
+    void extensionFetch<DriveData>("drive", { signal: controller.signal })
       .then((value) => { if (!controller.signal.aborted) setData(value) })
       .catch((err: Error) => { if (!controller.signal.aborted) setError(err.message) })
     return () => controller.abort()
@@ -124,7 +126,8 @@ export function DrivePanel({ manage, result }: { manage: boolean; result?: strin
   return (
     <div className="space-y-4">
       {message && <Alert variant={result === "connected" || result === "cancelled" ? "default" : "destructive"}>{message}</Alert>}
-      {!data.configured && <Alert>Máy chủ chưa cấu hình kết nối Google Drive.</Alert>}
+      {!data.configured && (data.setup ? <DriveSetupGuide setup={data.setup} />
+        : <Alert>Máy chủ chưa cấu hình kết nối Google Drive. Hãy liên hệ quản trị viên.</Alert>)}
       {manage && <DashboardPageActions>
         <Button size="sm" disabled={busy || !data.configured} onClick={() => void connect()}><LinkIcon />Kết nối tài khoản Google</Button>
       </DashboardPageActions>}

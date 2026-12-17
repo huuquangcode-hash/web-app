@@ -34,6 +34,7 @@ import { dashboardHref, dashboardLocation, dashboardNavigation, type DashboardSe
 import { cn } from "@/lib/utils"
 import { taskAppearance } from "@/features/task/components/task-badges"
 import { useTaskWorkspace } from "@/features/task/components/task-workspace-provider"
+import { useExtensionCounts } from "@/features/extension/components/use-extension-counts"
 import { matchesTaskList } from "@/features/task/data/task-lists"
 import type { DashboardLinks } from "@/features/system/services/access-store"
 
@@ -64,6 +65,7 @@ export function NavMain({ links }: { links: DashboardLinks }) {
   const [selection, setSelection] = useState<{ pathname: string; section: string | null }>()
   const expandedSection = selection?.pathname === pathname ? selection.section : activeSection?.id
   const { workspace, showSidebarCounts } = useTaskWorkspace()
+  const extensionCounts = useExtensionCounts(expandedSection === "tien-ich" && links.scopes.includes("personal"))
   const taskCounts = useMemo(() => {
     return new Map(workspace ? Object.entries(taskCountTones).map(([view, color]) => [
       view, {
@@ -121,7 +123,9 @@ export function NavMain({ links }: { links: DashboardLinks }) {
                       {items.map((item) => {
                         const href = dashboardHref(section.id, item.id)
                         const current = activeSection?.id === section.id && activeItem?.id === item.id
-                        const indicator = section.id === "task" ? taskCounts.get(item.id) : undefined
+                        const indicator = section.id === "task" ? taskCounts.get(item.id)
+                          : section.id === "tien-ich" && extensionCounts[item.id] !== undefined
+                            ? { count: extensionCounts[item.id], tone: taskAppearance.total } : undefined
 
                         return (
                           <SidebarMenuSubItem key={item.id}>

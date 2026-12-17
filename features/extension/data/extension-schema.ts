@@ -22,6 +22,12 @@ export type Note = NoteInput & {
   completedAt: string | null
 }
 
+/** Number of records per Tiện ích item id; items without a counter are absent. */
+export type ExtensionCounts = Partial<Record<string, number>>
+
+/** What is still missing on the server before Google Drive can be connected. */
+export type DriveSetup = { missing: string[]; redirectUri: string }
+
 export type DriveAccount = {
   id: string
   name: string

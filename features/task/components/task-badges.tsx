@@ -17,22 +17,23 @@ export const deadlineLabels: Record<DeadlineBucket, string> = {
   later: "Sau 3 ngày", none: "Chưa có deadline", completed: "Đã hoàn thành",
 }
 
-const neutral = { background: "bg-status-neutral", foreground: "text-status-neutral-foreground" }
+const neutral = { background: "bg-status-neutral", foreground: "text-status-neutral-foreground", accent: "bg-current" }
 const planned = {
   icon: CalendarDaysIcon,
   background: "bg-status-teal",
   foreground: "text-status-teal-foreground",
+  accent: "bg-current",
 }
 
 export const taskAppearance = {
-  total: { ...neutral, icon: ListTodoIcon, foreground: "text-foreground" },
-  todo: { ...neutral, icon: CircleIcon },
-  doing: { icon: CirclePlayIcon, background: "bg-status-blue", foreground: "text-status-blue-foreground" },
-  paused: { icon: CirclePauseIcon, background: "bg-status-purple", foreground: "text-status-purple-foreground" },
-  done: { icon: CircleCheckIcon, background: "bg-status-green", foreground: "text-status-green-foreground" },
-  overdue: { icon: CircleAlertIcon, background: "bg-status-red", foreground: "text-status-red-foreground" },
-  today: { icon: AlarmClockIcon, background: "bg-status-orange", foreground: "text-status-orange-foreground" },
-  soon: { icon: ClockIcon, background: "bg-status-orange", foreground: "text-status-orange-foreground" },
+  total: { icon: ListTodoIcon, background: "bg-task-total", foreground: "text-task-total-foreground", accent: "bg-task-total-accent" },
+  todo: { icon: CircleIcon, background: "bg-task-todo", foreground: "text-task-todo-foreground", accent: "bg-task-todo-accent" },
+  doing: { icon: CirclePlayIcon, background: "bg-task-doing", foreground: "text-task-doing-foreground", accent: "bg-task-doing-accent" },
+  paused: { icon: CirclePauseIcon, background: "bg-status-purple", foreground: "text-status-purple-foreground", accent: "bg-current" },
+  done: { icon: CircleCheckIcon, background: "bg-task-done", foreground: "text-task-done-foreground", accent: "bg-task-done-accent" },
+  overdue: { icon: CircleAlertIcon, background: "bg-task-overdue", foreground: "text-task-overdue-foreground", accent: "bg-task-overdue-accent" },
+  today: { icon: AlarmClockIcon, background: "bg-status-orange", foreground: "text-status-orange-foreground", accent: "bg-current" },
+  soon: { icon: ClockIcon, background: "bg-status-orange", foreground: "text-status-orange-foreground", accent: "bg-current" },
   later: planned,
   none: { ...neutral, icon: CalendarDaysIcon },
 }

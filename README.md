@@ -101,7 +101,7 @@ Khi máy chủ Node.js chạy liên tục, tiến trình ứng dụng tự quét
 
 ## Tiện ích
 
-Ghi chú và kết nối Drive được lưu theo UID tại `extensionWorkspaces/{uid}/notes` và `extensionWorkspaces/{uid}/driveAccounts`. Tiện ích dùng quyền của không gian Cá nhân & Gia đình. Quyền xem cho phép đọc dữ liệu của chính tài khoản đang đăng nhập. Thêm, sửa, xóa ghi chú lần lượt cần quyền tạo, sửa, xóa. Kết nối và ngắt kết nối Drive cần quyền sửa. API xác minh phiên Firebase và quyền trên máy chủ trước khi dùng Admin SDK. Firestore Rules hiện tại chặn truy cập trực tiếp từ trình duyệt. Các truy vấn dùng chỉ mục đơn mặc định.
+Ghi chú và kết nối Drive được lưu theo UID tại `extensionWorkspaces/{uid}/notes` và `extensionWorkspaces/{uid}/driveAccounts`. Tiện ích dùng quyền của không gian Cá nhân & Gia đình. Quyền xem cho phép đọc dữ liệu của chính tài khoản đang đăng nhập. Thêm, sửa, xóa ghi chú lần lượt cần quyền tạo, sửa, xóa. Kết nối và ngắt kết nối Drive cần quyền sửa. API xác minh phiên Firebase và quyền trên máy chủ trước khi dùng Admin SDK. Firestore Rules hiện tại chặn truy cập trực tiếp từ trình duyệt. Các truy vấn dùng chỉ mục đơn mặc định. Menu bên hiện số ghi chú, sơ đồ tư duy, tài liệu và tài khoản Google Drive khi mở nhóm Tiện ích (`/api/extension/counts`).
 
 ### Kết nối Google Drive
 
@@ -112,6 +112,8 @@ Ghi chú và kết nối Drive được lưu theo UID tại `extensionWorkspaces
    ```powershell
    node -e "console.log(require('node:crypto').randomBytes(32).toString('base64'))"
    ```
+
+   Khi thiếu hoặc sai biến, trang **Quản lý Google Drive** hiện hướng dẫn cho quản trị viên, gồm tên các biến còn thiếu và URI chuyển hướng cần khai báo (không hiện giá trị).
 
 4. Khởi động lại hoặc triển khai lại. Mở **Tiện ích → Quản lý Google Drive → Kết nối tài khoản Google**. Lặp lại thao tác để chọn thêm tài khoản. Dùng **Xem tệp** để duyệt Drive của tôi và nút cập nhật trên từng dòng để lấy lại dung lượng.
 

@@ -8,6 +8,7 @@ import { BrowserReminders } from "@/features/overview/components/browser-reminde
 import { IdleLogout } from "@/features/system/components/idle-logout"
 import { Presence } from "@/features/system/components/presence"
 import { dashboardLinks, getSystemSettings } from "@/features/system/services/access-store"
+import { dashboardHref } from "@/lib/dashboard-navigation"
 
 import { requireDashboardUser } from "./session"
 
@@ -22,6 +23,8 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
 async function DashboardShell({ children }: { children: ReactNode }) {
   const { uid, name, email, avatar, access } = await requireDashboardUser()
   const links = dashboardLinks(access)
+  // Home is NHIỆM VỤ → Tất cả công việc; roles without it fall back to /dashboard, which picks their first allowed page.
+  const homeHref = links.task && links.areas.includes("task/tat-ca") ? dashboardHref("task", "tat-ca") : "/dashboard"
   const settings = await getSystemSettings("system")
 
   return (
@@ -34,9 +37,9 @@ async function DashboardShell({ children }: { children: ReactNode }) {
         <Presence uid={uid} state={access.state} />
         <IdleLogout />
         <BrowserReminders personal={links.scopes.includes("personal")} tasks={links.task} />
-        <AppSidebar variant="inset" user={{ name, email, avatar }} links={links} workspaceName={settings?.name || "Hữu Quang's Home"} />
+        <AppSidebar variant="inset" user={{ name, email, avatar }} links={links} homeHref={homeHref} workspaceName={settings?.name || "Hữu Quang's Home"} />
         <SidebarInset className="@container/main min-h-0 min-w-0 overflow-hidden">
-          <DashboardViewport awaitingAccess={access.state === "pending" || access.state === "revoked"}>
+          <DashboardViewport homeHref={homeHref} awaitingAccess={access.state === "pending" || access.state === "revoked"}>
             {children}
           </DashboardViewport>
         </SidebarInset>

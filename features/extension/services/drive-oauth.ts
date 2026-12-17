@@ -10,13 +10,30 @@ export const callbackPath = "/api/extension/drive/callback"
 export const oauthCookie = "extension-drive-oauth"
 export const oauthLifetime = 600
 
+/** Names (never values) of the variables that are absent or unusable, for the setup guide. */
+export function driveSetupIssues() {
+  const { GOOGLE_DRIVE_CLIENT_ID, GOOGLE_DRIVE_CLIENT_SECRET, GOOGLE_DRIVE_REDIRECT_URI, GOOGLE_DRIVE_TOKEN_KEY } = process.env
+  return [
+    !GOOGLE_DRIVE_CLIENT_ID && "GOOGLE_DRIVE_CLIENT_ID",
+    !GOOGLE_DRIVE_CLIENT_SECRET && "GOOGLE_DRIVE_CLIENT_SECRET",
+    !validRedirect(GOOGLE_DRIVE_REDIRECT_URI) && "GOOGLE_DRIVE_REDIRECT_URI",
+    tokenKey(GOOGLE_DRIVE_TOKEN_KEY).length !== 32 && "GOOGLE_DRIVE_TOKEN_KEY",
+  ].filter((name) => name !== false)
+}
+
+const tokenKey = (value = "") => Buffer.from(value, "base64")
+
+function validRedirect(value = "") {
+  const redirect = URL.parse(value)
+  return redirect && redirect.pathname === callbackPath && !redirect.search && !redirect.hash && !redirect.username && !redirect.password &&
+    (redirect.protocol === "https:" || redirect.protocol === "http:" && redirect.hostname === "localhost") ? redirect : null
+}
+
 function configuration() {
   const { GOOGLE_DRIVE_CLIENT_ID, GOOGLE_DRIVE_CLIENT_SECRET, GOOGLE_DRIVE_REDIRECT_URI, GOOGLE_DRIVE_TOKEN_KEY } = process.env
-  const key = Buffer.from(GOOGLE_DRIVE_TOKEN_KEY ?? "", "base64")
-  const redirect = URL.parse(GOOGLE_DRIVE_REDIRECT_URI ?? "")
-  if (!GOOGLE_DRIVE_CLIENT_ID || !GOOGLE_DRIVE_CLIENT_SECRET || key.length !== 32 ||
-    !redirect || redirect.pathname !== callbackPath || redirect.search || redirect.hash || redirect.username || redirect.password ||
-    (redirect.protocol !== "https:" && !(redirect.protocol === "http:" && redirect.hostname === "localhost"))) return null
+  const key = tokenKey(GOOGLE_DRIVE_TOKEN_KEY)
+  const redirect = validRedirect(GOOGLE_DRIVE_REDIRECT_URI)
+  if (!GOOGLE_DRIVE_CLIENT_ID || !GOOGLE_DRIVE_CLIENT_SECRET || key.length !== 32 || !redirect) return null
   return { clientId: GOOGLE_DRIVE_CLIENT_ID, clientSecret: GOOGLE_DRIVE_CLIENT_SECRET, redirect, key }
 }
 
