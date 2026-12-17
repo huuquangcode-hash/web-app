@@ -77,7 +77,7 @@ export function TaskWorkspace({ view, title, section = "Nhiệm vụ - TASK", st
             </div>)}
           </section>}
         </>}
-        {workspace && view === "nhac-viec" && <BrowserNotificationSetting subject="khi công việc hết hạn" />}
+        {workspace && view === "nhac-viec" && <BrowserNotificationSetting subject="Thông báo nổi hiện khi mở ứng dụng nếu có việc quá hạn, hết hạn hôm nay hoặc ngày mai." />}
         {workspace && view === "nhac-viec" && <TaskNotifications workspace={workspace} busy={busy} onOpen={openTask} execute={execute} canMarkRead={permissions.update} />}
         {workspace && view === "danh-muc" && <TaskSettings workspace={workspace} execute={execute} busy={busy} permissions={permissions} />}
         {workspace && view === "lich" && <TaskCalendar workspace={workspace}

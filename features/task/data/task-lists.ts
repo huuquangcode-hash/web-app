@@ -30,6 +30,13 @@ export function taskGroup(task: Pick<TaskView, "status">): TaskGroup {
   return task.status === "done" ? "done" : task.status === "doing" ? "doing" : "todo"
 }
 
+/** Dashboard board columns; an overdue task shows only under "Quá hạn" and paused tasks count as not started. */
+export type KanbanColumn = TaskGroup | "overdue"
+
+export function kanbanColumn(task: Pick<TaskView, "status" | "deadlineBucket">): KanbanColumn {
+  return task.deadlineBucket === "overdue" ? "overdue" : taskGroup(task)
+}
+
 /**
  * Doing and not-started tasks: earliest deadline (fewest days left, overdue first) on top, no deadline last.
  * Completed tasks: most recently completed on top.

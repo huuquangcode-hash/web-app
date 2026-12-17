@@ -2,9 +2,8 @@ import { NextResponse, type NextRequest } from "next/server"
 import { z } from "zod"
 
 import { documentId } from "@/features/extension/data/extension-schema"
-import { beginDriveOAuth, callbackPath, driveConfigured, driveSetupIssues, oauthCookie, oauthLifetime } from "@/features/extension/services/drive-oauth"
+import { beginDriveOAuth, callbackPath, driveConfigured, oauthCookie, oauthLifetime } from "@/features/extension/services/drive-oauth"
 import { listDriveAccounts, listDriveFiles, refreshDriveQuota, removeDriveConnection } from "@/features/extension/services/drive-store"
-import { isSystemAdmin } from "@/features/system/data/access"
 import { extensionCommand, extensionFailure, extensionJson, extensionWorkspace } from "@/features/extension/services/extension-request"
 
 const driveId = z.string().regex(/^[a-f0-9]{64}$/)
@@ -22,18 +21,9 @@ const driveCommand = z.discriminatedUnion("action", [
 
 export async function GET(request: NextRequest) {
   try {
-    const { access, owner } = await extensionWorkspace(request)
+    const { owner } = await extensionWorkspace(request)
     const params = request.nextUrl.searchParams
-    if (!params.has("account")) {
-      const configured = driveConfigured()
-      return extensionJson({
-        accounts: await listDriveAccounts(owner), configured,
-        // Only administrators can act on the server configuration.
-        ...(!configured && (access.superAdmin || isSystemAdmin(access)) && {
-          setup: { missing: driveSetupIssues(), redirectUri: new URL(callbackPath, request.nextUrl.origin).href },
-        }),
-      })
-    }
+    if (!params.has("account")) return extensionJson({ accounts: await listDriveAccounts(owner), configured: driveConfigured() })
     const parsed = fileQuery.safeParse({
       account: params.get("account"), folder: params.get("folder") ?? "root",
       page: params.get("page") ?? undefined, key: params.get("key") ?? undefined,

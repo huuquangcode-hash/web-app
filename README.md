@@ -95,7 +95,7 @@ Lệnh nhập giữ UID tài khoản, bỏ công việc mẫu, giữ các bản 
 
 ### Nhắc việc
 
-Máy chủ phân loại deadline theo ngày Việt Nam. Deadline có hiệu lực hết ngày đã chọn. Nhắc trước hạn đặt lúc 08:00 giờ Việt Nam. Mọi công việc chưa hoàn thành có deadline được nhắc tự động một lần khi còn 3 ngày đến hạn (kể cả công việc tạo khi đã còn dưới 3 ngày); nhắc 1 và 7 ngày vẫn tùy chọn theo từng công việc. Khi mở dashboard trên trình duyệt (và mỗi giờ khi trang còn mở), ứng dụng hiện thông báo đẩy một lần cho công việc hết hạn ngày mai và sự kiện PERSONAL (sinh nhật, giấy tờ đến hạn) bắt đầu ngày mai. Thông báo dùng Notification API của trình duyệt sau khi người dùng bấm "Bật thông báo"; nếu chưa cho phép hoặc trình duyệt không hỗ trợ thì hiện thông báo trong ứng dụng. Đây không phải Web Push: trình duyệt đóng thì không nhận được. Nhắc tùy chỉnh và nhắc lặp dùng giờ đã chọn trong biểu mẫu. Trang TASK làm mới dữ liệu từ máy chủ khi mở và mỗi phút khi đang hiển thị.
+Máy chủ phân loại deadline theo ngày Việt Nam. Deadline có hiệu lực hết ngày đã chọn. Nhắc trước hạn đặt lúc 08:00 giờ Việt Nam. Mọi công việc chưa hoàn thành có deadline được nhắc tự động một lần khi còn 3 ngày đến hạn (kể cả công việc tạo khi đã còn dưới 3 ngày); nhắc 1 và 7 ngày vẫn tùy chọn theo từng công việc. Khi mở dashboard trên trình duyệt (và mỗi giờ khi trang còn mở), ứng dụng hiện thông báo nổi ở góc trên bên phải cho công việc đã quá hạn, hết hạn hôm nay hoặc ngày mai, và sự kiện PERSONAL (sinh nhật, giấy tờ đến hạn) diễn ra hôm nay hoặc ngày mai. Mỗi mục báo một lần mỗi ngày trong một tab; thông báo ở lại đến khi người dùng đóng. Nếu đã bấm "Bật thông báo", trình duyệt gửi thêm thông báo hệ thống qua Notification API. Đây không phải Web Push: trình duyệt đóng thì không nhận được. Nhắc tùy chỉnh và nhắc lặp dùng giờ đã chọn trong biểu mẫu. Trang TASK làm mới dữ liệu từ máy chủ khi mở và mỗi phút khi đang hiển thị.
 
 Khi máy chủ Node.js chạy liên tục, tiến trình ứng dụng tự quét nhắc việc lúc khởi động và mỗi phút. Trên Vercel, dùng bộ lập lịch bên ngoài để gọi API nhắc việc. Đặt `TASK_REMINDER_SECRET` giống nhau ở ứng dụng và tiến trình xử lý, rồi chạy `npm run tasks:reminders`. Lệnh hỗ trợ `-- --watch` và `TASK_APP_URL` để trỏ tới bản triển khai.
 
@@ -112,8 +112,6 @@ Ghi chú và kết nối Drive được lưu theo UID tại `extensionWorkspaces
    ```powershell
    node -e "console.log(require('node:crypto').randomBytes(32).toString('base64'))"
    ```
-
-   Khi thiếu hoặc sai biến, trang **Quản lý Google Drive** hiện hướng dẫn cho quản trị viên, gồm tên các biến còn thiếu và URI chuyển hướng cần khai báo (không hiện giá trị).
 
 4. Khởi động lại hoặc triển khai lại. Mở **Tiện ích → Quản lý Google Drive → Kết nối tài khoản Google**. Lặp lại thao tác để chọn thêm tài khoản. Dùng **Xem tệp** để duyệt Drive của tôi và nút cập nhật trên từng dòng để lấy lại dung lượng.
 

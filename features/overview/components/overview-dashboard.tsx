@@ -14,6 +14,8 @@ import { freelanceDetailHref } from "@/features/freelance/data/navigation"
 import { dashboardHref } from "@/lib/dashboard-navigation"
 import { cn } from "@/lib/utils"
 
+import { TaskKanban } from "./task-kanban"
+
 const allTasks = dashboardHref("task", "tat-ca")
 const allSubmissions = `${dashboardHref("freelance", "tong-quan")}#ho-so-can-nop`
 const portfolioHref = dashboardHref("freelance", "du-an")
@@ -96,6 +98,9 @@ export function OverviewDashboard({ canReadTasks, canReadFreelance, canReadPerso
           : <div key={tone} className="min-w-0">{tile}</div>
       })}
     </div>
+
+    {canReadTasks && (workspace ? <TaskKanban workspace={workspace} taskHref={taskHref} />
+      : <p role="status" className={emptyText}>{taskState}</p>)}
 
     <div className="grid min-w-0 gap-3 @2xl:grid-cols-2">
       <DashboardSection title="Công việc cần ưu tiên" icon={ClipboardListIcon} href={canReadTasks ? allTasks : undefined}>
