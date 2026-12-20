@@ -1,6 +1,7 @@
 import type { NextRequest } from "next/server"
 
-import { can, isSystemReadOnly, type Access, type Permission } from "@/features/system/data/access"
+import { can, canOpenAnyArea, isSystemReadOnly, type Access, type Permission } from "@/features/system/data/access"
+import { taskApiAreas } from "@/features/system/data/areas"
 import { getAccess, personalWorkspaceTarget, writeAudit } from "@/features/system/services/access-store"
 import { taskRecordFilter, taskScope as personal } from "@/features/task/data/task-access"
 import { isValidTaskUpload, maxUploadBytes, taskCommandSchema, taskUploadLimitMessage } from "@/features/task/data/task-commands"
@@ -35,7 +36,7 @@ export async function GET(request: NextRequest) {
   try {
     const access = await getAccess(user)
     const read = taskRecordFilter(access, "read")
-    if (read?.length === 0) return denied(user.uid, "view")
+    if (!canOpenAnyArea(access, taskApiAreas) || read?.length === 0) return denied(user.uid, "view")
     return Response.json(await loadWorkspace(access, read), { headers: { "Cache-Control": "no-store" } })
   } catch (error) {
     return taskFirestoreError("load", error, "Máy chủ không tải được dữ liệu công việc. Hãy thử tải lại.")
@@ -83,7 +84,7 @@ export async function POST(request: NextRequest) {
     const record = command.action === "save" ? command.current?.id : "id" in command ? command.id : undefined
     const recordAction = command.action === "save" || ["delete", "restore", "purge", "copy", "completion"].includes(command.action)
     const target = record && recordAction ? { ...personal, record } : personal
-    if (isSystemReadOnly(access) || !can(access, "read", target) || !can(access, permission, target) ||
+    if (isSystemReadOnly(access) || !canOpenAnyArea(access, taskApiAreas) || !can(access, "read", target) || !can(access, permission, target) ||
       (command.action === "copy" && !can(access, "create", personal)) ||
       (command.action === "save" && command.removed.length > 0 && !can(access, "delete.permanent", target))) {
       return denied(user.uid, command.action, record)

@@ -31,6 +31,13 @@ export type AreaGroup = (typeof areaGroups)[number]
 
 export const areaKey = (section: string, item: string) => `${section}/${item}`
 export const areaKeys: string[] = areaGroups.flatMap((group) => group.items.map((item) => areaKey(group.id, item.id)))
+export const personalAreas = personalNavigation.items.map((item) => areaKey(personalNavigation.id, item.id))
+export const extensionAreas = extensionNavigation.items.map((item) => areaKey(extensionNavigation.id, item.id))
+export const taskApiAreas = [
+  ...taskNavigation.items.map((item) => areaKey(taskNavigation.id, item.id)),
+  ...overviewNavigation.items.map((item) => areaKey(overviewNavigation.id, item.id)),
+]
+export const freelancePageAreas = freelanceNavigation.items.map((item) => areaKey(freelanceNavigation.id, item.id))
 const scopeBySection = new Map<string, AreaScope | null>(areaGroups.map((group) => [group.id, group.scope]))
 
 /** The data scope of a menu group: undefined when the group is not area-controlled, null for "Tổng quan". */

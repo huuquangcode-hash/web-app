@@ -7,7 +7,7 @@ import { getAppAdminAuth, getAppFirestore } from "@/lib/firestore-admin"
 import { invalidateFirebaseUserCache } from "@/lib/firebase-session"
 
 import { areaKeys, areaScopes } from "../data/areas"
-import { auditScopeKey, can, hasSystemItem, scopeKeys, type Access, type AccountRow, type AdminCommand, type AdminView, type AuditRow, type Grant, type Role, type Scope, type Settings, type Target } from "../data/access"
+import { auditScopeKey, can, canOpenArea, hasSystemItem, scopeKeys, type Access, type AccountRow, type AdminCommand, type AdminView, type AuditRow, type Grant, type Role, type Scope, type Settings, type Target } from "../data/access"
 import { accountAccess, auditCollection, isReservedIdentity, isSuperAdminIdentity, logTransaction, onlineWindowMs, presenceCollection, rolesCollection, settingsCollection, superAdminEmail, writeAudit, type AccountAccessDocument } from "./access-store"
 
 export class AdminError extends Error {
@@ -109,8 +109,8 @@ async function changeRole(access: Access, command: Extract<AdminCommand, { actio
       if (before?.retired) throw new AdminError("Không thể sửa vai trò đã ngừng sử dụng.", 409)
       if (before && !areas?.length && before.scope !== scope) throw new AdminError("Không thể đổi phạm vi của vai trò.", 409)
       if (/super[ -]*admin|quản trị viên cao nhất/iu.test(command.name)) throw new AdminError("Tên này dành riêng cho vai trò được bảo vệ.", 400)
-      const { name, description, delegable, permissions } = command
-      after = { id: ref.id, name, description, scope, delegable, permissions: [...new Set(permissions)], retired: false, ...(areas?.length && { areas }) }
+      const { name, description, delegable, permissions, sharedWorkspace } = command
+      after = { id: ref.id, name, description, scope, delegable, sharedWorkspace: sharedWorkspace ?? false, permissions: [...new Set(permissions)], retired: false, ...(areas?.length && { areas }) }
     }
     tx.set(ref, after)
     logTransaction(tx, access.uid, command.action, ref.id, { scope: after.scope }, "success", { before: before ?? null, after })
@@ -286,7 +286,7 @@ async function withActorLabels(rows: AuditRow[]) {
 }
 
 export async function loadAdminView(access: Access, item: string, subject?: string): Promise<AdminView> {
-  check(hasSystemItem(access, item))
+  check(hasSystemItem(access, item) && canOpenArea(access, "quan-tri", item))
   const globalAccounts = can(access, "accounts.read", system) || can(access, "accounts.manage", system)
   if (item === "nhat-ky-hoat-dong") {
     let query: Query = auditCollection()

@@ -7,9 +7,11 @@ import { changePersonalDocument, listPersonalDocuments, readPersonalDocument, re
 
 const idSchema = z.string().regex(/^[a-zA-Z0-9_-]{1,128}$/)
 
+const personalDocumentsArea = ["tien-ich/tai-lieu-cua-toi"] as const
+
 export async function GET(request: NextRequest) {
   try {
-    const { owner } = await extensionWorkspace(request)
+    const { owner } = await extensionWorkspace(request, "read", { areas: personalDocumentsArea })
     const id = request.nextUrl.searchParams.get("id")
     const fileId = request.nextUrl.searchParams.get("file")
     if (fileId !== null) {
@@ -55,7 +57,7 @@ export async function POST(request: NextRequest) {
     if (command.action !== "create" && command.action !== "update" && upload) {
       return extensionJson({ error: "Không thể đính kèm tệp cho thao tác này." }, 400)
     }
-    const { owner } = await extensionWorkspace(request, command.action === "remove-file" ? "update" : command.action)
+    const { owner } = await extensionWorkspace(request, command.action === "remove-file" ? "update" : command.action, { areas: personalDocumentsArea })
     return extensionJson(await changePersonalDocument(owner, command, upload))
   } catch (error) {
     return extensionFailure("change personal documents", error)

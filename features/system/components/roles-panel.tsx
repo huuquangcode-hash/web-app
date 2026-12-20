@@ -63,6 +63,9 @@ function RoleForm({ role, copy, busy, execute, close }: { role?: Role; copy: boo
   const [areas, setAreas] = useState<string[]>(role ? role.areas?.length ? role.areas : areasOfScope(role.scope) : [])
   const [selected, setSelected] = useState<Permission[]>(role?.permissions ?? [])
   const [delegable, setDelegable] = useState(role?.delegable ?? false)
+  const [sharedWorkspace, setSharedWorkspace] = useState(
+    role?.sharedWorkspace ?? (role?.name.trim().toLowerCase() === "admin" || false)
+  )
   const id = copy ? undefined : role?.id
 
   async function save(event: FormEvent<HTMLFormElement>) {
@@ -71,7 +74,7 @@ function RoleForm({ role, copy, busy, execute, close }: { role?: Role; copy: boo
     const name = String(form.get("name"))
     const description = String(form.get("description"))
     const scope = areaScopes(areas)[0] ?? "personal"
-    if (await execute({ action: "save-role", id, name, description, scope, delegable, permissions: selected, areas })) close()
+    if (await execute({ action: "save-role", id, name, description, scope, delegable, sharedWorkspace, permissions: selected, areas })) close()
   }
 
   return (
@@ -94,6 +97,7 @@ function RoleForm({ role, copy, busy, execute, close }: { role?: Role; copy: boo
       </fieldset>
       <AreaPicker value={areas} onChange={setAreas} />
       <Label className="leading-snug"><Checkbox checked={delegable} onCheckedChange={(on) => setDelegable(on === true)} /> Cho phép quản lý không gian gán vai trò này</Label>
+      <Label className="leading-snug"><Checkbox checked={sharedWorkspace} onCheckedChange={(on) => setSharedWorkspace(on === true)} /> Truy cập không gian dữ liệu dùng chung (vai trò quản trị hệ thống)</Label>
       <Button disabled={busy || !selected.length || !areas.length}>Lưu vai trò</Button>
       {!areas.length && <p className="text-xs text-muted-foreground">Chọn ít nhất một nhóm hoặc mục.</p>}
     </form>

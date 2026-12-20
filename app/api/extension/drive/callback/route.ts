@@ -11,7 +11,7 @@ export async function GET(request: NextRequest) {
   let result = "invalid"
   let verified = false
   try {
-    const { user, owner } = await extensionWorkspace(request, "update")
+    const { user, owner } = await extensionWorkspace(request, "update", { areas: ["tien-ich/google-drive"] })
     const verifier = verifyDriveOAuth(request.cookies.get(oauthCookie)?.value, searchParams.get("state"), user.uid, user.authTime, owner)
     if (verifier) {
       verified = true

@@ -8,7 +8,7 @@ import { createMindMapWord } from "@/features/extension/services/mind-map-word"
 export async function GET(request: NextRequest) {
   await connection()
   try {
-    const { owner } = await extensionWorkspace(request, "export")
+    const { owner } = await extensionWorkspace(request, "export", { areas: ["tien-ich/so-do-tu-duy"] })
     const parsed = documentId.safeParse(request.nextUrl.searchParams.get("id"))
     if (!parsed.success) return extensionJson({ error: "Mã sơ đồ không hợp lệ." }, 400)
     const map = await readMindMap(owner, parsed.data)

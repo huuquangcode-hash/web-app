@@ -7,8 +7,8 @@ import type { FirebaseProfile } from "@/lib/firebase-session"
 import { canOpenFreelance } from "@/features/freelance/data/freelance-access"
 import { taskRecordFilter } from "@/features/task/data/task-access"
 
-import { areaKeys } from "../data/areas"
-import { auditScopeKey, canOpenArea, hasSystemItem, can, isSystemAdmin, isSystemReadOnly, type Access, type AuditRow, type Grant, type Role, type Scope, type Settings, type Target } from "../data/access"
+import { areaKeys, freelancePageAreas, taskApiAreas } from "../data/areas"
+import { auditScopeKey, canOpenAnyArea, canOpenArea, hasSystemItem, can, isSystemAdmin, isSystemReadOnly, type Access, type AuditRow, type Grant, type Role, type Scope, type Settings, type Target } from "../data/access"
 
 export const superAdminEmail = "huuquangcode@gmail.com"
 export const onlineWindowMs = 90_000
@@ -57,8 +57,8 @@ export function dashboardLinks(access: Access) {
   const taskRead = taskRecordFilter(access, "read")
   return {
     scopes: (["personal", "company", "freelance"] as const).filter((scope) =>
-      scope === "freelance" ? canOpenFreelance(access) : can(access, "read", { scope })),
-    task: taskRead === null || taskRead.length > 0,
+      scope === "freelance" ? canOpenFreelance(access) && canOpenAnyArea(access, freelancePageAreas) : can(access, "read", { scope })),
+    task: (taskRead === null || taskRead.length > 0) && canOpenAnyArea(access, taskApiAreas),
     system: ["tong-quan", "tai-khoan", "phan-quyen", "nhat-ky-hoat-dong", "cai-dat-he-thong"].filter((item) => hasSystemItem(access, item) && canOpenArea(access, "quan-tri", item)),
     // Group/item keys ("section/item") the account may open; roles limited by "Phạm vi áp dụng" narrow this list.
     areas: areaKeys.filter((key) => {

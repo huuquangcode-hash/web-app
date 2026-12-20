@@ -19,9 +19,11 @@ const driveCommand = z.discriminatedUnion("action", [
   z.object({ action: z.literal("disconnect"), id: driveId }),
 ])
 
+const driveArea = ["tien-ich/google-drive"] as const
+
 export async function GET(request: NextRequest) {
   try {
-    const { owner } = await extensionWorkspace(request)
+    const { owner } = await extensionWorkspace(request, "read", { areas: driveArea })
     const params = request.nextUrl.searchParams
     if (!params.has("account")) return extensionJson({ accounts: await listDriveAccounts(owner), configured: driveConfigured() })
     const parsed = fileQuery.safeParse({
@@ -41,7 +43,7 @@ export async function POST(request: NextRequest) {
     const parsed = driveCommand.safeParse(await extensionCommand(request))
     if (!parsed.success) return extensionJson({ error: "Thao tác Google Drive không hợp lệ." }, 400)
     const command = parsed.data
-    const { user, owner } = await extensionWorkspace(request, command.action === "refresh" ? "read" : "update")
+    const { user, owner } = await extensionWorkspace(request, command.action === "refresh" ? "read" : "update", { areas: driveArea })
     if (command.action === "connect") {
       const start = beginDriveOAuth(request.nextUrl.origin, user.uid, user.authTime, owner)
       const response = NextResponse.json({ url: start.url }, { headers: { "Cache-Control": "private, no-store" } })

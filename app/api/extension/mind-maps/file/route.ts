@@ -8,7 +8,7 @@ import { readMindMap } from "@/features/extension/services/mind-map-store"
 export async function GET(request: NextRequest) {
   await connection()
   try {
-    const { owner } = await extensionWorkspace(request, "export")
+    const { owner } = await extensionWorkspace(request, "export", { areas: ["tien-ich/so-do-tu-duy"] })
     const id = documentId.safeParse(request.nextUrl.searchParams.get("id"))
     if (!id.success) return extensionJson({ error: "Mã sơ đồ không hợp lệ." }, 400)
     const map = await readMindMap(owner, id.data)

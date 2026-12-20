@@ -29,6 +29,7 @@ export async function POST(request: Request) {
 }
 
 export async function DELETE(request: NextRequest) {
+  if (request.headers.get("x-session-request") !== "1") return new Response(null, { status: 403 })
   const user = await getFirebaseUserProfile(request.cookies.get(dashboardSessionCookie)?.value)
   if (user) {
     invalidateFirebaseUserCache(user.uid)

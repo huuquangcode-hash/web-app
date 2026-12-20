@@ -12,6 +12,10 @@ export async function createDashboardSession(idToken: string) {
 }
 
 export async function clearDashboardSession() {
-  const response = await fetch(sessionPath, { method: "DELETE", redirect: "error" })
+  const response = await fetch(sessionPath, {
+    method: "DELETE",
+    headers: { "x-session-request": "1" },
+    redirect: "error",
+  })
   if (!response.ok) throw new Error("Unable to clear the dashboard session.")
 }

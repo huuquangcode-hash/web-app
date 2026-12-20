@@ -39,6 +39,8 @@ export type Role = {
   scope: Scope
   permissions: Permission[]
   delegable: boolean
+  /** Explicit flag replacing the legacy role-name === "admin" heuristic for shared workspace access. */
+  sharedWorkspace?: boolean
   retired: boolean
   deletedAt?: string
   /** Groups/items ("section/item") the role is limited to. Absent on legacy roles, which cover their whole scope. */
@@ -96,6 +98,14 @@ export function canOpenArea(access: Access, section: string, item: string) {
     role.areas?.length ? role.areas.includes(areaKey(section, item)) : scope === null || grantScope === "system" || grantScope === scope))
 }
 
+export function canOpenAnyArea(access: Access, areas: readonly string[]) {
+  if (access.superAdmin) return true
+  return areas.some((area) => {
+    const [section, item] = area.split("/")
+    return Boolean(section && item && canOpenArea(access, section, item))
+  })
+}
+
 /** FREELANCE "Giá trị của tôi": roles that check this item see the project owner's personal share. */
 export function canSeeFreelanceOwnShare(access: Access) {
   return !access.superAdmin && access.state === "active" &&
@@ -103,9 +113,13 @@ export function canSeeFreelanceOwnShare(access: Access) {
 }
 
 export function isSystemAdmin(access: Access) {
-  return !access.superAdmin && access.state === "active" && access.grants.some(({ scope, project, record, role }) =>
-    scope === "system" && !project && !record && !role.retired && role.name.trim().toLowerCase() === "admin" &&
-    role.permissions.includes("read") && role.permissions.includes("accounts.manage"))
+  return !access.superAdmin && access.state === "active" && access.grants.some(({ scope, project, record, role }) => {
+    const sharedAdminRole = role.sharedWorkspace !== undefined
+      ? role.sharedWorkspace
+      : role.name.trim().toLowerCase() === "admin"
+    return scope === "system" && !project && !record && !role.retired && sharedAdminRole &&
+      role.permissions.includes("read") && role.permissions.includes("accounts.manage")
+  })
 }
 
 export function hasSystemItem(access: Access, item: string) {
@@ -145,6 +159,7 @@ export const roleInput = z.object({
   scope: scopeSchema,
   permissions: z.array(z.custom<Permission>((p) => typeof p === "string" && permissionKeys.includes(p as Permission))).min(1, "Chọn ít nhất một quyền.").max(permissionKeys.length),
   delegable: z.boolean(),
+  sharedWorkspace: z.boolean().optional(),
   areas: z.array(z.string().refine((value) => areaKeys.includes(value), "Nhóm/mục không hợp lệ.")).max(areaKeys.length).optional(),
 })
 const target = z.object({

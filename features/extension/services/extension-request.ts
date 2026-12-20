@@ -2,7 +2,7 @@ import "server-only"
 
 import type { NextRequest } from "next/server"
 
-import { can, type Permission } from "@/features/system/data/access"
+import { can, canOpenAnyArea, type Permission } from "@/features/system/data/access"
 import { getAccess, personalWorkspaceTarget } from "@/features/system/services/access-store"
 import { dashboardSessionCookie, getFirebaseUserProfile } from "@/lib/firebase-session"
 import { FirestoreConfigurationError } from "@/lib/firestore-admin"
@@ -13,15 +13,19 @@ export class ExtensionError extends Error {
   }
 }
 
-export async function extensionWorkspace(request: NextRequest, permission: Permission = "read", shareWithViewers = false) {
+export async function extensionWorkspace(
+  request: NextRequest,
+  permission: Permission = "read",
+  options: { shareWithViewers?: boolean; areas?: readonly string[] } = {},
+) {
   const user = await getFirebaseUserProfile(request.cookies.get(dashboardSessionCookie)?.value)
   if (!user) throw new ExtensionError("Phiên đã hết hạn. Hãy đăng nhập lại.", 401)
   const access = await getAccess(user)
   const target = { scope: "personal" } as const
-  if (!can(access, "read", target) || !can(access, permission, target)) {
+  if (!can(access, "read", target) || !can(access, permission, target) || (options.areas && !canOpenAnyArea(access, options.areas))) {
     throw new ExtensionError("Bạn chưa được cấp quyền cho thao tác này.", 403)
   }
-  return { user, access, ...personalWorkspaceTarget(access, shareWithViewers) }
+  return { user, access, ...personalWorkspaceTarget(access, options.shareWithViewers ?? false) }
 }
 
 export function extensionJson(data: unknown, status = 200) {

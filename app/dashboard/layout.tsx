@@ -36,7 +36,7 @@ async function DashboardShell({ children }: { children: ReactNode }) {
       <TaskWorkspaceProvider key={uid} canReadTasks={links.task}>
         <Presence uid={uid} state={access.state} />
         <IdleLogout />
-        <BrowserReminders personal={links.scopes.includes("personal")} tasks={links.task} />
+        <BrowserReminders personal={links.scopes.includes("personal") && links.areas.some((key) => key.startsWith("personal/"))} tasks={links.task} />
         <AppSidebar variant="inset" user={{ name, email, avatar }} links={links} homeHref={homeHref} workspaceName={settings?.name || "Hữu Quang's Home"} />
         <SidebarInset className="@container/main min-h-0 min-w-0 overflow-hidden">
           <DashboardViewport homeHref={homeHref} awaitingAccess={access.state === "pending" || access.state === "revoked"}>

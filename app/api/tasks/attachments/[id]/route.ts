@@ -1,6 +1,7 @@
 import type { NextRequest } from "next/server"
 
-import { can } from "@/features/system/data/access"
+import { can, canOpenAnyArea } from "@/features/system/data/access"
+import { taskApiAreas } from "@/features/system/data/areas"
 import { getAccess, personalWorkspaceTarget, writeAudit } from "@/features/system/services/access-store"
 import { taskRecordFilter, taskScope } from "@/features/task/data/task-access"
 import { taskIdSchema } from "@/features/task/data/task-commands"
@@ -15,7 +16,7 @@ export async function GET(request: NextRequest, { params }: RouteContext<"/api/t
 
   try {
     const access = await getAccess(user)
-    if (taskRecordFilter(access, "read")?.length === 0 || taskRecordFilter(access, "export")?.length === 0) {
+    if (!canOpenAnyArea(access, taskApiAreas) || taskRecordFilter(access, "read")?.length === 0 || taskRecordFilter(access, "export")?.length === 0) {
       await writeAudit(user.uid, "task.download", id, taskScope, "denied").catch(console.error)
       return taskError("Bạn chưa được cấp quyền tải tệp.", 403)
     }
