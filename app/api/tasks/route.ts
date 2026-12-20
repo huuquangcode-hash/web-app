@@ -17,13 +17,14 @@ async function denied(uid: string, action: string, subject = "") {
   return taskError("Bạn chưa được cấp quyền cho thao tác này.", 403)
 }
 
-function loadWorkspace(access: Access, read: ReturnType<typeof taskRecordFilter>) {
+function loadWorkspace(access: Access, read: ReturnType<typeof taskRecordFilter>, syncReminders = true) {
   const { owner, readOnly } = personalWorkspaceTarget(access)
   return getTaskWorkspace(owner, new Date(), {
     read,
     restore: readOnly ? [] : taskRecordFilter(access, "restore"),
     purge: readOnly ? [] : taskRecordFilter(access, "delete.permanent"),
     readOnly,
+    syncReminders,
   })
 }
 
@@ -128,7 +129,8 @@ export async function POST(request: NextRequest) {
         await markTaskNotifications(owner, command.id)
         break
     }
-    return Response.json({ taskId, workspace: await loadWorkspace(access, read) }, { headers: { "Cache-Control": "no-store" } })
+    const syncReminders = command.action === "save" || command.action === "copy" || command.action === "restore" || command.action === "completion"
+    return Response.json({ taskId, workspace: await loadWorkspace(access, read, syncReminders) }, { headers: { "Cache-Control": "no-store" } })
   } catch (error) {
     return taskFirestoreError(command.action, error, "Máy chủ gặp lỗi khi cập nhật công việc. Hãy tải lại danh sách để kiểm tra kết quả.")
   }

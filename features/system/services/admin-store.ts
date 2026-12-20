@@ -4,6 +4,7 @@ import type { UserRecord } from "firebase-admin/auth"
 import type { Query } from "firebase-admin/firestore"
 
 import { getAppAdminAuth, getAppFirestore } from "@/lib/firestore-admin"
+import { invalidateFirebaseUserCache } from "@/lib/firebase-session"
 
 import { areaKeys, areaScopes } from "../data/areas"
 import { auditScopeKey, can, hasSystemItem, scopeKeys, type Access, type AccountRow, type AdminCommand, type AdminView, type AuditRow, type Grant, type Role, type Scope, type Settings, type Target } from "../data/access"
@@ -131,6 +132,7 @@ async function updateAccount(access: Access, command: Extract<AdminCommand, { ac
   if (command.action === "edit-account") {
     await writeAudit(access.uid, command.action, user.uid, system, "started", { before: user.displayName ?? "", after: command.name })
     await auth.updateUser(user.uid, { displayName: command.name })
+    invalidateFirebaseUserCache(user.uid)
     await writeAudit(access.uid, command.action, user.uid, system, "success", { before: user.displayName ?? "", after: command.name })
     return
   }
@@ -149,6 +151,7 @@ async function updateAccount(access: Access, command: Extract<AdminCommand, { ac
     await auth.updateUser(user.uid, { disabled: false })
     await writeAudit(access.uid, command.action, user.uid, system, "success", { detail: "Đã mở khóa trong Firebase Authentication." })
   }
+  invalidateFirebaseUserCache(user.uid)
 }
 
 function authUserMissing(error: unknown) {
@@ -185,6 +188,7 @@ async function purgeAccount(access: Access, uid: string) {
   await auth.deleteUser(uid).catch((error) => {
     if (!authUserMissing(error)) throw error
   })
+  invalidateFirebaseUserCache(uid)
   await db.runTransaction(async (tx) => {
     if (!(await tx.get(ref)).get("purge")) return
     tx.set(ref, { status: "deleted", purgedAt: new Date().toISOString() } satisfies AccountAccessDocument)

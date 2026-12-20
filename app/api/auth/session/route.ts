@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server"
 
 import { getAccess, updatePresence } from "@/features/system/services/access-store"
-import { dashboardSessionCookie, getFirebaseUserProfile } from "@/lib/firebase-session"
+import { dashboardSessionCookie, getFirebaseUserProfile, invalidateFirebaseUserCache } from "@/lib/firebase-session"
 
 export async function POST(request: Request) {
   const authorization = request.headers.get("authorization")
@@ -10,7 +10,7 @@ export async function POST(request: Request) {
     : undefined
 
   if (!idToken) return new Response(null, { status: 401 })
-  const user = await getFirebaseUserProfile(idToken)
+  const user = await getFirebaseUserProfile(idToken, { fresh: true })
   if (!user) {
     return new Response(null, { status: 401 })
   }
@@ -30,7 +30,10 @@ export async function POST(request: Request) {
 
 export async function DELETE(request: NextRequest) {
   const user = await getFirebaseUserProfile(request.cookies.get(dashboardSessionCookie)?.value)
-  if (user) await updatePresence(user, false).catch(console.error)
+  if (user) {
+    invalidateFirebaseUserCache(user.uid)
+    await updatePresence(user, false).catch(console.error)
+  }
   const response = new NextResponse(null, { status: 204 })
   response.cookies.delete(dashboardSessionCookie)
   return response

@@ -2,7 +2,7 @@ import { createHash } from "node:crypto"
 
 import type { Attachment, NamedItem, Task, TaskNotification } from "./task-schema"
 
-export type TaskWorkspaceDocument = { warningDays: number }
+export type TaskWorkspaceDocument = { warningDays: number; lastReminderScanAt?: string }
 export type TaskOptionDocument = NamedItem
 export type TaskDocument = Omit<Task, "id"> & { deletedAt?: string | null }
 export type TaskNotificationDocument = Omit<TaskNotification, "id"> & { sortKey: string }

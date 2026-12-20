@@ -25,7 +25,7 @@ function optionsCollection(workspace: DocumentReference, kind: OptionKind) {
   return workspace.collection(kind === "category" ? "categories" : "members")
 }
 
-async function ensureWorkspace(workspace: DocumentReference) {
+async function ensureWorkspace(workspace: DocumentReference): Promise<TaskWorkspaceDocument> {
   const existing = await workspace.get()
   if (existing.exists) return existing.data() as TaskWorkspaceDocument
 
@@ -47,13 +47,27 @@ function normalizeName(name: string) {
 }
 
 const autoReminderDays = "3"
+const reminderFallbackIntervalMs = 30 * 60_000
 
-function reminderEvents(task: TaskDocument, today: string, now: Date) {
-  const events: { key: string; message: string }[] = []
+type ReminderEvent = { key: string; message: string; triggerAt: string }
+type ReminderCandidate = {
+  taskRef: DocumentReference
+  updatedAt: string
+  triggerAt: string
+  ref: DocumentReference
+  data: TaskNotificationDocument
+}
+
+function reminderEvents(task: TaskDocument, today: string, now: Date): ReminderEvent[] {
+  const events: ReminderEvent[] = []
   if (task.status === "done") return events
   const timestamp = now.toISOString()
   if (task.deadline && task.deadline < today) {
-    events.push({ key: `overdue:${task.deadline}`, message: `Công việc quá hạn: ${task.title}` })
+    events.push({
+      key: `overdue:${task.deadline}`,
+      message: `Công việc quá hạn: ${task.title}`,
+      triggerAt: vietnamInstant(`${addDays(task.deadline, 1)}T00:00`),
+    })
   }
   if (task.deadline && task.deadline >= today) {
     // Every open task with a deadline is reminded automatically once it is within 3 days of the deadline,
@@ -67,28 +81,33 @@ function reminderEvents(task: TaskDocument, today: string, now: Date) {
         const message = automatic && remaining < Number(days)
           ? `${remaining === 0 ? "Đến hạn hôm nay" : `Còn ${remaining} ngày đến hạn`}: ${task.title}`
           : `Nhắc trước hạn ${days} ngày: ${task.title}`
-        events.push({ key: `deadline:${task.deadline}:${days}`, message })
+        events.push({ key: `deadline:${task.deadline}:${days}`, message, triggerAt: trigger })
       }
     }
   }
   const custom = latestReminder(task, now)
-  if (custom) events.push({ key: `custom:${task.reminderAt}:${task.repeat}:${custom}`, message: `Nhắc việc: ${task.title}` })
+  if (custom) events.push({ key: `custom:${task.reminderAt}:${task.repeat}:${custom}`, message: `Nhắc việc: ${task.title}`, triggerAt: custom })
   return events
 }
 
-async function materializeReminders(workspace: DocumentReference, rows: QueryDocumentSnapshot[], now: Date) {
+function buildReminderCandidates(workspace: DocumentReference, rows: QueryDocumentSnapshot[], now: Date): ReminderCandidate[] {
   const today = vietnamDay(now)
   const timestamp = now.toISOString()
   const notifications = workspace.collection("notifications")
-  const candidates = rows.flatMap((row) => {
+  return rows.flatMap((row) => {
     const task = row.data() as TaskDocument
-    return (task.deletedAt ? [] : reminderEvents(task, today, now)).map(({ key, message }) => ({
+    return (task.deletedAt ? [] : reminderEvents(task, today, now)).map(({ key, message, triggerAt }) => ({
       taskRef: row.ref,
       updatedAt: task.updatedAt,
+      triggerAt,
       ref: notifications.doc(taskDocumentKey(row.id, key)),
       data: { taskId: row.id, message, createdAt: timestamp, readAt: null, sortKey: taskNotificationSortKey(timestamp, null) } satisfies TaskNotificationDocument,
     }))
   })
+}
+
+async function materializeCandidates(candidates: ReminderCandidate[]) {
+  if (!candidates.length) return 0
   const db = getAppFirestore()
   let created = 0
   for (let start = 0; start < candidates.length; start += 100) {
@@ -116,6 +135,10 @@ async function materializeReminders(workspace: DocumentReference, rows: QueryDoc
   return created
 }
 
+async function materializeReminders(workspace: DocumentReference, rows: QueryDocumentSnapshot[], now: Date) {
+  return materializeCandidates(buildReminderCandidates(workspace, rows, now))
+}
+
 export async function processTaskReminders(now = new Date()) {
   const workspaces = await getAppFirestore().collection(taskWorkspacesCollection).listDocuments()
   let created = 0
@@ -125,7 +148,11 @@ export async function processTaskReminders(now = new Date()) {
       workspace.collection("tasks").where("status", "in", ["todo", "doing", "paused"]).get(),
       workspace.collection("blobs").where("references", "==", 0).limit(100).get(),
     ])
-    if (reminders) created += await materializeReminders(workspace, tasks.docs, now)
+    if (reminders) {
+      const added = await materializeReminders(workspace, tasks.docs, now)
+      created += added
+      if (added > 0) await workspace.set({ lastReminderScanAt: now.toISOString() }, { merge: true })
+    }
     if (!expired.empty) await cleanTaskBlobs(expired.docs.map((doc) => ({ ref: doc.ref, chunkCount: doc.get("chunkCount") })))
   }
   return created
@@ -137,7 +164,7 @@ async function remindersEnabled() {
 }
 
 export async function getTaskWorkspace(owner: string, now = new Date(), access: {
-  read: string[] | null; restore: string[] | null; purge?: string[] | null; readOnly?: boolean
+  read: string[] | null; restore: string[] | null; purge?: string[] | null; readOnly?: boolean; syncReminders?: boolean
 } = { read: null, restore: [] }): Promise<TaskWorkspace> {
   const workspace = workspaceRef(owner)
   const today = vietnamDay(now)
@@ -154,7 +181,25 @@ export async function getTaskWorkspace(owner: string, now = new Date(), access: 
     optionsCollection(workspace, "member").get(),
   ])
   const visibleIds = new Set(visible.filter((row) => !row.get("deletedAt")).map((row) => row.id))
-  if (!access.readOnly && visible.length && await remindersEnabled()) await materializeReminders(workspace, visible, now)
+  if (!access.readOnly && access.syncReminders !== false && visible.length) {
+    const candidates = buildReminderCandidates(workspace, visible, now)
+    if (candidates.length) {
+      const lastScan = settings?.lastReminderScanAt
+      const lastScanMs = lastScan ? Date.parse(lastScan) : Number.NaN
+      const fullScanDue = !Number.isFinite(lastScanMs) ||
+        now.getTime() - lastScanMs >= reminderFallbackIntervalMs ||
+        vietnamDay(new Date(lastScanMs)) !== today
+      const pending = fullScanDue
+        ? candidates
+        : candidates.filter(({ triggerAt, updatedAt }) => triggerAt > lastScan! || updatedAt > lastScan!)
+      if (pending.length && await remindersEnabled()) {
+        await materializeCandidates(pending)
+        if (access.read === null) {
+          await workspace.set({ lastReminderScanAt: now.toISOString() }, { merge: true })
+        }
+      }
+    }
+  }
   const notifications = workspace.collection("notifications")
   const matching = access.read === null ? [notifications] :
     splitBatches([...visibleIds]).map((ids) => notifications.where("taskId", "in", ids))
