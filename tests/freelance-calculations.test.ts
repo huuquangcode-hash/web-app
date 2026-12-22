@@ -156,6 +156,7 @@ describe("freelance financial calculations", () => {
     })
     const other = makeProject({
       id: "other",
+      name: "Đường gom Khu B",
       ownerUid: "owner-2",
       amount: 50_000_000,
       partners: [],
@@ -166,16 +167,46 @@ describe("freelance financial calculations", () => {
 
     // Default received-only, all range: fills missing 2026-10 with zeros and excludes other's personal share for owner-1
     expect(monthlyCashflow([mine, other], { uid: "owner-1", today: "2026-12-22" })).toEqual([
-      { month: "2026-09", team: 20_000_000, personal: 14_000_000, paymentCount: 1 },
-      { month: "2026-10", team: 0, personal: 0, paymentCount: 0 },
-      { month: "2026-11", team: 40_000_000, personal: 21_000_000, paymentCount: 2 },
+      {
+        month: "2026-09",
+        team: 20_000_000,
+        personal: 14_000_000,
+        paymentCount: 1,
+        projects: [{ projectId: "mine", projectName: "San nền Khu A", team: 20_000_000, personal: 14_000_000 }],
+      },
+      { month: "2026-10", team: 0, personal: 0, paymentCount: 0, projects: [] },
+      {
+        month: "2026-11",
+        team: 40_000_000,
+        personal: 21_000_000,
+        paymentCount: 2,
+        projects: [
+          { projectId: "mine", projectName: "San nền Khu A", team: 30_000_000, personal: 21_000_000 },
+          { projectId: "other", projectName: "Đường gom Khu B", team: 10_000_000, personal: 0 },
+        ],
+      },
     ])
 
     // Include planned payments + 3-month window ending 2026-12
     expect(monthlyCashflow([mine, other], { uid: "owner-1", today: "2026-12-22", range: "3m", mode: "all" })).toEqual([
-      { month: "2026-10", team: 0, personal: 0, paymentCount: 0 },
-      { month: "2026-11", team: 40_000_000, personal: 21_000_000, paymentCount: 2 },
-      { month: "2026-12", team: 50_000_000, personal: 35_000_000, paymentCount: 1 },
+      { month: "2026-10", team: 0, personal: 0, paymentCount: 0, projects: [] },
+      {
+        month: "2026-11",
+        team: 40_000_000,
+        personal: 21_000_000,
+        paymentCount: 2,
+        projects: [
+          { projectId: "mine", projectName: "San nền Khu A", team: 30_000_000, personal: 21_000_000 },
+          { projectId: "other", projectName: "Đường gom Khu B", team: 10_000_000, personal: 0 },
+        ],
+      },
+      {
+        month: "2026-12",
+        team: 50_000_000,
+        personal: 35_000_000,
+        paymentCount: 1,
+        projects: [{ projectId: "mine", projectName: "San nền Khu A", team: 50_000_000, personal: 35_000_000 }],
+      },
     ])
 
     expect(formatMonthShort("2026-04")).toBe("04/2026")

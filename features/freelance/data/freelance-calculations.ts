@@ -71,11 +71,18 @@ export function submissionIsOverdue(submission: Submission, today = vietnamDay()
 
 export type CashflowRange = "all" | "12m" | "6m" | "3m"
 export type CashflowMode = "received" | "all"
+export type MonthlyCashflowProjectBreakdown = {
+  projectId: string
+  projectName: string
+  team: number
+  personal: number
+}
 export type MonthlyCashflowPoint = {
   month: string
   team: number
   personal: number
   paymentCount: number
+  projects: MonthlyCashflowProjectBreakdown[]
 }
 
 function monthIndex(ym: string) {
@@ -117,7 +124,16 @@ export function monthlyCashflow(
   options: { uid?: string; today?: string; range?: CashflowRange; mode?: CashflowMode } = {},
 ): MonthlyCashflowPoint[] {
   const { uid, today = vietnamDay(), range = "all", mode = "received" } = options
-  const buckets = new Map<string, MonthlyCashflowPoint>()
+  const buckets = new Map<
+    string,
+    {
+      month: string
+      team: number
+      personal: number
+      paymentCount: number
+      projects: Map<string, MonthlyCashflowProjectBreakdown>
+    }
+  >()
 
   for (const project of projects) {
     const share = personalSharePoints(project.partners)
@@ -133,10 +149,27 @@ export function monthlyCashflow(
       if (teamAmount <= 0 && personalAmount <= 0) continue
 
       const month = payment.day.slice(0, 7)
-      const current = buckets.get(month) ?? { month, team: 0, personal: 0, paymentCount: 0 }
+      const current = buckets.get(month) ?? {
+        month,
+        team: 0,
+        personal: 0,
+        paymentCount: 0,
+        projects: new Map<string, MonthlyCashflowProjectBreakdown>(),
+      }
       current.team += teamAmount
       current.personal += personalAmount
       current.paymentCount += 1
+
+      const projectEntry = current.projects.get(project.id) ?? {
+        projectId: project.id,
+        projectName: project.name,
+        team: 0,
+        personal: 0,
+      }
+      projectEntry.team += teamAmount
+      projectEntry.personal += personalAmount
+      current.projects.set(project.id, projectEntry)
+
       buckets.set(month, current)
     }
   }
@@ -163,7 +196,24 @@ export function monthlyCashflow(
   const series: MonthlyCashflowPoint[] = []
   for (let idx = startIdx; idx <= endIdx; idx++) {
     const month = monthFromIndex(idx)
-    series.push(buckets.get(month) ?? { month, team: 0, personal: 0, paymentCount: 0 })
+    const bucket = buckets.get(month)
+    if (!bucket) {
+      series.push({ month, team: 0, personal: 0, paymentCount: 0, projects: [] })
+      continue
+    }
+    const projectList = [...bucket.projects.values()].sort(
+      (a, b) =>
+        b.team - a.team ||
+        b.personal - a.personal ||
+        a.projectName.localeCompare(b.projectName, "vi"),
+    )
+    series.push({
+      month: bucket.month,
+      team: bucket.team,
+      personal: bucket.personal,
+      paymentCount: bucket.paymentCount,
+      projects: projectList,
+    })
   }
   return series
 }
