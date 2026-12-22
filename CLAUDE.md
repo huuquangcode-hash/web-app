@@ -17,6 +17,8 @@ npm install
 npm run dev                         # local development server
 npm run dev -- --port 3001         # development server on port 3001
 npm run lint                        # ESLint
+npm test                            # Vitest unit tests
+npm run test:watch                  # Vitest watch mode
 npm run build                       # production build
 npm run start                       # serve a production build
 npm run tasks:reminders             # run the TASK reminder worker
@@ -25,7 +27,7 @@ npm run tasks:import-sqlite -- .task-data/tasks.sqlite          # inspect legacy
 npm run tasks:import-sqlite -- .task-data/tasks.sqlite --apply # import legacy data
 ```
 
-There is currently no test script or test suite in `package.json`. For a focused validation, run `npm run lint`, `npm run build`, and manually exercise the affected route/module. TypeScript checking is included by the Next.js production build (`tsconfig.json` has `noEmit: true`).
+For a focused validation, run `npm test`, `npm run lint`, `npm run build`, and manually exercise the affected route/module. TypeScript checking is included by the Next.js production build (`tsconfig.json` has `noEmit: true`).
 
 For local Firebase isolation, start the emulators in one PowerShell terminal:
 

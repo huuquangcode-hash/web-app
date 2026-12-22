@@ -4,7 +4,36 @@ Tài liệu tổng hợp các đợt tối ưu, sửa đổi kỹ thuật và k�
 
 ---
 
-## 2026-12-22 — Nhóm 3: Kiến trúc dài hạn (Biến cấu hình & Hướng lưu hồ sơ lớn cho COMPANY)
+## 2026-12-22 — Nhóm 4: Kiểm thử tự động (Vitest) & Vệ sinh mã nguồn
+
+### Mục tiêu
+Bổ sung bộ kiểm thử đơn vị tự động bằng Vitest cho các khối logic thuần quan trọng (RBAC, tính toán Freelance, ngày giờ/nhắc việc TASK, mã hóa OAuth Google Drive, chuẩn hóa link Drive cho COMPANY) và dọn các file/thư mục mẫu dư thừa.
+
+### Thay đổi chính
+1. **Phần 4A — Cài đặt & viết 5 bộ Unit Test (Vitest)**
+   - `package.json` & `vitest.config.mts` & `tests/stubs/server-only.ts`: Cài `vitest`, thêm script `npm test` / `npm run test:watch`, cấu hình alias `@/*` và stub `server-only` cho môi trường test.
+   - `tests/access.test.ts`: Kiểm thử `can`, `canOpenArea`, `canOpenAnyArea`, `isSystemAdmin` (cờ `sharedWorkspace` + fallback legacy `"admin"`), `isSystemReadOnly`, `canSeeFreelanceOwnShare`, `hasSystemItem`.
+   - `tests/freelance-calculations.test.ts`: Kiểm thử `allocateDong` (làm tròn `BigInt`), `partnerSharePoints`/`personalSharePoints`, `paymentStages`, `paymentAgreement`, `paymentStageAmounts`, `projectFinance`, `portfolioFinance`, `submissionIsOverdue`.
+   - `tests/task-dates-lists.test.ts`: Kiểm thử `addDays`, `daysBetween`, `monthShift`, `deadlineBucket`, `latestReminder` (`none`/`daily`/`weekly`/`monthly` theo giờ VN), `kanbanColumn`, `compareTaskGroups`, `priorityTasks`.
+   - `tests/drive-oauth.test.ts`: Kiểm thử cấu hình redirect URI, mã hóa/giải mã AES-256-GCM (`seal`/`unseal`, chống giả mạo AAD/ciphertext), PKCE `beginDriveOAuth` & `verifyDriveOAuth` (kể cả hết hạn cookie).
+   - `tests/company-files.test.ts`: Kiểm thử `parseGoogleDriveReference` và schema `companyFileRefInput`.
+
+2. **Phần 4B — Vệ sinh file mẫu & thư mục rỗng (đã duyệt xóa)**
+   - Xóa 7 file template shadcn không được import (0 refs): `components/chart-area-interactive.tsx`, `components/data-table.tsx`, `components/section-cards.tsx`, `components/nav-documents.tsx`, `components/nav-projects.tsx`, `components/nav-secondary.tsx`, `components/team-switcher.tsx`.
+   - Xóa 4 thư mục rỗng trong `app/`: `app/actions`, `app/calendar-qa-step3-local`, `app/family-layout-qa`, `app/wide-layout-qa`.
+
+3. **Tài liệu**
+   - `CLAUDE.md`: Cập nhật hướng dẫn chạy `npm test` và `npm run test:watch`.
+
+### Kết quả kiểm chứng & phát hành
+- `npm test`: Pass (**5/5 file, 18/18 test** trong `671 ms`, 0 cảnh báo).
+- `npm run lint`: Pass (0 lỗi, 0 cảnh báo).
+- `npm run build`: Pass (TypeScript strict + sinh 72/72 trang thành công).
+- Đã commit & push lên nhánh `main` (thêm 7 file test/cấu hình Vitest, cập nhật `package.json`, `package-lock.json`, `CLAUDE.md`, `CHANGELOG.md`, xóa 7 file template shadcn không sử dụng và 4 thư mục rỗng).
+
+---
+
+## 2026-12-22 — Nhóm 3: Kiến trúc dài hạn (Biến cấu hình & Hướng lưu hồ sơ lớn cho COMPANY) (`6a06d78`)
 
 ### Mục tiêu
 Loại bỏ các giá trị hardcode Project ID / Email Super Admin để sẵn sàng dựng môi trường Staging/Test độc lập (vẫn tương thích ngược 100% với Vercel Production), và chốt kiến trúc + schema lưu trữ hồ sơ dung lượng lớn cho module `COMPANY` theo Phương án A (Metadata trên Firestore + Liên kết Google Drive).
