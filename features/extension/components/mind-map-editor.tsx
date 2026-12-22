@@ -13,7 +13,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { cn } from "@/lib/utils"
 
-import { maxMindMapBranches, maxMindMapDepth, mindBranchesByParent, mindMapInput, mindOutline, mindRootId, type MindMap, type MindMapInput } from "../data/mind-map"
+import { maxMindBranchTitleLength, maxMindMapBranches, maxMindMapDepth, maxMindMapTitleLength, mindBranchesByParent, mindMapInput, mindOutline, mindRootId, type MindMap, type MindMapInput } from "../data/mind-map"
 import { mindRootSide, moveMindBranch, type BranchPlacement } from "../data/mind-map-canvas"
 import { MindMapCanvas } from "./mind-map-canvas"
 
@@ -279,7 +279,10 @@ export function MindMapEditor({ initial, editable: initialEditable, canUpdate, c
                 action={() => remove(active)} />}
             </div>}
             <div className="flex shrink-0 flex-wrap items-center gap-2 border-b px-2 py-1 text-xs text-muted-foreground">
-              {tab === "diagram" && editable && <span className="mr-auto">Tab thêm nhánh con · Enter thêm cùng cấp · Delete xóa nhánh · Nhấp đúp để sửa · Kéo thả để sắp xếp · Đặt <code>- </code>đầu tên để xuất thành nội dung Word</span>}
+              {tab === "diagram" && <span className="mr-auto">
+                Cuộn chuột để thu phóng · Giữ con lăn để di chuyển
+                {editable && <> · Tab thêm nhánh con · Enter thêm cùng cấp · Delete xóa nhánh · Nhấp đúp để sửa · Kéo thả để sắp xếp · Đặt <code>- </code>đầu tên để xuất thành nội dung Word</>}
+              </span>}
               {canCollapse && <Button size="sm" variant="ghost" onClick={toggleCollapse}>{collapsed.has(active) ? "Mở nhánh" : "Thu gọn nhánh"}</Button>}
               {selected && tab === "diagram" && <Button size="sm" variant="outline" aria-pressed={notes} onClick={() => setNotes(!notes)}>Nội dung nhánh</Button>}
             </div>
@@ -300,12 +303,12 @@ export function MindMapEditor({ initial, editable: initialEditable, canUpdate, c
             <TabsContent value="outline" className="min-h-0 overflow-auto p-3">
               <div className="mx-auto max-w-5xl space-y-3">
                 <Label className="grid gap-2">Chủ đề trung tâm
-                  <Textarea className="min-h-9 resize-none wrap-anywhere" value={draft.title} maxLength={160} readOnly={!editable} onChange={(event) => updateTitle(mindRootId, event.target.value)} />
+                  <Textarea className="min-h-9 resize-none wrap-anywhere" value={draft.title} maxLength={maxMindMapTitleLength} readOnly={!editable} onChange={(event) => updateTitle(mindRootId, event.target.value)} />
                 </Label>
                 {rows.map((row, index) => <section key={row.branch.id} className={cn("space-y-2 border-l p-2", active === row.branch.id && "border-primary")}
-                  style={{ marginInlineStart: (row.depth - 1) * 12 }}>
+                  style={{ marginInlineStart: (row.depth - 1) * 12, ...(row.branch.color ? { borderLeftWidth: 3, borderLeftColor: row.branch.color } : {}) }}>
                   <Label className="flex items-start gap-2"><span className="max-w-1/3 wrap-anywhere text-xs text-muted-foreground">{row.heading?.number ?? "Nội dung"}</span>
-                    <Textarea className="min-h-9 min-w-0 resize-none wrap-anywhere" aria-label={`Tên nhánh, dòng ${index + 1}`} value={row.branch.title} maxLength={160}
+                    <Textarea className="min-h-9 min-w-0 resize-none wrap-anywhere" aria-label={`Tên nhánh, dòng ${index + 1}`} value={row.branch.title} maxLength={maxMindBranchTitleLength}
                       readOnly={!editable} onFocus={() => select(row.branch.id)} onChange={(event) => updateTitle(row.branch.id, event.target.value)} />
                   </Label>
                   <Textarea className="resize-none wrap-anywhere" aria-label={`Nội dung nhánh, dòng ${index + 1}`} placeholder="Nội dung nhánh" value={row.branch.body} maxLength={1200} readOnly={!editable}

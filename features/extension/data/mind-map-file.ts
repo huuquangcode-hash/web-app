@@ -1,7 +1,18 @@
 import { z } from "zod"
 
 import { documentId } from "./extension-schema"
-import { maxMindMapBranches, maxMindMapDepth, mindBranchesByParent, mindMapInput, mindMapLayout, mindRootId, type MindBranch, type MindMapInput, type MindMapLayout } from "./mind-map"
+import {
+  isValidMindColor,
+  maxMindMapBranches,
+  maxMindMapDepth,
+  mindBranchesByParent,
+  mindMapInput,
+  mindMapLayout,
+  mindRootId,
+  type MindBranch,
+  type MindMapInput,
+  type MindMapLayout,
+} from "./mind-map"
 
 export const maxMindMapFileMiB = 64
 export const maxMindMapFileBytes = maxMindMapFileMiB * 1024 * 1024
@@ -15,6 +26,9 @@ const node = z.object({
   direction: z.enum(["left", "right"]).optional(),
   isCollapsed: z.boolean().optional(),
   collapsed: z.boolean().optional(),
+  color: z.string().optional(),
+  // Tự động bỏ qua ảnh đính kèm trong tệp nhập (nếu có)
+  image: z.unknown().optional(),
   mindflowBody: z.string().optional(),
   children: children.optional(),
   subtopics: children.optional(),
@@ -45,6 +59,7 @@ type StudioNode = {
   title: string
   isCollapsed: boolean
   collapsed: boolean
+  color?: string
   children: StudioNode[]
   subtopics?: StudioNode[]
 }
@@ -52,8 +67,25 @@ type StudioNode = {
 const layoutFromStudio = (mode: string): MindMapLayout => mode === "tree-right" || mode === "right" ? "right" : "balanced"
 const unescapeTopic = (text: string) => text.replaceAll("&lt;", "<").replaceAll("&gt;", ">").replaceAll("&amp;", "&")
 
-function studioNode(id: string, text: string, collapsed: boolean, children: StudioNode[], duplicateChildren = true): StudioNode {
-  return { id, text, topic: text, title: text, isCollapsed: collapsed, collapsed, children, ...(duplicateChildren && { subtopics: children }) }
+function studioNode(
+  id: string,
+  text: string,
+  collapsed: boolean,
+  children: StudioNode[],
+  duplicateChildren = true,
+  color?: string,
+): StudioNode {
+  return {
+    id,
+    text,
+    topic: text,
+    title: text,
+    isCollapsed: collapsed,
+    collapsed,
+    ...(color && { color }),
+    children,
+    ...(duplicateChildren && { subtopics: children }),
+  }
 }
 
 export function streamMindMapFile(map: MindMapInput) {
@@ -77,11 +109,11 @@ export function streamMindMapFile(map: MindMapInput) {
 
   // Encode the expanded tree once and reuse its bytes for the three aliases.
   const encoder = new TextEncoder()
-  function expandedBytes(id: string, title: string, isCollapsed: boolean, parentId: string | null): number {
+  function expandedBytes(id: string, title: string, isCollapsed: boolean, parentId: string | null, color?: string): number {
     const list = childBranches.get(parentId) ?? []
-    const own = encoder.encode(JSON.stringify(studioNode(id, title, isCollapsed, []))).length
+    const own = encoder.encode(JSON.stringify(studioNode(id, title, isCollapsed, [], true, color))).length
     const descendants = list.reduce((sum, branch) =>
-      sum + expandedBytes(branch.id, branch.title, branch.collapsed ?? false, branch.id), 0)
+      sum + expandedBytes(branch.id, branch.title, branch.collapsed ?? false, branch.id, branch.color), 0)
     return own + 2 * (descendants + Math.max(0, list.length - 1))
   }
   // Deep trees can exceed the import cap when every descendant is duplicated.
@@ -92,7 +124,14 @@ export function streamMindMapFile(map: MindMapInput) {
   const envelopeBytes = prefix.length + dataAlias.length + mapAlias.length + suffix.length
   const duplicateChildren = expandedBytes(rootId, map.title, map.rootCollapsed ?? false, null) * 3 + envelopeBytes <= maxMindMapFileBytes
   function encode(branch: MindBranch): StudioNode {
-    return studioNode(branch.id, branch.title, branch.collapsed ?? false, (childBranches.get(branch.id) ?? []).map(encode), duplicateChildren)
+    return studioNode(
+      branch.id,
+      branch.title,
+      branch.collapsed ?? false,
+      (childBranches.get(branch.id) ?? []).map(encode),
+      duplicateChildren,
+      branch.color,
+    )
   }
   const root = studioNode(rootId, map.title, map.rootCollapsed ?? false, (childBranches.get(null) ?? []).map(encode), duplicateChildren)
   const tree = encoder.encode(JSON.stringify(root))
@@ -151,10 +190,14 @@ export function parseMindMapFile(text: string): MindMapInput {
     if (seen.has(branch.id) || branch.id === mindRootId) throw new Error("Có nhánh trùng mã hoặc dùng mã dành cho chủ đề trung tâm.")
     seen.add(branch.id)
     if (parentId === null && branch.direction !== "right") allRight = false
+    const validColor = branch.color && isValidMindColor(branch.color) ? branch.color : undefined
     branches.push({
-      id: branch.id, parentId, title: readTopic(branch),
+      id: branch.id,
+      parentId,
+      title: readTopic(branch),
       body: branch.mindflowBody ?? (studioBody && Object.hasOwn(studioBody, branch.id) ? studioBody[branch.id] : ""),
       ...((branch.isCollapsed ?? branch.collapsed) && { collapsed: true }),
+      ...(validColor && { color: validColor }),
     })
     for (const child of branch.children ?? branch.subtopics ?? []) visit(child, branch.id, depth + 1)
   }

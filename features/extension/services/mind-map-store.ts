@@ -16,8 +16,14 @@ export async function readMindMap(uid: string, id: string) {
   const item = await maps(uid).doc(id).get()
   if (!item.exists) throw new ExtensionError("Không tìm thấy sơ đồ tư duy.", 404)
   const { title, layout = "balanced", branches, revision, updatedAt, studio, rootCollapsed } = item.data() as Partial<Pick<MindMap, "layout">> & Omit<MindMap, "layout">
+  // Tự động loại bỏ ảnh đính kèm cũ (nếu có) khỏi các nhánh đã lưu trước đó
+  const cleanBranches = branches.map((branch) => {
+    const clean = { ...branch } as Record<string, unknown>
+    delete clean.image
+    return clean as MindMap["branches"][number]
+  })
   return {
-    id: item.id, title, layout, branches, revision, updatedAt,
+    id: item.id, title, layout, branches: cleanBranches, revision, updatedAt,
     ...(studio && { studio }),
     ...(rootCollapsed && { rootCollapsed }),
   }

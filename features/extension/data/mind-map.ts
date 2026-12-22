@@ -3,25 +3,31 @@ import { z } from "zod"
 import { documentId } from "./extension-schema"
 
 export const maxMindMapDepth = 9
-export const maxMindMapBranches = 300
+export const maxMindMapBranches = 500
+export const maxMindMapTitleLength = 160
+export const maxMindBranchTitleLength = 1000
 export const mindRootId = "mind-map-root"
 export const mindMapLayout = z.enum(["balanced", "right"])
 export type MindMapLayout = z.infer<typeof mindMapLayout>
+export const isValidMindColor = (value: string) => /^#[0-9a-fA-F]{3,8}$/.test(value)
 const canExportText = (value: string) => !/[\p{Surrogate}\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/u.test(value)
-const title = z.string().trim().min(1, "Hãy nhập tiêu đề.").max(160, "Tiêu đề tối đa 160 ký tự.")
+const mapTitle = z.string().trim().min(1, "Hãy nhập tiêu đề.").max(maxMindMapTitleLength, `Tiêu đề tối đa ${maxMindMapTitleLength} ký tự.`)
   .refine(canExportText, "Tiêu đề chứa ký tự không thể xuất sang Word.")
+const branchTitle = z.string().trim().min(1, "Hãy nhập tiêu đề nhánh.").max(maxMindBranchTitleLength, `Tiêu đề nhánh tối đa ${maxMindBranchTitleLength} ký tự.`)
+  .refine(canExportText, "Tiêu đề nhánh chứa ký tự không thể xuất sang Word.")
 const branchSchema = z.object({
   id: documentId.refine((id) => id !== mindRootId, "Mã này dành cho chủ đề trung tâm."),
   parentId: documentId.nullable(),
-  title,
+  title: branchTitle,
   body: z.string().trim().max(1200, "Nội dung mỗi nhánh tối đa 1.200 ký tự.")
     .refine(canExportText, "Nội dung chứa ký tự không thể xuất sang Word."),
   collapsed: z.boolean().optional(),
+  color: z.string().refine(isValidMindColor, "Mã màu nhánh không hợp lệ.").optional(),
 })
 
 export type MindBranch = z.infer<typeof branchSchema>
 export const mindMapInput = z.object({
-  title,
+  title: mapTitle,
   layout: mindMapLayout.default("balanced"),
   studio: z.object({
     rootId: documentId,

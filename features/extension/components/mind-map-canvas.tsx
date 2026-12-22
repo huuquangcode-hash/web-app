@@ -2,13 +2,13 @@
 
 import { DndContext, DragOverlay, PointerSensor, pointerWithin, useDraggable, useDroppable, useSensor, useSensors } from "@dnd-kit/core"
 import { GripVerticalIcon, MaximizeIcon, MinusIcon, PlusIcon } from "lucide-react"
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react"
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from "react"
 
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
 import { cn } from "@/lib/utils"
 
-import { mindRootId, type MindMapInput } from "../data/mind-map"
+import { maxMindBranchTitleLength, maxMindMapTitleLength, mindRootId, type MindMapInput } from "../data/mind-map"
 import { layoutMindMap, mindCardWidth, minMindCardHeight, type BranchPlacement, type MindCard } from "../data/mind-map-canvas"
 
 type View = { x: number; y: number; zoom: number }
@@ -32,7 +32,7 @@ function DropZone({ id, placement, root, dragging }: { id: string; placement: Br
     isOver && "bg-primary/15 ring-2 ring-primary")} />
 }
 
-function InlineTitle({ title, finish }: { title: string; finish: (value?: string) => void }) {
+function InlineTitle({ title, maxLength, finish }: { title: string; maxLength: number; finish: (value?: string) => void }) {
   const [value, setValue] = useState(title)
   const committed = useRef(false)
   function done(text?: string) {
@@ -40,7 +40,7 @@ function InlineTitle({ title, finish }: { title: string; finish: (value?: string
     committed.current = true
     finish(text)
   }
-  return <Textarea className="min-h-10 w-full resize-none border-primary bg-background wrap-anywhere text-foreground" autoFocus aria-label="Sửa tên nhánh" maxLength={160}
+  return <Textarea className="min-h-10 w-full resize-none border-primary bg-background wrap-anywhere text-foreground" autoFocus aria-label="Sửa tên nhánh" maxLength={maxLength}
     value={value} onFocus={(event) => { event.currentTarget.setSelectionRange(value.length, value.length) }}
     onChange={(event) => setValue(event.target.value)} onBlur={() => done(value)}
     onKeyDown={(event) => {
@@ -66,12 +66,22 @@ function CanvasCard({ card, root, title, active, editing, editable, dragging, co
     registerCard(card.id, node)
   }, [card.id, registerCard, setNodeRef])
   const body = card.branch?.body
+  const branchColor = card.branch?.color
   const content = body && <span className="mt-1 block text-xs leading-relaxed font-normal whitespace-pre-wrap wrap-anywhere">{body}</span>
   return (
-    <div ref={setCardRef} data-card-id={card.id} style={{ left: card.x - root.x - mindCardWidth / 2, top: card.y - root.y - card.height / 2, width: mindCardWidth, minHeight: minMindCardHeight }}
+    <div
+      ref={setCardRef}
+      data-card-id={card.id}
+      style={{
+        left: card.x - root.x - mindCardWidth / 2,
+        top: card.y - root.y - card.height / 2,
+        width: mindCardWidth,
+        minHeight: minMindCardHeight,
+        ...(branchColor && !isRoot ? { borderLeftWidth: 4, borderLeftColor: branchColor } : {}),
+      }}
       className={cn("absolute flex items-stretch rounded-xl border bg-card shadow-sm", isRoot && "border-primary bg-primary text-primary-foreground",
         !isRoot && active && "border-primary ring-2 ring-primary/30", isDragging && "opacity-35")}>
-      {editing ? <div className="w-full p-2"><InlineTitle key={card.id} title={title} finish={finishEdit} />{content}</div> : <>
+      {editing ? <div className="w-full p-2"><InlineTitle key={card.id} title={title} maxLength={isRoot ? maxMindMapTitleLength : maxMindBranchTitleLength} finish={finishEdit} />{content}</div> : <>
         {!isRoot && editable && <Button type="button" ref={setActivatorNodeRef} {...attributes} {...listeners}
           variant="ghost" size="icon-sm" tabIndex={-1} title="Kéo nhánh" aria-label={`Kéo nhánh ${title}`}
           className="m-1 mt-2 self-start touch-none cursor-grab text-muted-foreground active:cursor-grabbing"><GripVerticalIcon /></Button>}
@@ -112,6 +122,7 @@ export function MindMapCanvas(props: CanvasProps) {
   const observer = useRef<ResizeObserver>(null)
   const [heights, setHeights] = useState<ReadonlyMap<string, number>>(() => new Map())
   const pan = useRef<{ pointer: number; x: number; y: number; origin: View } | null>(null)
+  const [panning, setPanning] = useState(false)
   const [view, setView] = useState<View>()
   const [dragged, setDragged] = useState<string>()
   const dndId = useId()
@@ -181,31 +192,51 @@ export function MindMapCanvas(props: CanvasProps) {
     })
   }, [activeX, activeY, activeHeight, props.active, props.editing, ready])
 
-  function zoomAt(zoom: number, x: number, y: number) {
+  const zoomAt = useCallback((zoom: number, x: number, y: number) => {
     setView((previous) => {
       if (!previous) return previous
       const next = clampZoom(previous.zoom * zoom)
       const scale = next / previous.zoom
       return { zoom: next, x: x - (x - previous.x) * scale, y: y - (y - previous.y) * scale }
     })
-  }
+  }, [])
 
   useEffect(() => {
     const el = viewport.current
     if (!el) return
     function wheel(event: WheelEvent) {
       if (!el) return
+      if (event.target instanceof HTMLTextAreaElement && event.target.scrollHeight > event.target.clientHeight) return
       event.preventDefault()
-      if (event.ctrlKey || event.metaKey) {
-        const rect = el.getBoundingClientRect()
-        zoomAt(event.deltaY > 0 ? 0.88 : 1.13, event.clientX - rect.left, event.clientY - rect.top)
-      } else {
-        setView((current) => current && { ...current, x: current.x - event.deltaX, y: current.y - event.deltaY })
-      }
+      const rawDelta = event.deltaMode === 1 ? event.deltaY * 16 : event.deltaMode === 2 ? event.deltaY * 100 : event.deltaY
+      if (!rawDelta) return
+      const delta = Math.max(-240, Math.min(240, rawDelta))
+      const rect = el.getBoundingClientRect()
+      zoomAt(Math.exp(-delta * 0.0012), event.clientX - rect.left, event.clientY - rect.top)
     }
     el.addEventListener("wheel", wheel, { passive: false })
     return () => el.removeEventListener("wheel", wheel)
-  }, [])
+  }, [zoomAt])
+
+  function startPan(event: PointerEvent<HTMLDivElement>) {
+    if (!view) return
+    const isMiddleButton = event.button === 1
+    const isBackgroundLeftClick = event.button === 0 && event.target === event.currentTarget
+    if (!isMiddleButton && !isBackgroundLeftClick) return
+    if (isMiddleButton) event.preventDefault()
+    pan.current = { pointer: event.pointerId, x: event.clientX, y: event.clientY, origin: view }
+    setPanning(true)
+    event.currentTarget.setPointerCapture(event.pointerId)
+  }
+
+  function stopPan(event?: PointerEvent<HTMLDivElement>) {
+    if (event && pan.current && pan.current.pointer !== event.pointerId) return
+    if (event && pan.current && event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId)
+    }
+    pan.current = null
+    setPanning(false)
+  }
 
   function zoomCenter(scale: number) {
     const el = viewport.current
@@ -223,21 +254,24 @@ export function MindMapCanvas(props: CanvasProps) {
       }}>
       <div className="relative min-h-0 flex-1">
         <div ref={viewport} aria-label="Khung vẽ sơ đồ tư duy" role="region"
-          className="absolute inset-0 touch-none overflow-hidden bg-muted/30 [background-image:radial-gradient(var(--border)_1px,transparent_1px)] [background-size:20px_20px]"
-          onPointerDown={(event) => {
-            if (event.target !== event.currentTarget || event.button !== 0 || !view) return
-            pan.current = { pointer: event.pointerId, x: event.clientX, y: event.clientY, origin: view }
-            event.currentTarget.setPointerCapture(event.pointerId)
-          }}
+          className={cn(
+            "absolute inset-0 touch-none overflow-hidden bg-muted/30 [background-image:radial-gradient(var(--border)_1px,transparent_1px)] [background-size:20px_20px]",
+            panning && "cursor-grabbing select-none",
+          )}
+          onMouseDown={(event) => { if (event.button === 1) event.preventDefault() }}
+          onAuxClick={(event) => { if (event.button === 1) event.preventDefault() }}
+          onPointerDown={startPan}
           onPointerMove={(event) => {
             const drag = pan.current
             if (drag?.pointer === event.pointerId) setView({ ...drag.origin, x: drag.origin.x + event.clientX - drag.x, y: drag.origin.y + event.clientY - drag.y })
           }}
-          onLostPointerCapture={() => { pan.current = null }}>
+          onPointerUp={stopPan}
+          onPointerCancel={stopPan}
+          onLostPointerCapture={() => { pan.current = null; setPanning(false) }}>
           {view && <div className="pointer-events-none absolute top-0 left-0 origin-top-left"
             style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.zoom})` }}>
             {layout.cards.map((card) => card.parentId ? <Connector key={card.id} from={cards.get(card.parentId)!} to={card} root={root} /> : null)}
-            <div className="pointer-events-auto">
+            <div className={cn("pointer-events-auto", panning && "pointer-events-none")}>
               {layout.cards.map((card) => <CanvasCard key={card.id} card={card} root={root}
                 title={card.branch?.title ?? props.draft.title} active={card.id === props.active} editing={card.id === props.editing}
                 editable={props.editable} dragging={!!dragged} collapsed={props.collapsed.has(card.id)} select={() => props.select(card.id)}
