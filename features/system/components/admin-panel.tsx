@@ -32,7 +32,7 @@ const actions: Record<string, string> = {
   "freelance.save-submission": "Lưu hồ sơ nộp", "freelance.delete-entry": "Xóa mục trong dự án",
 }
 const results = { success: "Thành công", denied: "Bị từ chối", failed: "Thất bại", started: "Bắt đầu" }
-const groups: Record<string, string> = { task: "TASK", freelance: "FREELANCE", extension: "TIỆN ÍCH", personal: "PERSONAL", company: "COMPANY" }
+const groups: Record<string, string> = { task: "TASK", freelance: "FREELANCE", extension: "TIỆN ÍCH", personal: "PERSONAL", company: "THIẾT KẾ" }
 
 function auditGroup(row: AuditRow) {
   const prefix = row.action.includes(".") ? row.action.split(".")[0] : ""
