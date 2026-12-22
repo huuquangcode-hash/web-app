@@ -23,8 +23,9 @@ Mở [http://localhost:3000/login](http://localhost:3000/login) để đăng nh�
 | Tổng quan | `features/overview/` |
 | PERSONAL | `features/personal/` |
 | Nhiệm vụ - TASK | `features/task/` |
-| COMPANY | `features/company/` |
+| THIẾT KẾ | `features/company/` |
 | FREELANCE | `features/freelance/` |
+| Tiện ích - EXTENSION | `features/extension/` |
 | Quản trị hệ thống | `features/system/` |
 
 Mỗi nhóm có `data/` cho cấu hình và dữ liệu, `components/` cho giao diện và `services/` cho logic lấy dữ liệu của trang. Các trang khung hiện lấy tiêu đề và cấu hình từ `data/navigation.ts`. Hồ sơ cá nhân và tài khoản hiển thị thông tin của phiên Firebase đã xác minh.
@@ -44,7 +45,7 @@ Mỗi nhóm có `data/` cho cấu hình và dữ liệu, `components/` cho giao 
 
 Mục **Quản lý tài khoản** ghi nhận trực tuyến từ tín hiệu định kỳ của trang dashboard trong 90 giây gần nhất. Biểu mẫu **Gán hoặc thay thế vai trò** (trước đây ở mục Thành viên không gian làm việc) nằm dưới bảng tài khoản; người quản lý không gian có quyền quản lý thành viên vẫn mở được mục này và chỉ thấy tài khoản trong phạm vi của mình. Đăng xuất xóa tín hiệu của phiên hiện tại. Trình duyệt tự đăng xuất sau 20 phút không có thao tác (chuột, bàn phím, chạm, cuộn), tính chung cho mọi tab, và cảnh báo trước 1 phút. Xóa tài khoản trên giao diện là xóa mềm, giữ UID và dữ liệu để phục hồi. Thành viên đặt mật khẩu qua liên kết tự phục vụ trên trang đăng nhập.
 
-Khi tạo vai trò ở **Phân quyền**, mục **Phạm vi áp dụng** là danh sách checkbox theo nhóm (Tổng quan, PERSONAL, TASK, TIỆN ÍCH, COMPANY, FREELANCE, Quản trị hệ thống) và từng mục con. Ô **FREELANCE → Giá trị của tôi** cho phép vai trò xem phần chia của chủ dự án. Vai trò lưu danh sách `areas` dạng `nhóm/mục` trong `accessRoles`; phạm vi dữ liệu (`scope`) được suy ra từ các nhóm đã chọn. Thanh điều hướng, từng trang và các API tương ứng (`PERSONAL`, `TASK`, `TIỆN ÍCH`, `FREELANCE`, `Quản trị hệ thống`) đều kiểm tra quyền theo danh sách `areas` đã tích. Vai trò cũ không có `areas` giữ nguyên hành vi theo phạm vi. Vai trò quản trị không gian dùng chung được cấu hình qua cờ tường minh trên vai trò (giữ tương thích ngược với vai trò cũ có tên `Admin`). Vai trò chỉ có quyền xem xem dữ liệu dùng chung của Super Admin. Gán vai trò tại **Quản lý tài khoản → Chỉnh sửa** chỉ cần chọn vai trò. Super Admin xóa hoặc ngừng vai trò đang được gán thì hệ thống tự thu hồi vai trò khỏi các tài khoản đó và ghi nhật ký.
+Khi tạo vai trò ở **Phân quyền**, mục **Phạm vi áp dụng** là danh sách checkbox theo nhóm (Tổng quan, PERSONAL, TASK, TIỆN ÍCH, THIẾT KẾ, FREELANCE, Quản trị hệ thống) và từng mục con. Ô **FREELANCE → Giá trị của tôi** cho phép vai trò xem phần chia của chủ dự án. Vai trò lưu danh sách `areas` dạng `nhóm/mục` trong `accessRoles`; phạm vi dữ liệu (`scope`) được suy ra từ các nhóm đã chọn. Thanh điều hướng, từng trang và các API tương ứng (`PERSONAL`, `TASK`, `TIỆN ÍCH`, `FREELANCE`, `Quản trị hệ thống`) đều kiểm tra quyền theo danh sách `areas` đã tích. Vai trò cũ không có `areas` giữ nguyên hành vi theo phạm vi. Vai trò quản trị không gian dùng chung được cấu hình qua cờ tường minh trên vai trò (giữ tương thích ngược với vai trò cũ có tên `Admin`). Vai trò chỉ có quyền xem xem dữ liệu dùng chung của Super Admin. Gán vai trò tại **Quản lý tài khoản → Chỉnh sửa** chỉ cần chọn vai trò. Super Admin xóa hoặc ngừng vai trò đang được gán thì hệ thống tự thu hồi vai trò khỏi các tài khoản đó và ghi nhật ký.
 
 Để dùng nút **Xóa vĩnh viễn**, thêm `firebaseauth.users.delete` vào vai trò IAM của service account. Chỉ Super Admin có thể xóa vĩnh viễn tài khoản đã xóa mềm. Thao tác xóa danh tính đăng nhập Firebase và bỏ quyền truy cập, giữ dữ liệu công việc và nhật ký kiểm toán.
 
@@ -116,6 +117,11 @@ Ghi chú và kết nối Drive được lưu theo UID tại `extensionWorkspaces
 4. Khởi động lại hoặc triển khai lại. Mở **Tiện ích → Quản lý Google Drive → Kết nối tài khoản Google**. Lặp lại thao tác để chọn thêm tài khoản. Dùng **Xem tệp** để duyệt Drive của tôi và nút cập nhật trên từng dòng để lấy lại dung lượng.
 
 Kết nối Drive dùng quyền xem thông tin thư mục và tệp. Khi mở liên kết tệp, Google kiểm tra quyền của phiên Google trong trình duyệt. Nút ngắt kết nối xóa thông tin kết nối khỏi ứng dụng. Có thể thu hồi quyền OAuth của ứng dụng từ trang quản lý tài khoản Google.
+
+## THIẾT KẾ & Biểu đồ dòng tiền FREELANCE
+
+- **THIẾT KẾ (`features/company/`):** Gồm 2 mục **Đường cao tốc - Thông số kỹ thuật** và **Đường cao tốc - Thuyết minh TKKT** (giữ mã phạm vi `company` để tương thích phân quyền). Toàn bộ dữ liệu tra cứu, nội suy siêu cao/Clôtôít tuyến chính & đường nhánh, sơ đồ minh họa mặt bằng/mặt cắt ngang và bảng tiêu chuẩn đều lấy căn cứ trực tiếp từ các tài liệu quy chuẩn, tiêu chuẩn trong thư mục `_input/` (ưu tiên `QCVN 117:2024/BGTVT`, đối chiếu và bổ sung đường nhánh theo `TCVN 5729:2012`).
+- **FREELANCE → Tổng quan (`features/freelance/`):** Bổ sung biểu đồ dòng tiền theo tháng (`AreaChart`) hiển thị dòng tiền **Của cả đội** (màu xanh) và **Của tôi** (màu đỏ) với bộ lọc khoảng thời gian (`Tất cả`, `12/6/3 tháng`) và trạng thái (`Đã nhận` / `Gồm cả dự kiến`).
 
 ## Learn More
 

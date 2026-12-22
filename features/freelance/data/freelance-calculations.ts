@@ -68,3 +68,102 @@ export function portfolioFinance(projects: FreelanceProject[], uid?: string) {
 export function submissionIsOverdue(submission: Submission, today = vietnamDay()) {
   return submission.status === "planned" && submission.due < today
 }
+
+export type CashflowRange = "all" | "12m" | "6m" | "3m"
+export type CashflowMode = "received" | "all"
+export type MonthlyCashflowPoint = {
+  month: string
+  team: number
+  personal: number
+  paymentCount: number
+}
+
+function monthIndex(ym: string) {
+  const [year, month] = ym.split("-").map(Number)
+  return year * 12 + (month - 1)
+}
+
+function monthFromIndex(index: number) {
+  const year = Math.floor(index / 12)
+  const month = (index % 12) + 1
+  return `${year}-${String(month).padStart(2, "0")}`
+}
+
+export function formatMonthShort(ym: string) {
+  const [year, month] = ym.split("-")
+  return year && month ? `${month}/${year}` : ym
+}
+
+export function formatMonthLong(ym: string) {
+  const [year, month] = ym.split("-")
+  return year && month ? `Tháng ${Number(month)}/${year}` : ym
+}
+
+export function formatCompactDong(value: number) {
+  const abs = Math.abs(value)
+  const sign = value < 0 ? "-" : ""
+  if (abs >= 1_000_000_000) return `${sign}${(abs / 1_000_000_000).toLocaleString("vi-VN", { maximumFractionDigits: 1 })} tỷ`
+  if (abs >= 1_000_000) return `${sign}${(abs / 1_000_000).toLocaleString("vi-VN", { maximumFractionDigits: 1 })} tr`
+  if (abs >= 1_000) return `${sign}${(abs / 1_000).toLocaleString("vi-VN", { maximumFractionDigits: 0 })}k`
+  return `${sign}${abs}`
+}
+
+/**
+ * Tổng hợp dòng tiền FREELANCE theo từng tháng (YYYY-MM) cho cả đội và phần cá nhân.
+ * Điền đủ các tháng liên tục trong khoảng lọc để trục thời gian không bị đứt quãng.
+ */
+export function monthlyCashflow(
+  projects: FreelanceProject[],
+  options: { uid?: string; today?: string; range?: CashflowRange; mode?: CashflowMode } = {},
+): MonthlyCashflowPoint[] {
+  const { uid, today = vietnamDay(), range = "all", mode = "received" } = options
+  const buckets = new Map<string, MonthlyCashflowPoint>()
+
+  for (const project of projects) {
+    const share = personalSharePoints(project.partners)
+    const includePersonal = uid === undefined || project.ownerUid === uid
+
+    for (const payment of project.payments) {
+      if (mode === "received" && payment.status !== "received") continue
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(payment.day)) continue
+
+      const amounts = paymentStageAmounts(payment, project.amount, share)
+      const teamAmount = amounts.team ?? 0
+      const personalAmount = includePersonal ? (amounts.personal ?? 0) : 0
+      if (teamAmount <= 0 && personalAmount <= 0) continue
+
+      const month = payment.day.slice(0, 7)
+      const current = buckets.get(month) ?? { month, team: 0, personal: 0, paymentCount: 0 }
+      current.team += teamAmount
+      current.personal += personalAmount
+      current.paymentCount += 1
+      buckets.set(month, current)
+    }
+  }
+
+  if (buckets.size === 0) return []
+
+  const months = [...buckets.keys()].sort()
+  const earliestIdx = monthIndex(months[0])
+  const latestIdx = monthIndex(months[months.length - 1])
+  const todayIdx = monthIndex(today.slice(0, 7))
+
+  let startIdx: number
+  let endIdx: number
+
+  if (range === "all") {
+    startIdx = earliestIdx
+    endIdx = latestIdx
+  } else {
+    const span = range === "3m" ? 3 : range === "6m" ? 6 : 12
+    endIdx = Math.max(latestIdx, todayIdx)
+    startIdx = endIdx - (span - 1)
+  }
+
+  const series: MonthlyCashflowPoint[] = []
+  for (let idx = startIdx; idx <= endIdx; idx++) {
+    const month = monthFromIndex(idx)
+    series.push(buckets.get(month) ?? { month, team: 0, personal: 0, paymentCount: 0 })
+  }
+  return series
+}

@@ -1,12 +1,12 @@
 "use client"
 
-import { BookOpenCheckIcon, GitForkIcon, RouteIcon } from "lucide-react"
+import { BookOpenCheckIcon, BookOpenTextIcon, GitForkIcon, RouteIcon, Table2Icon } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 
-import { ExpresswayMainlinePanel } from "./expressway-mainline-panel"
-import { ExpresswayRampPanel } from "./expressway-ramp-panel"
+import { ExpresswayMainlinePanel, MainlineReferenceTables } from "./expressway-mainline-panel"
+import { ExpresswayRampPanel, RampReferenceTables } from "./expressway-ramp-panel"
 
 export function ExpresswaySpecsWorkspace() {
   return (
@@ -26,14 +26,22 @@ export function ExpresswaySpecsWorkspace() {
       </div>
 
       <Tabs defaultValue="mainline" className="gap-4">
-        <TabsList className="h-9 w-full justify-start sm:w-fit">
-          <TabsTrigger value="mainline" className="px-3">
+        <TabsList className="flex h-auto w-full flex-wrap justify-start gap-1 p-1 sm:w-fit">
+          <TabsTrigger value="mainline" className="px-3 py-1.5">
             <RouteIcon className="size-4" />
             Tuyến chính cao tốc
           </TabsTrigger>
-          <TabsTrigger value="ramp" className="px-3">
+          <TabsTrigger value="ramp" className="px-3 py-1.5">
             <GitForkIcon className="size-4" />
             Đường nhánh nút giao
+          </TabsTrigger>
+          <TabsTrigger value="mainline-standards" className="px-3 py-1.5">
+            <BookOpenTextIcon className="size-4" />
+            Tiêu chuẩn tuyến chính
+          </TabsTrigger>
+          <TabsTrigger value="ramp-standards" className="px-3 py-1.5">
+            <Table2Icon className="size-4" />
+            Tiêu chuẩn đường nhánh
           </TabsTrigger>
         </TabsList>
 
@@ -43,6 +51,14 @@ export function ExpresswaySpecsWorkspace() {
 
         <TabsContent value="ramp">
           <ExpresswayRampPanel />
+        </TabsContent>
+
+        <TabsContent value="mainline-standards">
+          <MainlineReferenceTables />
+        </TabsContent>
+
+        <TabsContent value="ramp-standards">
+          <RampReferenceTables />
         </TabsContent>
       </Tabs>
     </div>

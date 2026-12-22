@@ -40,6 +40,7 @@ import {
   RAMP_ZERO_SLOPE_MIN_RATE,
   type RampAxisTypeId,
 } from "../data/expressway-standards"
+import { RampDiagrams } from "./expressway-diagrams"
 import { NumericInput } from "./numeric-input"
 
 const INITIAL_SLOPE_OPTIONS = [
@@ -453,6 +454,9 @@ export function ExpresswayRampPanel() {
                     </AlertDescription>
                   </Alert>
                 )}
+
+                {/* Hình ảnh minh họa động theo kết quả tra đường nhánh */}
+                <RampDiagrams result={result} />
               </div>
             )}
           </div>
@@ -521,9 +525,6 @@ export function ExpresswayRampPanel() {
           </p>
         </CardContent>
       </Card>
-
-      {/* 3. Toàn bộ bảng tiêu chuẩn gốc đường nhánh (memoized hoàn toàn) */}
-      <RampReferenceTables />
     </div>
   )
 }
@@ -657,7 +658,7 @@ const RampMultiRadiusTable = memo(function RampMultiRadiusTable({
   )
 })
 
-const RampReferenceTables = memo(function RampReferenceTables() {
+export const RampReferenceTables = memo(function RampReferenceTables() {
   const ramp70 = useMemo(() => getRampStandards(70)!, [])
 
   return (

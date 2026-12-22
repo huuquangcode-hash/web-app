@@ -34,6 +34,7 @@ import {
   MAINLINE_STANDARDS,
   type MainlineGrade,
 } from "../data/expressway-standards"
+import { MainlineDiagrams } from "./expressway-diagrams"
 import { NumericInput } from "./numeric-input"
 
 function formatIsc(value: number, decimals = 1) {
@@ -298,6 +299,9 @@ export function ExpresswayMainlinePanel() {
                     </AlertDescription>
                   </Alert>
                 )}
+
+                {/* Hình ảnh minh họa động theo kết quả tra */}
+                <MainlineDiagrams result={result} />
               </div>
             )}
           </div>
@@ -444,9 +448,6 @@ export function ExpresswayMainlinePanel() {
           />
         </CardContent>
       </Card>
-
-      {/* 3. Các bảng tiêu chuẩn gốc tuyến chính (memoized hoàn toàn) */}
-      <MainlineReferenceTables />
     </div>
   )
 }
@@ -566,7 +567,7 @@ const MainlineMultiRadiusTable = memo(function MainlineMultiRadiusTable({
   )
 })
 
-const MainlineReferenceTables = memo(function MainlineReferenceTables() {
+export const MainlineReferenceTables = memo(function MainlineReferenceTables() {
   return (
     <Card>
       <CardHeader className="border-b">

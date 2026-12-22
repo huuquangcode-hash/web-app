@@ -4,6 +4,40 @@ Tài liệu tổng hợp các đợt tối ưu, sửa đổi kỹ thuật và k�
 
 ---
 
+## 2026-12-22 — Nhóm 5: Module THIẾT KẾ (Thông số kỹ thuật đường cao tốc) & Biểu đồ dòng tiền FREELANCE
+
+### Mục tiêu
+Chuyển đổi nhóm `COMPANY` thành nhóm `THIẾT KẾ` phục vụ thiết kế công trình giao thông/HTKT (căn cứ trực tiếp từ hồ sơ quy chuẩn, tiêu chuẩn trong `_input/`), đồng thời bổ sung biểu đồ dòng tiền theo tháng cho trang **FREELANCE → Tổng quan**.
+
+### Thay đổi chính
+1. **Đổi tên & tái cấu trúc nhóm `THIẾT KẾ` (`features/company/`)**
+   - `features/company/data/navigation.ts` & `features/system/components/admin-panel.tsx`: Đổi tên hiển thị nhóm `COMPANY` → `THIẾT KẾ` (giữ mã phạm vi nội bộ `company` để tương thích ngược phân quyền), thay danh sách mục cũ bằng 2 mục: **Đường cao tốc - Thông số kỹ thuật** (`duong-cao-toc-thong-so-ky-thuat`) và **Đường cao tốc - Thuyết minh TKKT** (`duong-cao-toc-thuyet-minh-tkkt`).
+   - `_input/`: Lưu hồ sơ căn cứ thiết kế gốc (`QCVN 117:2024/BGTVT`, `TCVN 5729:2012` bản đầy đủ và 2 file Excel bảng tra/nội suy).
+
+2. **Xây dựng module `Đường cao tốc - Thông số kỹ thuật`**
+   - `features/company/data/expressway-standards.ts`: Chuẩn hóa dữ liệu gốc ưu tiên `QCVN 117:2024/BGTVT` (ghi chú đối chiếu 4 điểm khác biệt với `TCVN 5729:2012`), công thức nội suy tuyến chính (siêu cao bậc nhất theo `1/R` làm tròn `0,5%`, chiều dài Clôtôít theo `R`, kiểm tra `A`, `Kmin`, cảnh báo thoát nước khi `|isc| < 1%` và `< 2%`) và đường nhánh (nội suy bậc nhất theo tốc độ `30–80 km/h` gồm cả `70 km/h` theo chú thích dưới Bảng 17, tính `L_cl`, `L_sc`, `L chọn = max(L_cl, L_sc)`, độ mở rộng Bảng 16, Bảng 15 tại `i = 0%`).
+   - `features/company/components/numeric-input.tsx`: Ô nhập số mượt (loại bỏ spinner tăng/giảm), tự động bôi đen toàn bộ khi chọn ô và gắn thuộc tính hạn chế popup dịch/AI của trình duyệt.
+   - `features/company/components/expressway-diagrams.tsx`: Sơ đồ SVG kỹ thuật động theo kết quả tra cứu:
+     - Mặt bằng đường cong & Clôtôít với mũi tên và nhãn chiều dài cong uốn theo tuyến (`<textPath>`), thể hiện dải mở rộng `ΔB` phía bụng đường cong cho đường nhánh.
+     - Mặt cắt ngang siêu cao nghiêng động, mũi tên độ dốc tách riêng theo phần mặt đường kèm trị số đặt song song phía trên, hiển thị điểm trục xoay đường nhánh và đầy đủ đường kích thước **Tổng mặt đường** & **B nền** (Bảng 1 & Mục 6.14 TCVN 5729:2012).
+   - `features/company/components/expressway-specs-workspace.tsx`, `expressway-mainline-panel.tsx`, `expressway-ramp-panel.tsx`, `company-module.tsx`: Tổ chức 4 tab rõ ràng (**Tuyến chính cao tốc**, **Đường nhánh nút giao**, **Tiêu chuẩn tuyến chính**, **Tiêu chuẩn đường nhánh**), tối ưu `React.memo` + `useDeferredValue` loại bỏ độ trễ khi nhập liệu và ghi chú minh bạch 2 lỗi in gốc của Bảng 13 TCVN 5729:2012.
+
+3. **Bổ sung Biểu đồ dòng tiền theo tháng cho `FREELANCE → Tổng quan`**
+   - `features/freelance/data/freelance-calculations.ts`: Thêm `monthlyCashflow`, `formatMonthShort`, `formatMonthLong`, `formatCompactDong` tổng hợp dòng tiền theo tháng (`YYYY-MM`), điền liên tục các tháng trống và tuân thủ quyền `uid` / `showOwnerShare`.
+   - `features/freelance/components/freelance-cashflow-chart.tsx` & `freelance-projects.tsx`: Biểu đồ `AreaChart` (Recharts + shadcn/ui Chart) hiển thị dòng tiền **Của cả đội** (màu xanh) và **Của tôi** (màu đỏ) theo tháng, kèm bộ lọc khoảng thời gian (`Tất cả`, `12 tháng`, `6 tháng`, `3 tháng`) và trạng thái (`Đã nhận` / `Gồm cả dự kiến`).
+
+4. **Kiểm thử & Tài liệu**
+   - `tests/expressway-standards.test.ts`: 6 test kiểm chứng toàn bộ công thức nội suy tuyến chính, đường nhánh, ưu tiên QCVN 117:2024, cảnh báo thoát nước và nội suy `70 km/h`.
+   - `tests/freelance-calculations.test.ts`: Bổ sung test `monthlyCashflow` và hàm định dạng tháng/tiền tệ rút gọn.
+   - Cập nhật `README.md`, `CLAUDE.md`, `CHANGELOG.md`.
+
+### Kết quả kiểm chứng
+- `npm test`: Pass (**6/6 file, 25/25 test**).
+- `npm run lint`: Pass (0 lỗi, 0 cảnh báo).
+- `npm run build`: Pass (TypeScript strict + Next.js 16 production build thành công).
+
+---
+
 ## 2026-12-22 — Nhóm 4: Kiểm thử tự động (Vitest) & Vệ sinh mã nguồn
 
 ### Mục tiêu

@@ -2,6 +2,10 @@ import { describe, expect, it } from "vitest"
 
 import {
   allocateDong,
+  formatCompactDong,
+  formatMonthLong,
+  formatMonthShort,
+  monthlyCashflow,
   partnerSharePoints,
   paymentAgreement,
   paymentStageAmounts,
@@ -136,5 +140,47 @@ describe("freelance financial calculations", () => {
     expect(submissionIsOverdue(base, "2026-12-21")).toBe(true)
     expect(submissionIsOverdue(base, "2026-12-20")).toBe(false)
     expect(submissionIsOverdue({ ...base, status: "submitted", submitted: "2026-12-20" }, "2026-12-25")).toBe(false)
+  })
+
+  it("aggregates monthly cashflow for team and personal share with continuous months and filters", () => {
+    const mine = makeProject({
+      id: "mine",
+      ownerUid: "owner-1",
+      amount: 100_000_000,
+      partners: [{ id: "p1", name: "A", role: "", share: 30 }],
+      payments: [
+        makePayment({ id: "1", status: "received", day: "2026-09-10", amount: 20_000_000, personalAmount: 14_000_000 }),
+        makePayment({ id: "2", status: "received", day: "2026-11-05", amount: 30_000_000, personalAmount: 21_000_000 }),
+        makePayment({ id: "3", status: "planned", day: "2026-12-15", agreedPercent: 50 }),
+      ],
+    })
+    const other = makeProject({
+      id: "other",
+      ownerUid: "owner-2",
+      amount: 50_000_000,
+      partners: [],
+      payments: [
+        makePayment({ id: "4", status: "received", day: "2026-11-20", amount: 10_000_000, personalAmount: 10_000_000 }),
+      ],
+    })
+
+    // Default received-only, all range: fills missing 2026-10 with zeros and excludes other's personal share for owner-1
+    expect(monthlyCashflow([mine, other], { uid: "owner-1", today: "2026-12-22" })).toEqual([
+      { month: "2026-09", team: 20_000_000, personal: 14_000_000, paymentCount: 1 },
+      { month: "2026-10", team: 0, personal: 0, paymentCount: 0 },
+      { month: "2026-11", team: 40_000_000, personal: 21_000_000, paymentCount: 2 },
+    ])
+
+    // Include planned payments + 3-month window ending 2026-12
+    expect(monthlyCashflow([mine, other], { uid: "owner-1", today: "2026-12-22", range: "3m", mode: "all" })).toEqual([
+      { month: "2026-10", team: 0, personal: 0, paymentCount: 0 },
+      { month: "2026-11", team: 40_000_000, personal: 21_000_000, paymentCount: 2 },
+      { month: "2026-12", team: 50_000_000, personal: 35_000_000, paymentCount: 1 },
+    ])
+
+    expect(formatMonthShort("2026-04")).toBe("04/2026")
+    expect(formatMonthLong("2026-04")).toBe("Tháng 4/2026")
+    expect(formatCompactDong(50_000_000)).toBe("50 tr")
+    expect(formatCompactDong(1_500_000_000)).toBe("1,5 tỷ")
   })
 })

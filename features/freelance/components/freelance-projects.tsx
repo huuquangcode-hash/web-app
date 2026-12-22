@@ -16,6 +16,7 @@ import { formatDay, formatDong, formatShare, paymentAgreement, paymentStageAmoun
 import { disciplines, paymentKinds, paymentStatuses, projectInput, projectStatuses, sourceTypes, submissionStatuses, type FreelanceWorkspace, type ProjectInput, type ProjectView, type Submission } from "../data/freelance-schema"
 import { freelanceDetailHref, type FreelanceView } from "../data/navigation"
 import { DeleteButton, EditorSheet, Metric, NamedItem, StatusBadge } from "./freelance-controls"
+import { FreelanceCashflowChart } from "./freelance-cashflow-chart"
 import type { ExecuteFreelance } from "./freelance-entries"
 import { FreelanceForm, projectFields } from "./freelance-form"
 
@@ -204,6 +205,11 @@ export function FreelanceProjects({ workspace, overview, busy, execute }: {
           <Metric label="Còn lại" personalLabel={personalLabel} personal={formatDong(personal.outstanding)}>{formatDong(team.outstanding)}</Metric>
         </div>
       </section>}
+      {overview && (
+        <section aria-label="Biểu đồ dòng tiền theo thời gian">
+          <FreelanceCashflowChart projects={projects} uid={uid} today={today} showOwnerShare={showOwnerShare} />
+        </section>
+      )}
       <section className="space-y-3" aria-label={overview ? "Dự án thiết kế" : "Tổng hợp dự án thiết kế"}>
         <div className="flex flex-wrap items-center gap-2">
           {overview && <h2 className="font-semibold">Dự án thiết kế</h2>}
