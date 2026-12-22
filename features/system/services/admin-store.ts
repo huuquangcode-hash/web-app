@@ -8,7 +8,7 @@ import { invalidateFirebaseUserCache } from "@/lib/firebase-session"
 
 import { areaKeys, areaScopes } from "../data/areas"
 import { auditScopeKey, can, canOpenArea, hasSystemItem, scopeKeys, type Access, type AccountRow, type AdminCommand, type AdminView, type AuditRow, type Grant, type Role, type Scope, type Settings, type Target } from "../data/access"
-import { accountAccess, auditCollection, isReservedIdentity, isSuperAdminIdentity, logTransaction, onlineWindowMs, presenceCollection, rolesCollection, settingsCollection, superAdminEmail, writeAudit, type AccountAccessDocument } from "./access-store"
+import { accountAccess, auditCollection, getSuperAdminEmail, isReservedIdentity, isSuperAdminIdentity, logTransaction, onlineWindowMs, presenceCollection, rolesCollection, settingsCollection, writeAudit, type AccountAccessDocument } from "./access-store"
 
 export class AdminError extends Error {
   constructor(message: string, public status = 403) {
@@ -121,7 +121,7 @@ async function updateAccount(access: Access, command: Extract<AdminCommand, { ac
   check(can(access, "accounts.manage", system))
   const auth = getAppAdminAuth()
   if (command.action === "create-account") {
-    check(command.email !== superAdminEmail)
+    check(command.email !== getSuperAdminEmail())
     await writeAudit(access.uid, command.action, command.email, system, "started")
     const user = await auth.createUser({ email: command.email, displayName: command.name })
     await writeAudit(access.uid, command.action, user.uid, system, "success", { after: { name: command.name, email: command.email } })

@@ -10,8 +10,12 @@ import { taskRecordFilter } from "@/features/task/data/task-access"
 import { areaKeys, freelancePageAreas, taskApiAreas } from "../data/areas"
 import { auditScopeKey, canOpenAnyArea, canOpenArea, hasSystemItem, can, isSystemAdmin, isSystemReadOnly, type Access, type AuditRow, type Grant, type Role, type Scope, type Settings, type Target } from "../data/access"
 
-export const superAdminEmail = "huuquangcode@gmail.com"
+const defaultSuperAdminEmail = "huuquangcode@gmail.com"
 export const onlineWindowMs = 90_000
+
+export function getSuperAdminEmail() {
+  return process.env.FIREBASE_SUPER_ADMIN_EMAIL?.trim().toLowerCase() || defaultSuperAdminEmail
+}
 export type AccountAccessDocument = {
   grants?: Grant[]; status?: "locked" | "deleted" | null; revoked?: boolean; sessionsAfter?: number
   purge?: { email: string | null }
@@ -28,11 +32,11 @@ export async function getSystemSettings(scope: Scope) {
 }
 
 export function isSuperAdminIdentity(user: { uid: string; email?: string | null; emailVerified?: boolean }) {
-  return user.uid === process.env.FIREBASE_SUPER_ADMIN_UID && user.email?.toLowerCase() === superAdminEmail && user.emailVerified === true
+  return user.uid === process.env.FIREBASE_SUPER_ADMIN_UID && user.email?.toLowerCase() === getSuperAdminEmail() && user.emailVerified === true
 }
 
 export function isReservedIdentity(uid: string, email?: string) {
-  return uid === process.env.FIREBASE_SUPER_ADMIN_UID || email?.toLowerCase() === superAdminEmail
+  return uid === process.env.FIREBASE_SUPER_ADMIN_UID || email?.toLowerCase() === getSuperAdminEmail()
 }
 
 export async function getAccess(user: FirebaseProfile): Promise<Access> {

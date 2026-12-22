@@ -4,7 +4,30 @@ Tài liệu tổng hợp các đợt tối ưu, sửa đổi kỹ thuật và k�
 
 ---
 
-## 2026-12-20 — Nhóm 2: Bảo mật & Phân quyền API
+## 2026-12-22 — Nhóm 3: Kiến trúc dài hạn (Biến cấu hình & Hướng lưu hồ sơ lớn cho COMPANY)
+
+### Mục tiêu
+Loại bỏ các giá trị hardcode Project ID / Email Super Admin để sẵn sàng dựng môi trường Staging/Test độc lập (vẫn tương thích ngược 100% với Vercel Production), và chốt kiến trúc + schema lưu trữ hồ sơ dung lượng lớn cho module `COMPANY` theo Phương án A (Metadata trên Firestore + Liên kết Google Drive).
+
+### Thay đổi chính
+1. **Phần 3A — Tách hardcode sang biến môi trường (fallback an toàn)**
+   - `lib/firestore-admin.ts`: Đọc `FIREBASE_EXPECTED_PROJECT_ID` (mặc định `"web-app-8d1b9"`).
+   - `features/system/services/access-store.ts`, `features/system/services/admin-store.ts`, `features/overview/components/overview-dashboard-page.tsx`: Thêm `getSuperAdminEmail()` đọc `FIREBASE_SUPER_ADMIN_EMAIL` (mặc định `"huuquangcode@gmail.com"`).
+   - `scripts/import-task-sqlite.mjs` & `scripts/verify-super-admin-email.ps1`: Đọc 2 biến env mới thay cho giá trị cố định.
+   - `.env.example` & `README.md`: Bổ sung hướng dẫn khai báo `FIREBASE_EXPECTED_PROJECT_ID` và `FIREBASE_SUPER_ADMIN_EMAIL`.
+
+2. **Phần 3B (Phương án A) — Chuẩn hóa lưu trữ hồ sơ lớn qua Google Drive cho `COMPANY`**
+   - `features/company/data/company-files.ts`: Định nghĩa danh mục hồ sơ HTKT (`companyFileCategories`), hàm nhận diện & tách ID tệp/thư mục Google Drive (`parseGoogleDriveReference`), và Zod schema `companyFileRefInput` (chỉ cho phép `https:`).
+   - `docs/company-storage-architecture.md`: Tài liệu chốt kiến trúc Firestore metadata + Google Drive, cấu trúc collection đề xuất cho `companyProjects`, và cách tái sử dụng kết nối Drive từ module `EXTENSION`.
+
+### Kết quả kiểm chứng & phát hành
+- `npm run lint`: Pass (0 lỗi, 0 cảnh báo).
+- `npm run build`: Pass (TypeScript strict + sinh 72/72 trang thành công).
+- Đã commit & push lên nhánh `main` (11 file: 9 sửa, 2 tạo mới).
+
+---
+
+## 2026-12-20 — Nhóm 2: Bảo mật & Phân quyền API (`0b88d7a`)
 
 ### Mục tiêu
 Đồng bộ kiểm tra phân quyền chi tiết theo mục con (`areas`) xuống tầng API (Defense in Depth), loại bỏ nhận diện vai trò quản trị theo chuỗi tên cứng `"admin"`, và thống nhất bảo vệ CSRF cho endpoint đăng xuất.

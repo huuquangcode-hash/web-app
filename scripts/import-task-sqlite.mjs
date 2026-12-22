@@ -28,8 +28,9 @@ try {
 }
 
 async function importData(workspaceRows, originalTasks) {
+  const expectedProjectId = process.env.FIREBASE_EXPECTED_PROJECT_ID?.trim() || "web-app-8d1b9"
   const projectId = process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID
-  if (projectId !== "web-app-8d1b9") throw new Error("Cần NEXT_PUBLIC_FIREBASE_PROJECT_ID=web-app-8d1b9")
+  if (!projectId || projectId !== expectedProjectId) throw new Error(`Cần NEXT_PUBLIC_FIREBASE_PROJECT_ID=${expectedProjectId}`)
   const rawAccount = process.env.FIREBASE_SERVICE_ACCOUNT_JSON
   const emulator = process.env.FIRESTORE_EMULATOR_HOST
   if (!emulator && !rawAccount && !process.env.GOOGLE_APPLICATION_CREDENTIALS) {

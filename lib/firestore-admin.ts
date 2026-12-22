@@ -7,9 +7,10 @@ import { getAuth } from "firebase-admin/auth"
 export class FirestoreConfigurationError extends Error {}
 
 function getAdminApp() {
+  const expectedProjectId = process.env.FIREBASE_EXPECTED_PROJECT_ID?.trim() || "web-app-8d1b9"
   const projectId = process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID
-  if (projectId !== "web-app-8d1b9") {
-    throw new FirestoreConfigurationError("Máy chủ chưa cấu hình đúng project Firestore web-app-8d1b9.")
+  if (!projectId || projectId !== expectedProjectId) {
+    throw new FirestoreConfigurationError(`Máy chủ chưa cấu hình đúng project Firestore ${expectedProjectId}.`)
   }
 
   const emulator = process.env.FIRESTORE_EMULATOR_HOST

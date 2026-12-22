@@ -1,11 +1,11 @@
-﻿$ErrorActionPreference = 'Stop'
+$ErrorActionPreference = 'Stop'
 
-$email = 'huuquangcode@gmail.com'
-$project = 'web-app-8d1b9'
 $envFile = Join-Path $PSScriptRoot '..\.env.local'
-$configJson = node "--env-file=$envFile" -e "console.log(JSON.stringify({ project: process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID, key: process.env.NEXT_PUBLIC_FIREBASE_API_KEY }))"
+$configJson = node "--env-file=$envFile" -e "console.log(JSON.stringify({ project: process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID, expectedProject: process.env.FIREBASE_EXPECTED_PROJECT_ID || 'web-app-8d1b9', email: process.env.FIREBASE_SUPER_ADMIN_EMAIL || 'huuquangcode@gmail.com', key: process.env.NEXT_PUBLIC_FIREBASE_API_KEY }))"
 if ($LASTEXITCODE -ne 0) { throw 'Không đọc được cấu hình Firebase từ .env.local.' }
 $config = $configJson | ConvertFrom-Json
+$email = $config.email
+$project = $config.expectedProject
 if ($config.project -ne $project -or -not $config.key) { throw "Cần cấu hình Firebase Web của $project trong .env.local." }
 
 $password = Read-Host "Mật khẩu Firebase của $email" -AsSecureString

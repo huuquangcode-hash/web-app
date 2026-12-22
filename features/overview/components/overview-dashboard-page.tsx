@@ -2,7 +2,7 @@ import { canOpenFreelance } from "@/features/freelance/data/freelance-access"
 import { getFreelanceWorkspace } from "@/features/freelance/services/freelance-service"
 import { DashboardModulePage } from "@/features/shared/components/dashboard-module-page"
 import { can, type Access } from "@/features/system/data/access"
-import { superAdminEmail } from "@/features/system/services/access-store"
+import { getSuperAdminEmail } from "@/features/system/services/access-store"
 import { taskRecordFilter } from "@/features/task/data/task-access"
 import { freelanceDetailHref } from "@/features/freelance/data/navigation"
 
@@ -31,7 +31,7 @@ async function loadFreelanceOverview(access: Access): Promise<OverviewFreelance 
 
 export async function OverviewDashboardPage({ access, name, email }: { access: Access; name: string | null; email: string | null }) {
   const canReadFreelance = canOpenFreelance(access)
-  const greetingName = access.superAdmin && email?.toLowerCase() === superAdminEmail ? "Hữu Quang" : name || email?.split("@")[0] || "bạn"
+  const greetingName = access.superAdmin && email?.toLowerCase() === getSuperAdminEmail() ? "Hữu Quang" : name || email?.split("@")[0] || "bạn"
   const freelance = canReadFreelance ? await loadFreelanceOverview(access) : null
 
   return <DashboardModulePage section="Tổng quan" title={`Xin chào, ${greetingName}!`} unframed>
