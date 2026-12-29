@@ -4,6 +4,45 @@ Tài liệu tổng hợp các đợt tối ưu, sửa đổi kỹ thuật và k�
 
 ---
 
+## 2026-12-30 — Nhóm 6: THIẾT KẾ → Khu dân cư - Thuyết minh (giai đoạn 2: trích số liệu bản vẽ, đối chiếu thuyết minh mẫu)
+
+### Thay đổi chính
+1. **Nội dung mẫu theo mục:** nhập Word mẫu lấy cả đoạn văn của từng mục (`outline[].body`, chữ ngoài bảng); nhập lại giữ mã, nguồn và hạng mục của mục trùng cấp + số + tiêu đề. Cột **Trạng thái** của đề cương hiển thị trạng thái đối chiếu thật.
+2. **Agent chuyên biệt theo hạng mục:** `data/drawing-facts.ts`, route `app/api/company/reports/facts` (lô 2 trang ảnh 2400 px), lưu `companyReports/{id}/facts/{drawingId}_{page}`. Giá trị phải nằm nguyên văn trong câu trích; tối đa 80 số liệu/trang; bảng chi tiết chỉ lấy dòng tổng.
+3. **Agent đối chiếu (QA):** `data/section-review.ts`, route `app/api/company/reports/review`. Agent chỉ ghép cặp; máy chủ tự định vị, so giá trị (không làm tròn) và tự sửa số lệch theo bản vẽ (đổi dấu thập phân sang kiểu Việt Nam, giữ mọi chữ số), lưu `companyReports/{id}/reviews/{sectionId}` kèm nguồn trang và câu trích. Lệch ký hiệu/đơn vị không tự sửa; số không có nguồn giữ nguyên, tô đỏ nghiêng. Hoàn tác/áp dụng lại từng thay đổi (`set-review-finding`); nhật ký `company.report.extract-facts`, `company.report.review`.
+4. **Tab Đối chiếu:** `components/report-review-panel.tsx` — trích số liệu theo hạng mục (chọn lại file PDF), xem số liệu đã trích, đối chiếu từng mục hoặc các mục sẵn sàng, xem văn bản sau đối chiếu và bảng thay đổi.
+5. **Dọn dữ liệu liên quan:** xóa bộ bản vẽ thì xóa số liệu của bộ đó; lưu đề cương thì xóa kết quả đối chiếu của mục không còn.
+
+### Kết quả kiểm chứng
+- `npm test`: Pass (**12/12 file, 63/63 test**); `npm run lint`: Pass; `npm run build`: Pass.
+- Chạy thật trên bộ Đập Côi + thuyết minh TĐC Yên Trung (`gemini-3.5-flash-lite`): mục 5.1 San nền khớp cao độ +2,80 và +3,20 (tr. 2); diện tích 23.348,57m2, ô lưới 10x10, K90, K85 đánh dấu chưa có nguồn (bản vẽ không ghi tổng diện tích). Đối chiếu các mục Giao thông chưa chạy xong (đang trích số liệu 56 trang).
+- Chưa kiểm thử giao diện tab Đối chiếu trên trình duyệt và chưa thử với Firestore emulator.
+
+---
+
+## 2026-12-29 — Nhóm 6: THIẾT KẾ → Khu dân cư - Thuyết minh (giai đoạn 1: đề cương, parse bản vẽ, phân đoạn hạng mục)
+
+### Thay đổi chính
+1. **Menu & khung trang:** Thêm mục **Khu dân cư - Thuyết minh** (`khu-dan-cu-thuyet-minh`) dưới **Đường cao tốc - Thuyết minh TKKT** (trang cao tốc vẫn để trống). Trang gồm danh sách hồ sơ riêng của người dùng, thông tin dự án (tên, tỉnh/huyện/xã, ghi chú) và 3 tab **Đề cương**, **Hạng mục**, **Bản vẽ & phân đoạn**.
+2. **Mô hình dữ liệu & API:** `features/company/data/report-schema.ts` (Zod), `report-access.ts`, `services/report-store.ts` (Firestore `companyReports` + subcollection `drawings`, ghi nhật ký kiểm toán `company.report.*`), route `app/api/company/reports` và client `report-client.ts`.
+3. **Chuyển mã tiếng Việt:** `data/vietnamese-encoding.ts` chuyển TCVN3 (kể cả font chữ hoa .VnTimeH) và VNI-Windows sang Unicode NFC; tự nhận diện bảng mã bằng số ký tự lạ và kiểm tra cấu trúc âm tiết; khôi phục chữ “ư” TCVN3 mà pdf.js đọc thành dấu “-”.
+4. **Parse bản vẽ PDF trên trình duyệt:** `services/drawing-pdf.ts` + worker `services/pdf-worker.ts` (`pdfjs-dist`), `data/drawing-text.ts` (nhận diện bảng mã theo font, tóm tắt trang, chữ tiêu đề cỡ lớn), `data/drawing-segmentation.ts` (đề xuất trang phân cách, kế thừa hạng mục, điều chỉnh thủ công từng trang).
+5. **Nhập đề cương từ Word mẫu:** `services/outline-docx.ts` (`mammoth`) + `data/outline-import.ts`.
+6. **Hiệu chỉnh trên bộ bản vẽ thật** (`_input/20261226_BVTC_DAP_COI_FINAL_da_sua_khung_ten.pdf`, 200 trang): loại chữ khung tên lặp lại; trang phân cách theo tỉ lệ cỡ chữ tiêu đề; hạng mục khớp theo từ khóa dài nhất; thêm hạng mục **Đảm bảo giao thông**; so khớp bỏ chữ “ư” cho trang TCVN3 vì pdf.js bỏ ký tự U+00AD. Đề cương Word: nhận diện bảng mã theo từng đoạn, xử lý đánh số La Mã lồng trong mục thập phân.
+7. **Agent router (Gemini):** `services/gemini.ts` (REST `generateContent`, JSON schema, temperature 0, ánh xạ lỗi hạn mức), `data/drawing-vision.ts`, route `app/api/company/reports/vision` (`maxDuration = 60`), `services/vision-client.ts` (lô 3 trang, tự thử lại khi 429), `components/drawing-vision-bar.tsx`, lệnh `save-page-vision`, script `npm run gemini:models`. Biến môi trường mới `GEMINI_API_KEY`, `GEMINI_MODEL`.
+8. **Agent router — phân loại theo tiêu đề** (hiệu chỉnh trên bộ TDP6 Nam Hồng, 108 trang, trang phân cách nhóm theo loại bản vẽ): `data/page-classifier.ts`, route `app/api/company/reports/classify`, lệnh `save-page-router`, nút **Phân loại trang** trên thanh agent router. Tiêu đề riêng của trang được ưu tiên hơn hạng mục của trang phân cách; trang phân cách chỉ nhận hạng mục khi quá nửa các trang sau thuộc hạng mục đó. Thêm hạng mục mặc định **Hào kỹ thuật**. Model mặc định khuyến nghị: `gemini-3.5-flash-lite`; tự chờ và gửi lại khi Gemini báo 429/503.
+9. **Thư viện mới:** `pdfjs-dist`, `mammoth`.
+
+### Kết quả kiểm chứng
+- `npm test`: Pass (**11/11 file, 54/54 test**), gồm 4 file test mới cho chuyển mã, phân đoạn, nhập đề cương và agent router.
+- `npm run lint`: Pass.
+- `npm run build`: Pass.
+- Phân đoạn bộ bản vẽ thật (200 trang), với tiêu đề 8 trang phân cách dạng ảnh nhập tay thay cho kết quả AI, cho đúng 8 đoạn hạng mục. Đề cương Word mẫu nhập được 109 mục, đúng cấp.
+- Gemini (`gemini-3.5-flash-lite`, gói miễn phí): đọc đúng nguyên văn 8/8 tiêu đề trang phân cách dạng ảnh của bộ Đập Cối; phân loại 49 trang theo tiêu đề của bộ TDP6 Nam Hồng (kết quả cần người dùng kiểm tra, xem ghi chú hào kỹ thuật).
+- Chưa kiểm thử với Firestore emulator (máy chưa có Java).
+
+---
+
 ## 2026-12-22 — Nhóm 5: Module THIẾT KẾ (Thông số kỹ thuật đường cao tốc) & Biểu đồ dòng tiền FREELANCE
 
 ### Mục tiêu
