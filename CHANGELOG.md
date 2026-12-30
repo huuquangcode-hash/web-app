@@ -4,6 +4,85 @@ Tài liệu tổng hợp các đợt tối ưu, sửa đổi kỹ thuật và k�
 
 ---
 
+## 2026-12-30 — Nhóm 6: THIẾT KẾ → Khu dân cư - Thuyết minh (hạng mục SL: khối lượng từ Excel)
+
+### Thay đổi chính
+1. **Đọc Excel trên trình duyệt** (`exceljs` 4.4.0, `services/excel-workbook.ts`): chỉ nhận `.xlsx`; ô công thức lấy kết quả Excel đã lưu; ô công thức chưa có kết quả, ô lỗi bị liệt kê là "thiếu giá trị"; ô gộp chỉ lấy ô đầu. File gốc không gửi lên máy chủ.
+2. **Giá trị ô như Excel hiển thị** (`data/excel-quantities.ts`, `displayNumber`): theo định dạng số của chính ô (số chữ số thập phân, %, phần định dạng cho số âm), làm tròn đúng kiểu Excel, không làm tròn thêm; ô định dạng ngày/giờ không dùng.
+3. **Tab Khối lượng (Excel)** (`components/report-quantities-panel.tsx`): chọn sheet, vùng ô (gõ hoặc bấm/Shift+bấm trên lưới xem trước), một hạng mục cho mỗi vùng; xem trước khoản mục, cảnh báo ô thiếu giá trị/định dạng không hỗ trợ; lưu, xem lại, xóa vùng ô. Lưu ở `companyReports/{id}/quantities/{rangeId}` (lệnh `save-quantity-range`, `delete-quantity-range`; GET `app/api/company/reports/quantities`). Máy chủ kiểm tra lại: vùng hợp lệ, khoản mục nằm trong vùng, giá trị là số nằm nguyên văn trong câu trích (cả dòng Excel).
+4. **Đối chiếu hai nguồn** (`resolveFindings`, `reviewSource`): mục KT lấy bản vẽ làm nguồn chính, mục chỉ gắn SL lấy Excel. Agent đối chiếu nhận cả hai nguồn của hạng mục. Số chỉ có ở nguồn phụ không được công nhận (✏️, kèm giá trị tham khảo); bản vẽ và Excel ghi khác nhau thì không tự sửa ("Hai nguồn lệch nhau"). Trạng thái mới "✏️ Chưa có Excel khối lượng" cho mục SL chưa có vùng ô.
+5. **Thêm chốt chặn tự sửa:** giá trị nguồn đã có ở chỗ khác trong cùng mục (cùng ký hiệu/đơn vị) → không tự sửa. Số mũ của đơn vị (m2, m3) không còn bị tính là một số riêng.
+
+### Kết quả kiểm chứng
+- `npm test`: Pass (**13/13 file, 80/80 test**, chạy với `--maxWorkers=1`; chạy song song thỉnh thoảng lỗi khởi động runner của Vitest, không liên quan nội dung test); `npm run lint`: Pass; `npm run build`: Pass.
+- Đọc 2 file Excel mẫu: `KHỐI LƯỢNG TỔNG HỢP!B5:F195` 149 khoản mục, 3 ô thiếu giá trị (E8, E79, E86); `J23:R30` 56 khoản mục (K24 = 160.86, R24 = 1176.50); `TỔNG TUYẾN!B3:L12` 34 khoản mục, thiếu F5–K5 (công thức chưa có kết quả lưu sẵn); `THKL thoat nuoc!A1:H164` 303 khoản mục — dòng 1 là tên bảng nên người dùng phải chọn vùng bắt đầu từ dòng tiêu đề cột.
+- Đối chiếu thật mục 5.2 (bản vẽ Đập Côi + 3 vùng Excel trên, `gemini-3.5-flash-lite`):
+  - Chiều dài T1: thuyết minh 160,86, bản vẽ tr. 21 160,84, Excel K24 160,86 → **không tự sửa**, ghi "Hai nguồn lệch nhau" (trước đây tự sửa theo bản vẽ).
+  - Tổng chiều dài 1.176,50: bản vẽ không ghi, Excel R24 ghi 1.176,50 → vẫn ✏️, kèm giá trị Excel để tham khảo.
+  - T2, T3, T5 (lần 1) và T2–T7 (lần 2) khớp bản vẽ, Excel cùng ghi giá trị đó.
+  - Lần chạy đầu tự sửa sai "bó vỉa mác M250" → 150 (agent ghép với câu bản vẽ "Bê tông M150 đá 2x4" của lớp đệm móng, giá trị đã có ngay trong mục). Đã thêm chốt chặn ở mục 5 và test cho đúng ca này. Lần chạy thứ hai (sau khi thêm chốt chặn): không có lần tự sửa nào; T1 vẫn "Hai nguồn lệch nhau".
+- Mẫu thuyết minh TĐC Yên Trung không có mục gắn SL có nội dung (mục XIII "xem quyển riêng"), nên chưa kiểm chứng thật trường hợp tự sửa theo Excel; mới có test đơn vị.
+- Chưa thử giao diện tab Khối lượng (Excel) trên trình duyệt.
+
+---
+
+## 2026-12-30 — Nhóm 6: THIẾT KẾ → Khu dân cư - Thuyết minh (giai đoạn 2, bổ sung: chặn tự sửa sai khi đối chiếu)
+
+### Thay đổi chính
+1. **Ký hiệu/đơn vị do máy chủ tự đọc** (`numberSignature` trong `data/section-review.ts`): lấy ký hiệu đứng trước (M, K, D…) và đơn vị của cả cụm số (vd. `40x40x5cm` → cm) từ nội dung mẫu và từ câu trích bản vẽ, không dựa vào phần agent cắt ra. Lệch ký hiệu/đơn vị, hoặc chỉ một bên ghi đơn vị mà giá trị khác nhau → không tự sửa.
+2. **Ghép cặp đáng ngờ không tự sửa:** giá trị trong văn cũng có ở số liệu bản vẽ của hạng mục (cùng ký hiệu/đơn vị) thì chỉ đánh dấu cần xem. Kết quả `conflict` có thêm `note` ghi lý do, hiển thị ở tab **Đối chiếu**.
+3. **Ngữ cảnh cho agent đối chiếu:** mỗi số liệu gửi kèm tiêu đề trang bản vẽ (`sheet`); gộp số liệu trùng (cùng tiêu đề trang, giá trị, đơn vị, câu trích) trước khi gửi; `rankFacts` tính cả từ của tiêu đề trang; prompt bỏ qua số trong ký hiệu đối tượng (T1, N3, số hiệu cọc…).
+4. **Agent trích số liệu** (`data/drawing-facts.ts`): prompt yêu cầu đọc hết các dòng chú thích vật liệu/lớp kết cấu. Giá trị phải nằm trong câu trích như một số độc lập (`quotedAsNumber`); ký hiệu một chữ cái bị cắt được lấy lại nguyên văn (`quotedValue`: "6.00" trong "R6.00" → "R6.00").
+
+### Kết quả kiểm chứng
+- `npm test`: Pass (**12/12 file, 68/68 test**, thêm các ca thật bên dưới); `npm run lint`: Pass; `npm run build`: Pass.
+- Trích đủ 61 trang San nền + Giao thông bộ Đập Côi (920 số liệu, gộp trùng còn khoảng 500). Đối chiếu mục 5.2 với thuyết minh TĐC Yên Trung (`gemini-3.5-flash-lite`):
+  - **Trước sửa:** 4 lần tự sửa sai: "K98" → 50 (ghép với "dày 50cm"); "40x40x5cm" → 400, 400, 50 (gạch ghi mm). Một lần chạy sau đó còn sửa sai "dốc 5%" → 2,0 (ghép nhầm với độ dốc ngang mặt đường, trong khi bản vẽ có "5.0%").
+  - **Sau sửa:** 3 lần chạy, không còn lần tự sửa sai nào. Lần tự sửa duy nhất là chiều dài tuyến T1 160,86 → 160,84: bản vẽ tr. 21 ghi `L=160.84m`, lớp chữ tr. 24 ghi cọc cuối `Km: 0+160.84`, nguồn được lưu kèm.
+  - Bề rộng nền/mặt/vỉa hè 9,5m, 5,5m, 2,0m được đánh dấu cần xem vì mặt cắt ngang điển hình ghi 9500, 5500, 2000 (mm).
+- **Hạn chế còn lại:** agent đối chiếu dao động giữa các lần chạy dù số liệu không đổi. Ví dụ chiều dài T2–T7 ghép đủ 6/6 ở 2 lần chạy, 0/6 ở 1 lần (khi đó báo "chưa có nguồn", không sửa sai). Prompt trích mới bắt được "Bó vỉa KT30x15cm", "Bê tông đệm M100" ở tr. 13 (2/2 lần), nhưng số lượng số liệu mỗi trang vẫn dao động.
+
+---
+
+## 2026-12-30 — Nhóm 6: THIẾT KẾ → Khu dân cư - Thuyết minh (giai đoạn 2: trích số liệu bản vẽ, đối chiếu thuyết minh mẫu)
+
+### Thay đổi chính
+1. **Nội dung mẫu theo mục:** nhập Word mẫu lấy cả đoạn văn của từng mục (`outline[].body`, chữ ngoài bảng); nhập lại giữ mã, nguồn và hạng mục của mục trùng cấp + số + tiêu đề. Cột **Trạng thái** của đề cương hiển thị trạng thái đối chiếu thật.
+2. **Agent chuyên biệt theo hạng mục:** `data/drawing-facts.ts`, route `app/api/company/reports/facts` (lô 2 trang ảnh 2400 px), lưu `companyReports/{id}/facts/{drawingId}_{page}`. Giá trị phải nằm nguyên văn trong câu trích; tối đa 80 số liệu/trang; bảng chi tiết chỉ lấy dòng tổng.
+3. **Agent đối chiếu (QA):** `data/section-review.ts`, route `app/api/company/reports/review`. Agent chỉ ghép cặp; máy chủ tự định vị, so giá trị (không làm tròn) và tự sửa số lệch theo bản vẽ (đổi dấu thập phân sang kiểu Việt Nam, giữ mọi chữ số), lưu `companyReports/{id}/reviews/{sectionId}` kèm nguồn trang và câu trích. Lệch ký hiệu/đơn vị không tự sửa; số không có nguồn giữ nguyên, tô đỏ nghiêng. Hoàn tác/áp dụng lại từng thay đổi (`set-review-finding`); nhật ký `company.report.extract-facts`, `company.report.review`.
+4. **Tab Đối chiếu:** `components/report-review-panel.tsx` — trích số liệu theo hạng mục (chọn lại file PDF), xem số liệu đã trích, đối chiếu từng mục hoặc các mục sẵn sàng, xem văn bản sau đối chiếu và bảng thay đổi.
+5. **Dọn dữ liệu liên quan:** xóa bộ bản vẽ thì xóa số liệu của bộ đó; lưu đề cương thì xóa kết quả đối chiếu của mục không còn.
+
+### Kết quả kiểm chứng
+- `npm test`: Pass (**12/12 file, 63/63 test**); `npm run lint`: Pass; `npm run build`: Pass.
+- Chạy thật trên bộ Đập Côi + thuyết minh TĐC Yên Trung (`gemini-3.5-flash-lite`): mục 5.1 San nền khớp cao độ +2,80 và +3,20 (tr. 2); diện tích 23.348,57m2, ô lưới 10x10, K90, K85 đánh dấu chưa có nguồn (bản vẽ không ghi tổng diện tích). Đối chiếu các mục Giao thông chưa chạy xong (đang trích số liệu 56 trang).
+- Chưa kiểm thử giao diện tab Đối chiếu trên trình duyệt và chưa thử với Firestore emulator.
+
+---
+
+## 2026-12-29 — Nhóm 6: THIẾT KẾ → Khu dân cư - Thuyết minh (giai đoạn 1: đề cương, parse bản vẽ, phân đoạn hạng mục)
+
+### Thay đổi chính
+1. **Menu & khung trang:** Thêm mục **Khu dân cư - Thuyết minh** (`khu-dan-cu-thuyet-minh`) dưới **Đường cao tốc - Thuyết minh TKKT** (trang cao tốc vẫn để trống). Trang gồm danh sách hồ sơ riêng của người dùng, thông tin dự án (tên, tỉnh/huyện/xã, ghi chú) và 3 tab **Đề cương**, **Hạng mục**, **Bản vẽ & phân đoạn**.
+2. **Mô hình dữ liệu & API:** `features/company/data/report-schema.ts` (Zod), `report-access.ts`, `services/report-store.ts` (Firestore `companyReports` + subcollection `drawings`, ghi nhật ký kiểm toán `company.report.*`), route `app/api/company/reports` và client `report-client.ts`.
+3. **Chuyển mã tiếng Việt:** `data/vietnamese-encoding.ts` chuyển TCVN3 (kể cả font chữ hoa .VnTimeH) và VNI-Windows sang Unicode NFC; tự nhận diện bảng mã bằng số ký tự lạ và kiểm tra cấu trúc âm tiết; khôi phục chữ “ư” TCVN3 mà pdf.js đọc thành dấu “-”.
+4. **Parse bản vẽ PDF trên trình duyệt:** `services/drawing-pdf.ts` + worker `services/pdf-worker.ts` (`pdfjs-dist`), `data/drawing-text.ts` (nhận diện bảng mã theo font, tóm tắt trang, chữ tiêu đề cỡ lớn), `data/drawing-segmentation.ts` (đề xuất trang phân cách, kế thừa hạng mục, điều chỉnh thủ công từng trang).
+5. **Nhập đề cương từ Word mẫu:** `services/outline-docx.ts` (`mammoth`) + `data/outline-import.ts`.
+6. **Hiệu chỉnh trên bộ bản vẽ thật** (`_input/20261226_BVTC_DAP_COI_FINAL_da_sua_khung_ten.pdf`, 200 trang): loại chữ khung tên lặp lại; trang phân cách theo tỉ lệ cỡ chữ tiêu đề; hạng mục khớp theo từ khóa dài nhất; thêm hạng mục **Đảm bảo giao thông**; so khớp bỏ chữ “ư” cho trang TCVN3 vì pdf.js bỏ ký tự U+00AD. Đề cương Word: nhận diện bảng mã theo từng đoạn, xử lý đánh số La Mã lồng trong mục thập phân.
+7. **Agent router (Gemini):** `services/gemini.ts` (REST `generateContent`, JSON schema, temperature 0, ánh xạ lỗi hạn mức), `data/drawing-vision.ts`, route `app/api/company/reports/vision` (`maxDuration = 60`), `services/vision-client.ts` (lô 3 trang, tự thử lại khi 429), `components/drawing-vision-bar.tsx`, lệnh `save-page-vision`, script `npm run gemini:models`. Biến môi trường mới `GEMINI_API_KEY`, `GEMINI_MODEL`.
+8. **Agent router — phân loại theo tiêu đề** (hiệu chỉnh trên bộ TDP6 Nam Hồng, 108 trang, trang phân cách nhóm theo loại bản vẽ): `data/page-classifier.ts`, route `app/api/company/reports/classify`, lệnh `save-page-router`, nút **Phân loại trang** trên thanh agent router. Tiêu đề riêng của trang được ưu tiên hơn hạng mục của trang phân cách; trang phân cách chỉ nhận hạng mục khi quá nửa các trang sau thuộc hạng mục đó. Thêm hạng mục mặc định **Hào kỹ thuật**. Model mặc định khuyến nghị: `gemini-3.5-flash-lite`; tự chờ và gửi lại khi Gemini báo 429/503.
+9. **Thư viện mới:** `pdfjs-dist`, `mammoth`.
+
+### Kết quả kiểm chứng
+- `npm test`: Pass (**11/11 file, 54/54 test**), gồm 4 file test mới cho chuyển mã, phân đoạn, nhập đề cương và agent router.
+- `npm run lint`: Pass.
+- `npm run build`: Pass.
+- Phân đoạn bộ bản vẽ thật (200 trang), với tiêu đề 8 trang phân cách dạng ảnh nhập tay thay cho kết quả AI, cho đúng 8 đoạn hạng mục. Đề cương Word mẫu nhập được 109 mục, đúng cấp.
+- Gemini (`gemini-3.5-flash-lite`, gói miễn phí): đọc đúng nguyên văn 8/8 tiêu đề trang phân cách dạng ảnh của bộ Đập Cối; phân loại 49 trang theo tiêu đề của bộ TDP6 Nam Hồng (kết quả cần người dùng kiểm tra, xem ghi chú hào kỹ thuật).
+- Chưa kiểm thử với Firestore emulator (máy chưa có Java).
+
+---
+
 ## 2026-12-22 — Nhóm 5: Module THIẾT KẾ (Thông số kỹ thuật đường cao tốc) & Biểu đồ dòng tiền FREELANCE
 
 ### Mục tiêu
