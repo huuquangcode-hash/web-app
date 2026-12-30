@@ -4,6 +4,29 @@ Tài liệu tổng hợp các đợt tối ưu, sửa đổi kỹ thuật và k�
 
 ---
 
+## 2026-12-30 — Nhóm 6: THIẾT KẾ → Khu dân cư - Thuyết minh (giai đoạn 3: thông tin dự án, soạn thảo, xuất Word)
+
+### Quyết định của người dùng
+- Thuyết minh Word mẫu thuộc **dự án khác**: chỉ dùng làm khuôn; agent viết lại từng mục từ nguồn của dự án đang làm.
+- Thông tin dự án lấy từ khung tên bản vẽ và văn bản pháp lý tải lên (PDF scan, đồng ý gửi Gemini gói miễn phí); người dùng xác nhận.
+- Mục PL: agent viết từ văn bản đã tải, căn cứ không có văn bản giữ câu mẫu tô đỏ. Mục CH giữ mẫu; DD tô đỏ (chờ giai đoạn 4).
+- Thể thức Word: Times New Roman 14 pt, giãn dòng 1,5, cách đoạn 6 pt.
+
+### Thay đổi chính
+1. `data/project-info.ts`, route `app/api/company/reports/sources`: agent đọc khung tên và văn bản pháp lý, chỉ giữ thông tin có giá trị nằm nguyên văn trong câu trích; lệnh `save-project`, `delete-legal-doc`, `delete-title-blocks`; tab **Thông tin dự án**.
+2. `data/section-draft.ts`, route `app/api/company/reports/draft`: cách soạn theo nguồn (`draftMode`), agent tổng hợp, kiểm tra từng số và tên riêng phía máy chủ (`buildDraftParagraphs`), lưu `drafts/{sectionId}`.
+3. `components/draft-editor.tsx` (TipTap 3.35.3: đậm, nghiêng, tô đỏ "cần bổ sung"), `data/draft-doc.ts`; tab **Soạn thảo & xuất Word** (`report-draft-panel.tsx`).
+4. `services/report-docx.ts`: xuất .docx trên trình duyệt theo thể thức NĐ30 đã chốt, có trang bìa.
+
+### Kết quả kiểm chứng
+- `npm test`: Pass (**15/15 file, 93/93 test**, `--maxWorkers=1 --pool=threads`); `npm run lint`: Pass; `npm run build`: Pass.
+- Đọc khung tên thật (bộ Đập Côi tr. 6, 21, `gemini-3.5-flash-lite`): khung tên là dải ngang dọc mép dưới, các ô chủ đầu tư và tên công trình **không có nhãn**. Prompt đầu bỏ sót hai ô này và xếp tên bản vẽ vào tên dự án; sau khi mô tả bố cục trong prompt, 2/2 lần đọc đúng chủ đầu tư ("ỦY BAN NHÂN DÂN XÃ YÊN TRUNG"), tên công trình, đơn vị tư vấn, bước thiết kế ("THIẾT KẾ BẢN VẼ THI CÔNG"). Còn sai một ký tự ở mã số dự án ("ĐSBN" đọc thành "DSBN") — người dùng phải xác nhận trước khi dùng.
+- Soạn thật mục 5.2 a) từ số liệu bản vẽ: chiều dài T1 viết 160,84 (đúng bản vẽ tr. 21, mẫu ghi 160,86), T2–T7 đúng bản vẽ; tổng chiều dài bản vẽ không ghi → để "[[chưa có số liệu]]", tô đỏ; bề rộng nền/mặt/vỉa hè giữ nguyên đơn vị bản vẽ (9500mm, 5500mm, 2000mm), không quy đổi.
+- Xuất thử Word từ bản soạn trên, mở bằng Word: trang bìa, quốc hiệu, tiêu đề mục đỏ đậm và dòng "Bổ sung nội dung hạng mục này - Chưa có trong bản vẽ." hiển thị đúng.
+- **Hạn chế:** kiểm tra số phía máy chủ chỉ xác nhận "số này có trong nguồn với cùng ký hiệu/đơn vị", không xác nhận đúng đối tượng (vd. "07 tuyến" được chấp nhận vì nguồn có số 7). Bảng trong Word mẫu chưa được nhập nên chưa được soạn. Chưa thử giao diện hai tab mới trên trình duyệt và chưa thử với văn bản pháp lý scan thật.
+
+---
+
 ## 2026-12-30 — Nhóm 6: THIẾT KẾ → Khu dân cư - Thuyết minh (hạng mục SL: khối lượng từ Excel)
 
 ### Thay đổi chính
