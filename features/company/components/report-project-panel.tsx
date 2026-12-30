@@ -24,7 +24,8 @@ import { AgentProgress, useAgentTask } from "./agent-progress"
 import { ReportPlacePanel } from "./report-place-panel"
 import type { RunReportCommand } from "./report-workspace"
 
-type PendingLegal = { file: File; pageCount: number; pages: string }
+type PendingLegal = { key: string; file: File; pageCount: number; pages: string }
+const fileKey = (file: File) => `${file.name}:${file.size}:${file.lastModified}`
 
 /** Trang mặc định để đọc khung tên: 2 trang đầu không phải trang phân cách. */
 function defaultTitlePages(drawing: ReportDrawing) {
@@ -49,7 +50,7 @@ export function ReportProjectPanel({ detail, canEdit, canDelete, busy, run, onDe
   const { report, drawings, titleBlocks } = detail
   const { progress, runTask, stop } = useAgentTask()
   const [legal, setLegal] = useState<LegalDoc[] | null>(null)
-  const [pendingLegal, setPendingLegal] = useState<PendingLegal | null>(null)
+  const [pendingLegal, setPendingLegal] = useState<PendingLegal[]>([])
   const [drawingFiles, setDrawingFiles] = useState<Map<string, File>>(new Map())
   const [titlePages, setTitlePages] = useState<Map<string, string>>(new Map())
   const [project, setProject] = useState<ProjectInfo>(report.project ?? {})
@@ -81,17 +82,50 @@ export function ReportProjectPanel({ detail, canEdit, canDelete, busy, run, onDe
   const saved = report.project ?? {}
   const dirty = JSON.stringify(project) !== JSON.stringify(saved)
 
+  async function addLegalFiles(files: readonly File[]) {
+    const room = sourceLimits.legalDocs - detail.legalDocs.length - pendingLegal.length
+    const fresh = files.filter((file) => !pendingLegal.some((item) => item.key === fileKey(file)))
+    if (fresh.length > room) toast.warning(`Mỗi hồ sơ lưu tối đa ${sourceLimits.legalDocs} văn bản: chỉ thêm ${Math.max(room, 0)} file đầu.`)
+    const added: PendingLegal[] = []
+    for (const file of fresh.slice(0, Math.max(room, 0))) {
+      try {
+        const pageCount = await pdfPageCount(file)
+        added.push({ key: fileKey(file), file, pageCount, pages: `1-${Math.min(pageCount, sourceLimits.legalPages)}` })
+      } catch {
+        toast.error(`Không mở được file PDF “${file.name}”.`)
+      }
+    }
+    if (added.length) setPendingLegal((current) => [...current, ...added])
+  }
+
+  /** Đọc lần lượt các văn bản đã chọn; văn bản đọc xong được bỏ khỏi danh sách chờ, văn bản lỗi giữ lại để đọc lại. */
   async function readLegal() {
-    if (!pendingLegal) return
-    const pages = parsePageList(pendingLegal.pages, pendingLegal.pageCount)
-    if (!pages) return toast.error(`Danh sách trang không hợp lệ (1–${pendingLegal.pageCount}, vd. "1-3, 5").`)
-    if (pages.length > sourceLimits.legalPages) return toast.error(`Mỗi văn bản đọc tối đa ${sourceLimits.legalPages} trang.`)
-    const { file } = pendingLegal
-    const done = await runTask(`Đọc văn bản “${file.name}”`, pages.length, async (signal, report) => {
-      const result = await readLegalDocument(file, detail.report.id, pages, report, signal)
-      if (result) onDetail(result)
+    const jobs: { item: PendingLegal; pages: number[] }[] = []
+    for (const item of pendingLegal) {
+      const pages = parsePageList(item.pages, item.pageCount)
+      if (!pages) return toast.error(`“${item.file.name}”: danh sách trang không hợp lệ (1–${item.pageCount}, vd. "1-3, 5").`)
+      if (pages.length > sourceLimits.legalPages) return toast.error(`“${item.file.name}”: mỗi văn bản đọc tối đa ${sourceLimits.legalPages} trang.`)
+      jobs.push({ item, pages })
+    }
+    const total = jobs.reduce((sum, { pages }) => sum + pages.length, 0)
+    const finished = new Set<string>()
+    await runTask(`Đọc ${jobs.length} văn bản pháp lý`, total, async (signal, report) => {
+      let offset = 0
+      for (const { item, pages } of jobs) {
+        try {
+          const result = await readLegalDocument(item.file, detail.report.id, pages,
+            ({ done, waiting }) => report({ done: offset + done, total, waiting }), signal)
+          if (result) onDetail(result)
+          finished.add(item.key)
+        } catch (error) {
+          if (error instanceof DOMException && error.name === "AbortError") throw error
+          toast.error(`“${item.file.name}”: ${error instanceof Error ? error.message : "không đọc được."}`)
+        }
+        offset += pages.length
+        report({ done: offset, total })
+      }
     })
-    if (done) setPendingLegal(null)
+    if (finished.size) setPendingLegal((current) => current.filter(({ key }) => !finished.has(key)))
     await refreshSources()
   }
 
@@ -117,16 +151,10 @@ export function ReportProjectPanel({ detail, canEdit, canDelete, busy, run, onDe
 
   return (
     <div className="space-y-4">
-      <input ref={legalPicker} type="file" accept=".pdf,application/pdf" className="hidden" onChange={async (event) => {
-        const file = event.target.files?.[0]
+      <input ref={legalPicker} type="file" accept=".pdf,application/pdf" multiple className="hidden" onChange={(event) => {
+        const files = [...(event.target.files ?? [])]
         event.target.value = ""
-        if (!file) return
-        try {
-          const pageCount = await pdfPageCount(file)
-          setPendingLegal({ file, pageCount, pages: `1-${Math.min(pageCount, sourceLimits.legalPages)}` })
-        } catch {
-          toast.error("Không mở được file PDF.")
-        }
+        if (files.length) void addLegalFiles(files)
       }} />
       <input ref={drawingPicker} type="file" accept=".pdf,application/pdf" className="hidden" onChange={(event) => {
         const file = event.target.files?.[0]
@@ -151,21 +179,38 @@ export function ReportProjectPanel({ detail, canEdit, canDelete, busy, run, onDe
               miễn phí để chép nguyên văn số hiệu, ngày, cơ quan ban hành, trích yếu và thông tin dự án; file gốc không được lưu.
             </p>
           </div>
-          {canEdit && !pendingLegal && (
+          {canEdit && (
             <Button size="sm" variant="outline" disabled={working} onClick={() => legalPicker.current?.click()}>
-              <FileScanIcon /> Tải văn bản (PDF)
+              <FileScanIcon /> Chọn văn bản (PDF, chọn được nhiều file)
             </Button>
           )}
         </div>
-        {pendingLegal && (
-          <div className="flex flex-wrap items-center gap-2 rounded-md border border-dashed p-2 text-sm">
-            <FileTextIcon className="size-4 text-muted-foreground" />
-            <span className="font-medium">{pendingLegal.file.name}</span>
-            <span className="text-xs text-muted-foreground">{pendingLegal.pageCount} trang · đọc trang</span>
-            <Input className="h-7 w-32" value={pendingLegal.pages} aria-label="Trang cần đọc"
-              onChange={(event) => setPendingLegal({ ...pendingLegal, pages: event.target.value })} />
-            <Button size="sm" disabled={working} onClick={() => void readLegal()}><ScanTextIcon /> Đọc văn bản</Button>
-            <Button size="sm" variant="ghost" disabled={working} onClick={() => setPendingLegal(null)}>Hủy</Button>
+        {pendingLegal.length > 0 && (
+          <div className="space-y-2 rounded-md border border-dashed p-2 text-sm">
+            <ul className="space-y-1.5">
+              {pendingLegal.map((item) => (
+                <li key={item.key} className="flex flex-wrap items-center gap-2">
+                  <FileTextIcon className="size-4 text-muted-foreground" />
+                  <span className="min-w-0 max-w-md truncate font-medium" title={item.file.name}>{item.file.name}</span>
+                  <span className="text-xs text-muted-foreground">{item.pageCount} trang · đọc trang</span>
+                  <Input className="h-7 w-32" value={item.pages} aria-label={`Trang cần đọc của ${item.file.name}`} disabled={working}
+                    onChange={(event) => setPendingLegal((current) => current.map((entry) => entry.key === item.key ? { ...entry, pages: event.target.value } : entry))} />
+                  <Button size="xs" variant="ghost" disabled={working} aria-label={`Bỏ ${item.file.name}`}
+                    onClick={() => setPendingLegal((current) => current.filter(({ key }) => key !== item.key))}>
+                    <Trash2Icon />
+                  </Button>
+                </li>
+              ))}
+            </ul>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button size="sm" disabled={working} onClick={() => void readLegal()}>
+                <ScanTextIcon /> Đọc {pendingLegal.length} văn bản
+              </Button>
+              <Button size="sm" variant="ghost" disabled={working} onClick={() => setPendingLegal([])}>Bỏ tất cả</Button>
+              <span className="text-xs text-muted-foreground">
+                Đọc lần lượt từng văn bản; văn bản lỗi được giữ lại để đọc lại. Gemini gói miễn phí giới hạn lượt gọi mỗi phút, nhiều văn bản có thể phải chờ.
+              </span>
+            </div>
           </div>
         )}
         {detail.legalDocs.length === 0 ? (

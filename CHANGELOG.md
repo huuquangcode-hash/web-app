@@ -4,6 +4,16 @@ Tài liệu tổng hợp các đợt tối ưu, sửa đổi kỹ thuật và k�
 
 ---
 
+## 2026-12-30 — Nhóm 6: THIẾT KẾ → Khu dân cư - Thuyết minh (văn bản pháp lý: chọn nhiều file)
+
+### Thay đổi chính
+- Tab **Thông tin dự án**, mục 1: nút chọn văn bản pháp lý nhận **nhiều file PDF một lần** (theo yêu cầu người dùng: hồ sơ pháp lý gồm nhiều quyết định, văn bản). Mỗi file có ô chọn trang riêng, bỏ được từng file; bấm "Đọc N văn bản" để đọc lần lượt với một thanh tiến độ chung. File đọc lỗi được báo riêng và giữ lại trong danh sách chờ; file trùng (cùng tên, dung lượng, ngày sửa) không thêm lần hai; không vượt giới hạn 30 văn bản/hồ sơ.
+
+### Kết quả kiểm chứng
+- `npm test`, `npm run lint`, `npm run build`: Pass. Chưa thử trên trình duyệt với văn bản scan thật.
+
+---
+
 ## 2026-12-30 — Nhóm 6: THIẾT KẾ → Khu dân cư - Thuyết minh (giai đoạn 4: địa danh – điều kiện tự nhiên)
 
 ### Kiểm tra trước
