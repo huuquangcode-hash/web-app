@@ -1,6 +1,9 @@
 "use client"
 
-import { FileSpreadsheetIcon, FileStackIcon, FilePlus2Icon, ListChecksIcon, ListTreeIcon, MapPinIcon, PencilIcon, ShapesIcon, Trash2Icon } from "lucide-react"
+import {
+  BookTextIcon, FilePenLineIcon, FileSpreadsheetIcon, FileStackIcon, FilePlus2Icon, ListChecksIcon, ListTreeIcon, MapPinIcon, PencilIcon, ShapesIcon,
+  Trash2Icon,
+} from "lucide-react"
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { toast } from "sonner"
 
@@ -17,9 +20,11 @@ import { pagesByCategory, quantitiesByCategory, sectionStatuses } from "../data/
 import type { ReportCommand, ReportDetail, ReportList, ReportLocation } from "../data/report-schema"
 import { loadReport, loadReports, sendReportCommand } from "../services/report-client"
 import { ReportCategoriesPanel } from "./report-categories-panel"
+import { ReportDraftPanel } from "./report-draft-panel"
 import { ReportDrawingsPanel } from "./report-drawings-panel"
 import { emptyReportInfo, ReportInfoForm } from "./report-info-form"
 import { ReportOutlinePanel } from "./report-outline-panel"
+import { ReportProjectPanel } from "./report-project-panel"
 import { ReportQuantitiesPanel } from "./report-quantities-panel"
 import { ReportReviewPanel } from "./report-review-panel"
 
@@ -207,12 +212,18 @@ export function ReportWorkspace() {
 
             <Tabs defaultValue="outline" className="gap-4">
               <TabsList className="flex h-auto w-full flex-wrap justify-start gap-1 p-1 sm:w-fit">
+                <TabsTrigger value="project" className="px-3 py-1.5"><BookTextIcon className="size-4" /> Thông tin dự án</TabsTrigger>
                 <TabsTrigger value="outline" className="px-3 py-1.5"><ListTreeIcon className="size-4" /> Đề cương</TabsTrigger>
                 <TabsTrigger value="categories" className="px-3 py-1.5"><ShapesIcon className="size-4" /> Hạng mục</TabsTrigger>
                 <TabsTrigger value="drawings" className="px-3 py-1.5"><FileStackIcon className="size-4" /> Bản vẽ &amp; phân đoạn</TabsTrigger>
                 <TabsTrigger value="quantities" className="px-3 py-1.5"><FileSpreadsheetIcon className="size-4" /> Khối lượng (Excel)</TabsTrigger>
                 <TabsTrigger value="review" className="px-3 py-1.5"><ListChecksIcon className="size-4" /> Đối chiếu</TabsTrigger>
+                <TabsTrigger value="draft" className="px-3 py-1.5"><FilePenLineIcon className="size-4" /> Soạn thảo &amp; xuất Word</TabsTrigger>
               </TabsList>
+              <TabsContent value="project">
+                <ReportProjectPanel key={`${report.id}:${contentKey(report.project ?? {})}`} detail={detail} canEdit={canEdit}
+                  canDelete={detail.canDelete} busy={busy} run={run} onDetail={setDetail} />
+              </TabsContent>
               <TabsContent value="outline">
                 <ReportOutlinePanel key={`${report.id}:${contentKey([report.outline, report.categories])}`} report={report} statuses={statuses} canEdit={canEdit} busy={busy} run={run} />
               </TabsContent>
@@ -228,6 +239,9 @@ export function ReportWorkspace() {
               </TabsContent>
               <TabsContent value="review">
                 <ReportReviewPanel key={report.id} detail={detail} canEdit={canEdit} busy={busy} run={run} onDetail={setDetail} onReload={reload} />
+              </TabsContent>
+              <TabsContent value="draft">
+                <ReportDraftPanel key={`${report.id}:${contentKey(report.outline.map(({ id }) => id))}`} detail={detail} canEdit={canEdit} />
               </TabsContent>
             </Tabs>
           </>

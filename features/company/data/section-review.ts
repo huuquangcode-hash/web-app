@@ -20,7 +20,7 @@ export function valueCores(text: string) {
   return numberCores(text).filter(({ core, index }) => !(/^[23]$/.test(core) && /m$/i.test(text.slice(0, index))))
 }
 
-type ParsedNumber = { int: string; frac: string }
+export type ParsedNumber = { int: string; frac: string }
 
 const stripZeros = (digits: string) => digits.replace(/^0+(?=\d)/, "")
 
@@ -73,7 +73,7 @@ export function textHash(text: string) {
 }
 
 /** Ký tự thuộc một "cụm số" viết liền: chữ, số, dấu thập phân, phân số, phần trăm, số mũ (vd. "K98", "40x40x5cm", "1/1,5"). */
-const tokenChar = /[\p{L}\p{N}.,/%²³]/u
+export const tokenChar = /[\p{L}\p{N}.,/%²³]/u
 /** Dấu nối các số của một cụm kích thước/tỷ lệ: "30x15x100cm", "1/1,5". */
 const groupSeparator = /(?<=\d)[xX×*/](?=\d)/
 
@@ -325,7 +325,7 @@ export function resolveFindings(
   return findings.sort((a, b) => a.start - b.start)
 }
 
-type SignedNumber = { number: ParsedNumber; prefix: string; suffix: string }
+export type SignedNumber = { number: ParsedNumber; prefix: string; suffix: string }
 
 /**
  * Số trong `drawingValue` (đúng một số, chép từ value hoặc quote của fact) kèm ký hiệu/đơn vị đọc trong câu trích;
@@ -346,7 +346,7 @@ function drawingNumber(fact: ReviewFact, drawingValue: string): SignedNumber | n
 }
 
 /** Ký hiệu phải trùng; đơn vị trùng, khác nhau, hoặc chỉ một bên có (vd. "32 vị trí" với "32"). */
-function compatible(a: SignedNumber, b: SignedNumber): "same" | "one-sided" | "different" {
+export function compatible(a: SignedNumber, b: SignedNumber): "same" | "one-sided" | "different" {
   if (a.prefix !== b.prefix) return "different"
   if (a.suffix === b.suffix) return "same"
   return a.suffix && b.suffix ? "different" : "one-sided"

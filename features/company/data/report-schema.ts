@@ -1,5 +1,7 @@
 import { z } from "zod"
 
+import { projectInfoInput, type LegalDocSummary, type ProjectInfo, type TitleBlockReading } from "./project-info"
+
 /** Loại nguồn dữ liệu của một mục đề cương thuyết minh. */
 export const reportSourceKinds = {
   PL: "Pháp lý",
@@ -193,6 +195,10 @@ export const reportCommand = z.discriminatedUnion("action", [
   }),
   z.object({ action: z.literal("save-quantity-range"), reportId: id, quantity: quantityRangeInput }),
   z.object({ action: z.literal("delete-quantity-range"), reportId: id, rangeId: id }),
+  /** Thông tin dự án đã xác nhận (trang bìa, phần khái quát); giá trị từ khung tên/văn bản phải khớp kết quả agent đã đọc. */
+  z.object({ action: z.literal("save-project"), reportId: id, project: projectInfoInput }),
+  z.object({ action: z.literal("delete-legal-doc"), reportId: id, docId: id }),
+  z.object({ action: z.literal("delete-title-blocks"), reportId: id, drawingId: id }),
   z.object({
     action: z.literal("save-page-router"), reportId: id, drawingId: id,
     results: z.array(z.object({ page: z.number().int().min(1).max(reportLimits.pages), router: drawingPageInput.shape.router.unwrap() }))
@@ -224,6 +230,8 @@ export type Report = ReportInfo & {
   ownerUid: string
   outline: ReportSection[]
   categories: ReportCategory[]
+  /** Thông tin dự án đang làm (không lấy từ thuyết minh mẫu). */
+  project?: ProjectInfo
   createdAt: string
   updatedAt: string
 }
@@ -286,4 +294,8 @@ export type ReportDetail = ReportPermissions & {
   reviews: SectionReview[]
   /** Vùng ô Excel khối lượng (nguồn SL), không kèm số liệu. */
   quantities: QuantityRangeSummary[]
+  /** Văn bản pháp lý đã đọc (nguồn PL), không kèm nội dung từng trang. */
+  legalDocs: LegalDocSummary[]
+  /** Khung tên các trang bản vẽ đã đọc. */
+  titleBlocks: TitleBlockReading[]
 }
