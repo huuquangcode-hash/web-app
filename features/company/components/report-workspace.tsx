@@ -1,6 +1,6 @@
 "use client"
 
-import { FileStackIcon, FilePlus2Icon, ListChecksIcon, ListTreeIcon, MapPinIcon, PencilIcon, ShapesIcon, Trash2Icon } from "lucide-react"
+import { FileSpreadsheetIcon, FileStackIcon, FilePlus2Icon, ListChecksIcon, ListTreeIcon, MapPinIcon, PencilIcon, ShapesIcon, Trash2Icon } from "lucide-react"
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { toast } from "sonner"
 
@@ -13,13 +13,14 @@ import { Button } from "@/components/ui/button"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { cn } from "@/lib/utils"
 
-import { pagesByCategory, sectionStatuses } from "../data/report-progress"
+import { pagesByCategory, quantitiesByCategory, sectionStatuses } from "../data/report-progress"
 import type { ReportCommand, ReportDetail, ReportList, ReportLocation } from "../data/report-schema"
 import { loadReport, loadReports, sendReportCommand } from "../services/report-client"
 import { ReportCategoriesPanel } from "./report-categories-panel"
 import { ReportDrawingsPanel } from "./report-drawings-panel"
 import { emptyReportInfo, ReportInfoForm } from "./report-info-form"
 import { ReportOutlinePanel } from "./report-outline-panel"
+import { ReportQuantitiesPanel } from "./report-quantities-panel"
 import { ReportReviewPanel } from "./report-review-panel"
 
 export type RunReportCommand = (command: ReportCommand, success?: string) => Promise<boolean>
@@ -97,7 +98,8 @@ export function ReportWorkspace() {
   }, [selectedId, refreshList])
 
   const statuses = useMemo(() => detail
-    ? sectionStatuses(detail.report.outline, detail.reviews, pagesByCategory(detail.drawings, detail.report.categories))
+    ? sectionStatuses(detail.report.outline, detail.reviews, pagesByCategory(detail.drawings, detail.report.categories),
+      quantitiesByCategory(detail.quantities))
     : new Map(), [detail])
 
   if (loadError) return <p className="rounded-lg border bg-card p-4 text-sm text-destructive">{loadError}</p>
@@ -208,6 +210,7 @@ export function ReportWorkspace() {
                 <TabsTrigger value="outline" className="px-3 py-1.5"><ListTreeIcon className="size-4" /> Đề cương</TabsTrigger>
                 <TabsTrigger value="categories" className="px-3 py-1.5"><ShapesIcon className="size-4" /> Hạng mục</TabsTrigger>
                 <TabsTrigger value="drawings" className="px-3 py-1.5"><FileStackIcon className="size-4" /> Bản vẽ &amp; phân đoạn</TabsTrigger>
+                <TabsTrigger value="quantities" className="px-3 py-1.5"><FileSpreadsheetIcon className="size-4" /> Khối lượng (Excel)</TabsTrigger>
                 <TabsTrigger value="review" className="px-3 py-1.5"><ListChecksIcon className="size-4" /> Đối chiếu</TabsTrigger>
               </TabsList>
               <TabsContent value="outline">
@@ -219,6 +222,9 @@ export function ReportWorkspace() {
               <TabsContent value="drawings">
                 <ReportDrawingsPanel report={report} drawings={detail.drawings} canEdit={canEdit}
                   canDelete={detail.canDelete} busy={busy} run={run} />
+              </TabsContent>
+              <TabsContent value="quantities">
+                <ReportQuantitiesPanel key={report.id} detail={detail} canEdit={canEdit} canDelete={detail.canDelete} busy={busy} run={run} />
               </TabsContent>
               <TabsContent value="review">
                 <ReportReviewPanel key={report.id} detail={detail} canEdit={canEdit} busy={busy} run={run} onDetail={setDetail} onReload={reload} />

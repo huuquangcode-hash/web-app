@@ -11,6 +11,8 @@ export const maxDuration = 60
 
 /** Số liệu tối đa gửi cho agent trong một lần đối chiếu (giữ yêu cầu trong giới hạn thời gian). */
 const maxFacts = 1200
+/** Số liệu Excel khối lượng tối đa gửi kèm (xếp ưu tiên giống số liệu bản vẽ). */
+const maxQuantities = 600
 const reviewRequest = z.object({
   reportId: z.string().regex(/^[a-zA-Z0-9_-]{1,64}$/),
   sectionId: z.string().regex(/^[a-zA-Z0-9_-]{1,64}$/),
@@ -21,8 +23,8 @@ function json(data: unknown, status = 200) {
 }
 
 /**
- * Agent đối chiếu (QA) một mục: so số liệu trong nội dung mẫu với số liệu bản vẽ của hạng mục; số lệch được tự sửa
- * theo bản vẽ và ghi nhật ký (người dùng hoàn tác được từng thay đổi).
+ * Agent đối chiếu (QA) một mục: so số liệu trong nội dung mẫu với số liệu bản vẽ và Excel khối lượng của hạng mục; số lệch
+ * được tự sửa theo nguồn chính và ghi nhật ký (người dùng hoàn tác được từng thay đổi).
  */
 export async function POST(request: NextRequest) {
   try {
@@ -35,24 +37,26 @@ export async function POST(request: NextRequest) {
     const { reportId, sectionId } = parsed.data
 
     const context = await loadReviewContext(access, reportId, sectionId)
-    if (!context.facts.length) {
+    if (context.primary === "KT" && !context.facts.length) {
       return json({ error: `Chưa có số liệu bản vẽ của hạng mục “${context.categoryName}”. Hãy chạy agent trích số liệu trước.` }, 409)
     }
     const body = context.section.body ?? ""
+    const section = { title: context.section.title, body }
     const distinct = dedupeFacts(context.facts)
-    const facts = rankFacts({ title: context.section.title, body }, distinct, maxFacts)
+    const facts = rankFacts(section, distinct, maxFacts)
+    const quantities = rankFacts(section, context.quantities, maxQuantities)
     const { result, model } = await generateJson<unknown>({
       system: reviewSystemPrompt,
-      parts: [{ text: reviewPrompt({ title: context.section.title, body }, facts) }],
+      parts: [{ text: reviewPrompt(section, facts, quantities) }],
       schema: reviewSchema,
     })
-    const findings = resolveFindings(result, body, facts)
+    const findings = resolveFindings(result, body, facts, { quantities, primary: context.primary })
     await saveReview(user, context.ref, {
-      sectionId, bodyHash: textHash(body), findings, factCount: facts.length, model, reviewedAt: new Date().toISOString(),
+      sectionId, bodyHash: textHash(body), findings, factCount: facts.length + quantities.length, model, reviewedAt: new Date().toISOString(),
     })
     return json({
       detail: await getReport(access, reportId),
-      truncated: distinct.length > maxFacts,
+      truncated: distinct.length > maxFacts || context.quantities.length > maxQuantities,
       unreadPages: context.pageCount - context.readPages,
     })
   } catch (error) {

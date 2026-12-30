@@ -124,6 +124,46 @@ export const drawingInput = z.object({
   pages: z.array(drawingPageInput).max(reportLimits.pages),
 })
 
+/** Một số liệu thiết kế trên bản vẽ, chép nguyên văn (agent chuyên biệt theo hạng mục). */
+export const drawingFact = z.object({
+  name: z.string().trim().min(1).max(200),
+  value: z.string().trim().min(1).max(60),
+  unit: z.string().trim().max(20),
+  quote: z.string().trim().min(1).max(300),
+})
+export type DrawingFact = z.infer<typeof drawingFact>
+
+/** Nguồn SL: vùng ô Excel khối lượng (xem `excel-quantities.ts`). */
+export const quantityLimits = {
+  /** Số vùng ô mỗi hồ sơ. */
+  ranges: 60,
+  /** Số ô tối đa của một vùng (giữ việc xử lý trên trình duyệt nhẹ). */
+  rangeCells: 60_000,
+  /** Số liệu mỗi vùng (giới hạn 1 MB của một document Firestore). */
+  items: 1500,
+  /** Số địa chỉ ô thiếu giá trị được lưu để hiển thị. */
+  missingCells: 300,
+} as const
+
+export const quantityItem = drawingFact.extend({ cell: z.string().regex(/^[A-Z]{1,3}\d{1,7}$/) })
+/** Một số liệu khối lượng: giá trị như Excel hiển thị, chép kèm cả dòng chứa nó (quote) và địa chỉ ô. */
+export type QuantityItem = DrawingFact & { cell: string }
+
+/** Lệnh lưu một vùng ô (máy chủ kiểm tra lại: ô nằm trong vùng, giá trị nằm trong câu trích như một số độc lập). */
+export const quantityRangeInput = z.object({
+  fileName: z.string().trim().min(1).max(255),
+  sheet: z.string().trim().min(1).max(100),
+  range: z.string().regex(/^[A-Z]{1,3}\d{1,7}:[A-Z]{1,3}\d{1,7}$/, "Vùng ô không hợp lệ."),
+  categoryId: id,
+  items: z.array(quantityItem).max(quantityLimits.items, `Mỗi vùng tối đa ${quantityLimits.items} số liệu.`),
+  missingCells: z.array(z.string().regex(/^[A-Z]{1,3}\d{1,7}$/)).max(quantityLimits.missingCells),
+  missingCount: z.number().int().min(0).max(quantityLimits.rangeCells),
+})
+export type QuantityRangeInput = z.infer<typeof quantityRangeInput>
+
+export type QuantityRange = QuantityRangeInput & { id: string; savedAt: string }
+export type QuantityRangeSummary = Omit<QuantityRange, "items"> & { count: number }
+
 const overrides = z.array(drawingOverrideInput).max(reportLimits.overrides)
   .refine((items) => new Set(items.map(({ page }) => page)).size === items.length, "Mỗi trang chỉ có một điều chỉnh.")
 
@@ -151,6 +191,8 @@ export const reportCommand = z.discriminatedUnion("action", [
     action: z.literal("set-review-finding"), reportId: id, sectionId: id,
     findingId: z.string().regex(/^r\d{1,4}$/), applied: z.boolean(),
   }),
+  z.object({ action: z.literal("save-quantity-range"), reportId: id, quantity: quantityRangeInput }),
+  z.object({ action: z.literal("delete-quantity-range"), reportId: id, rangeId: id }),
   z.object({
     action: z.literal("save-page-router"), reportId: id, drawingId: id,
     results: z.array(z.object({ page: z.number().int().min(1).max(reportLimits.pages), router: drawingPageInput.shape.router.unwrap() }))
@@ -193,14 +235,6 @@ export type ReportSummary = Pick<Report, "id" | "kind" | "name" | "location" | "
 
 export type ReportPermissions = { canCreate: boolean; canUpdate: boolean; canDelete: boolean }
 export type ReportList = ReportPermissions & { reports: ReportSummary[] }
-/** Một số liệu thiết kế trên bản vẽ, chép nguyên văn (agent chuyên biệt theo hạng mục). */
-export const drawingFact = z.object({
-  name: z.string().trim().min(1).max(200),
-  value: z.string().trim().min(1).max(60),
-  unit: z.string().trim().max(20),
-  quote: z.string().trim().min(1).max(300),
-})
-export type DrawingFact = z.infer<typeof drawingFact>
 
 /** Số liệu đã trích của một trang bản vẽ. */
 export type PageFacts = { drawingId: string; page: number; facts: DrawingFact[]; model: string; readAt: string }
@@ -208,9 +242,9 @@ export type PageFactsSummary = Omit<PageFacts, "facts"> & { count: number }
 
 /**
  * Kết quả đối chiếu một số liệu trong đoạn văn mẫu:
- * match = khớp bản vẽ; fixed = lệch, đã tự sửa theo bản vẽ (ghi nhật ký, hoàn tác được);
- * conflict = lệch nhưng không tự sửa (lệch ký hiệu/đơn vị, hoặc giá trị mẫu cũng có trên bản vẽ nên ghép cặp không chắc chắn),
- * lý do ở `note`; no-source = không có số liệu bản vẽ tương ứng.
+ * match = khớp nguồn chính; fixed = lệch, đã tự sửa theo nguồn chính (ghi nhật ký, hoàn tác được);
+ * conflict = lệch nhưng không tự sửa (lệch ký hiệu/đơn vị, giá trị mẫu cũng có ở nguồn chính nên ghép cặp không chắc chắn,
+ * hoặc bản vẽ và Excel lệch nhau), lý do ở `note`; no-source = nguồn chính không có số liệu tương ứng.
  */
 export type ReviewFinding = {
   id: string
@@ -219,11 +253,20 @@ export type ReviewFinding = {
   before: string
   description: string
   status: "match" | "fixed" | "conflict" | "no-source"
-  /** Lý do máy chủ không tự sửa (chỉ với conflict). */
+  /** Lý do không tự sửa (conflict), hoặc giá trị ở nguồn phụ để tham khảo (no-source). */
   note?: string
   after?: string
   applied?: boolean
-  source?: { drawingId: string; page: number; name: string; value: string; unit: string; quote: string }
+  /** Nguồn chính: bản vẽ với mục KT, Excel (`origin: "SL"`) với mục SL. */
+  source?: FindingSource
+  /** Nguồn phụ cùng đại lượng (Excel với mục KT, bản vẽ với mục SL). */
+  other?: FindingSource
+}
+
+/** Nguồn của một số liệu: trang bản vẽ, hoặc ô Excel (`origin: "SL"`, `drawingId` = mã vùng ô). */
+export type FindingSource = {
+  drawingId: string; page: number; name: string; value: string; unit: string; quote: string
+  origin?: "SL"; sheet?: string; cell?: string
 }
 
 export type SectionReview = {
@@ -241,4 +284,6 @@ export type ReportDetail = ReportPermissions & {
   drawings: ReportDrawing[]
   factPages: PageFactsSummary[]
   reviews: SectionReview[]
+  /** Vùng ô Excel khối lượng (nguồn SL), không kèm số liệu. */
+  quantities: QuantityRangeSummary[]
 }

@@ -4,6 +4,28 @@ Tài liệu tổng hợp các đợt tối ưu, sửa đổi kỹ thuật và k�
 
 ---
 
+## 2026-12-30 — Nhóm 6: THIẾT KẾ → Khu dân cư - Thuyết minh (hạng mục SL: khối lượng từ Excel)
+
+### Thay đổi chính
+1. **Đọc Excel trên trình duyệt** (`exceljs` 4.4.0, `services/excel-workbook.ts`): chỉ nhận `.xlsx`; ô công thức lấy kết quả Excel đã lưu; ô công thức chưa có kết quả, ô lỗi bị liệt kê là "thiếu giá trị"; ô gộp chỉ lấy ô đầu. File gốc không gửi lên máy chủ.
+2. **Giá trị ô như Excel hiển thị** (`data/excel-quantities.ts`, `displayNumber`): theo định dạng số của chính ô (số chữ số thập phân, %, phần định dạng cho số âm), làm tròn đúng kiểu Excel, không làm tròn thêm; ô định dạng ngày/giờ không dùng.
+3. **Tab Khối lượng (Excel)** (`components/report-quantities-panel.tsx`): chọn sheet, vùng ô (gõ hoặc bấm/Shift+bấm trên lưới xem trước), một hạng mục cho mỗi vùng; xem trước khoản mục, cảnh báo ô thiếu giá trị/định dạng không hỗ trợ; lưu, xem lại, xóa vùng ô. Lưu ở `companyReports/{id}/quantities/{rangeId}` (lệnh `save-quantity-range`, `delete-quantity-range`; GET `app/api/company/reports/quantities`). Máy chủ kiểm tra lại: vùng hợp lệ, khoản mục nằm trong vùng, giá trị là số nằm nguyên văn trong câu trích (cả dòng Excel).
+4. **Đối chiếu hai nguồn** (`resolveFindings`, `reviewSource`): mục KT lấy bản vẽ làm nguồn chính, mục chỉ gắn SL lấy Excel. Agent đối chiếu nhận cả hai nguồn của hạng mục. Số chỉ có ở nguồn phụ không được công nhận (✏️, kèm giá trị tham khảo); bản vẽ và Excel ghi khác nhau thì không tự sửa ("Hai nguồn lệch nhau"). Trạng thái mới "✏️ Chưa có Excel khối lượng" cho mục SL chưa có vùng ô.
+5. **Thêm chốt chặn tự sửa:** giá trị nguồn đã có ở chỗ khác trong cùng mục (cùng ký hiệu/đơn vị) → không tự sửa. Số mũ của đơn vị (m2, m3) không còn bị tính là một số riêng.
+
+### Kết quả kiểm chứng
+- `npm test`: Pass (**13/13 file, 80/80 test**, chạy với `--maxWorkers=1`; chạy song song thỉnh thoảng lỗi khởi động runner của Vitest, không liên quan nội dung test); `npm run lint`: Pass; `npm run build`: Pass.
+- Đọc 2 file Excel mẫu: `KHỐI LƯỢNG TỔNG HỢP!B5:F195` 149 khoản mục, 3 ô thiếu giá trị (E8, E79, E86); `J23:R30` 56 khoản mục (K24 = 160.86, R24 = 1176.50); `TỔNG TUYẾN!B3:L12` 34 khoản mục, thiếu F5–K5 (công thức chưa có kết quả lưu sẵn); `THKL thoat nuoc!A1:H164` 303 khoản mục — dòng 1 là tên bảng nên người dùng phải chọn vùng bắt đầu từ dòng tiêu đề cột.
+- Đối chiếu thật mục 5.2 (bản vẽ Đập Côi + 3 vùng Excel trên, `gemini-3.5-flash-lite`):
+  - Chiều dài T1: thuyết minh 160,86, bản vẽ tr. 21 160,84, Excel K24 160,86 → **không tự sửa**, ghi "Hai nguồn lệch nhau" (trước đây tự sửa theo bản vẽ).
+  - Tổng chiều dài 1.176,50: bản vẽ không ghi, Excel R24 ghi 1.176,50 → vẫn ✏️, kèm giá trị Excel để tham khảo.
+  - T2, T3, T5 (lần 1) và T2–T7 (lần 2) khớp bản vẽ, Excel cùng ghi giá trị đó.
+  - Lần chạy đầu tự sửa sai "bó vỉa mác M250" → 150 (agent ghép với câu bản vẽ "Bê tông M150 đá 2x4" của lớp đệm móng, giá trị đã có ngay trong mục). Đã thêm chốt chặn ở mục 5 và test cho đúng ca này. Lần chạy thứ hai (sau khi thêm chốt chặn): không có lần tự sửa nào; T1 vẫn "Hai nguồn lệch nhau".
+- Mẫu thuyết minh TĐC Yên Trung không có mục gắn SL có nội dung (mục XIII "xem quyển riêng"), nên chưa kiểm chứng thật trường hợp tự sửa theo Excel; mới có test đơn vị.
+- Chưa thử giao diện tab Khối lượng (Excel) trên trình duyệt.
+
+---
+
 ## 2026-12-30 — Nhóm 6: THIẾT KẾ → Khu dân cư - Thuyết minh (giai đoạn 2, bổ sung: chặn tự sửa sai khi đối chiếu)
 
 ### Thay đổi chính

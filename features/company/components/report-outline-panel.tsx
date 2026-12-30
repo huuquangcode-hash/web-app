@@ -39,6 +39,7 @@ function mergeImported(current: readonly ReportSection[], imported: readonly Rep
 const statusTone: Partial<Record<SectionStatus, string>> = {
   matched: "border-emerald-500/40 text-emerald-600 dark:text-emerald-400",
   "missing-drawing": "border-destructive/40 text-destructive",
+  "missing-quantities": "border-amber-500/40 text-amber-600 dark:text-amber-400",
   "needs-input": "border-amber-500/40 text-amber-600 dark:text-amber-400",
   "no-category": "border-amber-500/40 text-amber-600 dark:text-amber-400",
   "no-body": "border-amber-500/40 text-amber-600 dark:text-amber-400",

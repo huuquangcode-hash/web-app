@@ -1,4 +1,4 @@
-import type { ReportCommand, ReportDetail, ReportList } from "../data/report-schema"
+import type { QuantityRange, ReportCommand, ReportDetail, ReportList } from "../data/report-schema"
 
 async function reportFetch<T>(url: string, init?: RequestInit): Promise<T> {
   const response = await fetch(url, { cache: "no-store", ...init })
@@ -22,4 +22,10 @@ export function sendReportCommand<T extends ReportDetail | ReportList>(command: 
     headers: { "Content-Type": "application/json", "x-company-request": "1" },
     body: JSON.stringify(command),
   })
+}
+
+/** Số liệu của một vùng ô Excel đã lưu. */
+export async function loadQuantityRange(reportId: string, rangeId: string, signal?: AbortSignal) {
+  const query = `reportId=${encodeURIComponent(reportId)}&rangeId=${encodeURIComponent(rangeId)}`
+  return (await reportFetch<{ range: QuantityRange }>(`/api/company/reports/quantities?${query}`, { signal })).range
 }

@@ -1,5 +1,5 @@
 import { assignPages } from "./drawing-segmentation"
-import type { ReportCategory, ReportDrawing, ReportSection, SectionReview } from "./report-schema"
+import type { QuantityRangeSummary, ReportCategory, ReportDrawing, ReportSection, SectionReview } from "./report-schema"
 import { sectionStatus, type SectionStatus } from "./section-review"
 
 export type CategoryPage = { drawingId: string; page: number }
@@ -18,15 +18,24 @@ export function pagesByCategory(
   return result
 }
 
+/** Số liệu Excel khối lượng của từng hạng mục (tổng số liệu các vùng ô đã gắn). */
+export function quantitiesByCategory(quantities: readonly Pick<QuantityRangeSummary, "categoryId" | "count">[]) {
+  const result = new Map<string, number>()
+  for (const { categoryId, count } of quantities) if (categoryId) result.set(categoryId, (result.get(categoryId) ?? 0) + count)
+  return result
+}
+
 /** Trạng thái đối chiếu của mọi mục đề cương. */
 export function sectionStatuses(
   outline: readonly ReportSection[],
   reviews: readonly SectionReview[],
   categoryPages: ReadonlyMap<string, readonly CategoryPage[]>,
+  categoryQuantities: ReadonlyMap<string, number> = new Map(),
 ) {
   const byId = new Map(reviews.map((review) => [review.sectionId, review]))
   return new Map<string, SectionStatus>(outline.map((section) => [
     section.id,
-    sectionStatus(section, byId.get(section.id), categoryPages.get(section.categoryId)?.length ?? 0),
+    sectionStatus(section, byId.get(section.id), categoryPages.get(section.categoryId)?.length ?? 0,
+      categoryQuantities.get(section.categoryId) ?? 0),
   ]))
 }

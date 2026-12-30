@@ -102,6 +102,56 @@ describe("resolveFindings", () => {
     expect(reviewedText(text, findings)).toBe(text)
   })
 
+  describe("with Excel quantities (SL)", () => {
+    // Trường hợp thật: bản vẽ tr. 21 ghi L=160.84m; Excel KHỐI LƯỢNG TỔNG HỢP!K24 ghi 160.86; tổng R24 = 1176.50 (bản vẽ không ghi).
+    const text = "tổng chiều dài L= 1.176,50m; tuyến T1 có chiều dài L=160,86m; tuyến T2 có chiều dài L=125,50m."
+    const drawing = [fact("f1", "160.84", "L=160.84m; i=0.00%"), fact("f2", "125.50", "L=125.50m; i=0.00%", { page: 26 })]
+    const excel = (id: string, cell: string, value: string): ReviewFact => ({
+      id, drawingId: "range1", page: 0, sheet: "KHỐI LƯỢNG TỔNG HỢP", cell, origin: "SL", name: `L (${cell})`, value, unit: "m",
+      quote: `Cắt khe 5x50mm | m | L | ${value}`,
+    })
+    const quantities = [excel("q1", "K24", "160.86"), excel("q2", "L24", "125.50"), excel("q3", "R24", "1176.50")]
+    const raw = {
+      findings: [
+        { context: "tổng chiều dài L= 1.176,50m", figure: "1.176,50", factId: "", drawingValue: "", quantityId: "q3", quantityValue: "1176.50", description: "Tổng" },
+        { context: "T1 có chiều dài L=160,86m", figure: "160,86", factId: "f1", drawingValue: "160.84", quantityId: "q1", quantityValue: "160.86", description: "T1" },
+        { context: "T2 có chiều dài L=125,50m", figure: "125,50", factId: "f2", drawingValue: "125.50", quantityId: "q2", quantityValue: "125.50", description: "T2" },
+      ],
+    }
+
+    it("KT section: drawing decides, never fixes when drawing and Excel disagree, Excel-only stays unsourced", () => {
+      const findings = resolveFindings(raw, text, drawing, { quantities, primary: "KT" })
+      expect(findings.map(({ before, status, after }) => [before, status, after ?? null])).toEqual([
+        ["1.176,50", "no-source", null], ["160,86", "conflict", null], ["125,50", "match", null],
+      ])
+      expect(findings[0].note).toContain("Excel KHỐI LƯỢNG TỔNG HỢP!R24")
+      expect(findings[0].other).toMatchObject({ origin: "SL", cell: "R24" })
+      expect(findings[1].note).toBe("Hai nguồn lệch nhau: bản vẽ trang 21 ghi 160,84, Excel KHỐI LƯỢNG TỔNG HỢP!K24 ghi 160,86.")
+      expect(findings[2]).toMatchObject({ source: { page: 26 }, other: { cell: "L24" } })
+      expect(reviewedText(text, findings)).toBe(text)
+    })
+
+    it("SL section: Excel decides and auto-fixes from the copied cell value", () => {
+      const slText = "khối lượng vét hữu cơ 10.762,70m3."
+      const [finding] = resolveFindings({
+        findings: [{ context: "vét hữu cơ 10.762,70m3", figure: "10.762,70m3", factId: "", drawingValue: "", quantityId: "q9", quantityValue: "10762.77", description: "Vét hữu cơ" }],
+      }, slText, [], { quantities: [{ ...excel("q9", "E7", "10762.77"), unit: "m3", quote: "1 | Vét hữu cơ | m3 | 10762.77" }], primary: "SL" })
+      expect(finding).toMatchObject({ status: "fixed", after: "10.762,77m3", source: { origin: "SL", cell: "E7" } })
+    })
+  })
+
+  it("does not auto-fix when the drawing value already appears elsewhere in the section", () => {
+    // Trường hợp thật (mục e): agent ghép "bó vỉa mác M250" với câu bản vẽ của lớp đệm móng "Bê tông M150 đá 2x4".
+    const text = "Viên bó vỉa bằng bê tông mác M250 đúc sẵn; lớp đệm móng bằng bê tông xi măng mác M150 đá 2x4."
+    const facts = [fact("f1", "M150", "Bê tông M150 đá 2x4", { page: 13, name: "Mác bê tông bó vỉa", unit: "" })]
+    const [finding] = resolveFindings({
+      findings: [{ context: "bê tông mác M250 đúc sẵn", figure: "250", factId: "f1", drawingValue: "M150", description: "Mác bê tông bó vỉa" }],
+    }, text, facts)
+    expect(finding).toMatchObject({ before: "250", status: "conflict", source: { page: 13 } })
+    expect(finding.note).toContain("đã có ở chỗ khác trong mục")
+    expect(reviewedText(text, [finding])).toBe(text)
+  })
+
   it("does not auto-fix when the report value also appears on the drawings (doubtful pairing)", () => {
     // Trường hợp thật (mục e): "mặt đường BTXM dốc 5%" bị ghép với độ dốc ngang 2.0%, trong khi bản vẽ có "5.0%".
     const text = "Đan rãnh: vuốt dốc đan rãnh 5% bằng mặt đường BTXM dốc 5%."
@@ -169,6 +219,15 @@ describe("sectionStatus", () => {
     expect(sectionStatus({ ...section, body: "L=161m" }, review("match"), 3)).toBe("stale")
     expect(sectionStatus(section, review("no-source"), 3)).toBe("needs-input")
     expect(sectionStatus(section, review("match"), 3)).toBe("matched")
+  })
+
+  it("reviews SL-only sections against Excel quantities", () => {
+    const sl = { ...section, sources: ["SL"] }
+    expect(sectionStatus(sl, undefined, 0, 0)).toBe("missing-quantities")
+    expect(sectionStatus(sl, undefined, 0, 12)).toBe("not-reviewed")
+    expect(sectionStatus(sl, review("match"), 0, 12)).toBe("matched")
+    // Có cả KT và SL: bản vẽ là nguồn chính.
+    expect(sectionStatus({ ...section, sources: ["KT", "SL"] }, undefined, 0, 12)).toBe("missing-drawing")
   })
 })
 

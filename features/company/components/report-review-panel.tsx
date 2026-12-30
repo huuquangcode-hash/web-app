@@ -9,9 +9,9 @@ import { Button } from "@/components/ui/button"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { cn } from "@/lib/utils"
 
-import { pagesByCategory, sectionStatuses } from "../data/report-progress"
-import type { ReportDetail, ReportDrawing, ReviewFinding, SectionReview } from "../data/report-schema"
-import { reviewPieces, sectionStatusLabels, type SectionStatus } from "../data/section-review"
+import { pagesByCategory, quantitiesByCategory, sectionStatuses } from "../data/report-progress"
+import type { FindingSource, ReportDetail, ReportDrawing, ReviewFinding, SectionReview } from "../data/report-schema"
+import { reviewPieces, reviewSource, sectionStatusLabels, type SectionStatus } from "../data/section-review"
 import { extractFacts, loadFacts, reviewSection, type FactPage } from "../services/agent-client"
 import type { VisionProgress } from "../services/vision-client"
 import type { RunReportCommand } from "./report-workspace"
@@ -19,8 +19,8 @@ import type { RunReportCommand } from "./report-workspace"
 type Progress = VisionProgress & { label: string }
 
 const findingLabels: Record<ReviewFinding["status"], string> = {
-  match: "Khớp bản vẽ",
-  fixed: "Đã sửa theo bản vẽ",
+  match: "Khớp nguồn",
+  fixed: "Đã sửa theo nguồn",
   conflict: "Lệch, không tự sửa — cần xem",
   "no-source": "Chưa có nguồn đối chiếu",
 }
@@ -35,6 +35,7 @@ const findingTone: Record<ReviewFinding["status"], string> = {
 const statusTone: Partial<Record<SectionStatus, string>> = {
   matched: "border-emerald-500/40 text-emerald-600 dark:text-emerald-400",
   "missing-drawing": "border-destructive/40 text-destructive",
+  "missing-quantities": "border-amber-500/40 text-amber-600 dark:text-amber-400",
 }
 
 function countFindings(review: SectionReview | undefined) {
@@ -63,11 +64,14 @@ export function ReportReviewPanel({ detail, canEdit, busy, run, onDetail, onRelo
   const pickFor = useRef<ReportDrawing | null>(null)
 
   const categoryPages = useMemo(() => pagesByCategory(drawings, report.categories), [drawings, report.categories])
-  const statuses = useMemo(() => sectionStatuses(report.outline, reviews, categoryPages), [report.outline, reviews, categoryPages])
+  const categoryQuantities = useMemo(() => quantitiesByCategory(detail.quantities), [detail.quantities])
+  const statuses = useMemo(() => sectionStatuses(report.outline, reviews, categoryPages, categoryQuantities),
+    [report.outline, reviews, categoryPages, categoryQuantities])
   const readPages = useMemo(() => new Map(factPages.map((item) => [`${item.drawingId}_${item.page}`, item.count])), [factPages])
   const reviewById = useMemo(() => new Map(reviews.map((review) => [review.sectionId, review])), [reviews])
   const drawingById = useMemo(() => new Map(drawings.map((drawing) => [drawing.id, drawing])), [drawings])
   const ktSections = report.outline.filter(({ sources }) => sources.includes("KT"))
+  const reviewSections = report.outline.filter((section) => reviewSource(section))
   const usedCategories = new Set(ktSections.map(({ categoryId }) => categoryId).filter(Boolean))
   const categories = report.categories.filter(({ id }) => usedCategories.has(id) || (categoryPages.get(id)?.length ?? 0) > 0)
   const working = Boolean(progress) || busy
@@ -115,7 +119,7 @@ export function ReportReviewPanel({ detail, canEdit, busy, run, onDetail, onRelo
   }
 
   async function review(sectionIds: string[]) {
-    await runTask("Đối chiếu nội dung mẫu với bản vẽ", sectionIds.length, async (signal, report) => {
+    await runTask("Đối chiếu nội dung mẫu với bản vẽ và Excel", sectionIds.length, async (signal, report) => {
       for (const [index, sectionId] of sectionIds.entries()) {
         const result = await reviewSection(detail.report.id, sectionId, (waiting) => report({ done: index, total: sectionIds.length, waiting }), signal)
         onDetail(result.detail)
@@ -136,10 +140,12 @@ export function ReportReviewPanel({ detail, canEdit, busy, run, onDetail, onRelo
     }
   }
 
-  const readyToReview = ktSections.filter((section) => {
+  const readyToReview = reviewSections.filter((section) => {
     const status = statuses.get(section.id)
+    if (status !== "not-reviewed" && status !== "stale") return false
+    if (reviewSource(section) === "SL") return true
     const pages = categoryPages.get(section.categoryId) ?? []
-    return (status === "not-reviewed" || status === "stale") && pages.some(({ drawingId, page }) => readPages.has(`${drawingId}_${page}`))
+    return pages.some(({ drawingId, page }) => readPages.has(`${drawingId}_${page}`))
   })
 
   return (
@@ -247,10 +253,11 @@ export function ReportReviewPanel({ detail, canEdit, busy, run, onDetail, onRelo
       <div className="space-y-3 rounded-lg border bg-card p-4 shadow-xs">
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div className="space-y-0.5">
-            <h3 className="text-sm font-semibold">2. Agent đối chiếu (QA) — nội dung mẫu với số liệu bản vẽ</h3>
+            <h3 className="text-sm font-semibold">2. Agent đối chiếu (QA) — nội dung mẫu với số liệu bản vẽ và Excel</h3>
             <p className="text-xs text-muted-foreground">
-              Số lệch được tự sửa theo bản vẽ (giữ nguyên chữ số, đổi dấu thập phân sang kiểu Việt Nam) và ghi nhật ký; hoàn tác được
-              từng thay đổi. Số không có nguồn giữ nguyên, tô <span className="font-semibold italic text-red-600">đỏ nghiêng</span>.
+              Nguồn chính: bản vẽ với mục KT, Excel khối lượng với mục SL. Số lệch được tự sửa theo nguồn chính (giữ nguyên chữ số, đổi dấu
+              thập phân sang kiểu Việt Nam) và ghi nhật ký; hoàn tác được từng thay đổi. Bản vẽ và Excel lệch nhau thì không tự sửa.
+              Số không có ở nguồn chính giữ nguyên, tô <span className="font-semibold italic text-red-600">đỏ nghiêng</span>.
             </p>
           </div>
           {canEdit && readyToReview.length > 0 && (
@@ -259,8 +266,8 @@ export function ReportReviewPanel({ detail, canEdit, busy, run, onDetail, onRelo
             </Button>
           )}
         </div>
-        {ktSections.length === 0 ? (
-          <p className="text-sm text-muted-foreground">Đề cương chưa có mục nào gắn nguồn KT.</p>
+        {reviewSections.length === 0 ? (
+          <p className="text-sm text-muted-foreground">Đề cương chưa có mục nào gắn nguồn KT hoặc SL.</p>
         ) : (
           <Table>
             <TableHeader>
@@ -273,13 +280,13 @@ export function ReportReviewPanel({ detail, canEdit, busy, run, onDetail, onRelo
               </TableRow>
             </TableHeader>
             <TableBody>
-              {ktSections.map((section) => {
+              {reviewSections.map((section) => {
                 const status = statuses.get(section.id) ?? "not-reviewed"
                 const sectionReview = reviewById.get(section.id)
                 const counts = countFindings(sectionReview)
                 const open = expanded === section.id
                 const canReview = canEdit && Boolean(section.body?.trim()) && Boolean(section.categoryId) &&
-                  status !== "missing-drawing"
+                  status !== "missing-drawing" && status !== "missing-quantities"
                 return (
                   <Fragment key={section.id}>
                     <TableRow>
@@ -316,7 +323,7 @@ export function ReportReviewPanel({ detail, canEdit, busy, run, onDetail, onRelo
                             drawings={drawingById} canEdit={canEdit} busy={working}
                             onToggle={(finding) => void run({
                               action: "set-review-finding", reportId: report.id, sectionId: section.id, findingId: finding.id, applied: !finding.applied,
-                            }, finding.applied ? `Đã hoàn tác: giữ “${finding.before}” theo mẫu.` : `Đã áp dụng lại “${finding.after}” theo bản vẽ.`)} />
+                            }, finding.applied ? `Đã hoàn tác: giữ “${finding.before}” theo mẫu.` : `Đã áp dụng lại “${finding.after}” theo nguồn.`)} />
                         </TableCell>
                       </TableRow>
                     )}
@@ -333,6 +340,10 @@ export function ReportReviewPanel({ detail, canEdit, busy, run, onDetail, onRelo
 
 const pageLabel = (drawings: ReadonlyMap<string, ReportDrawing>, drawingId: string, page: number) =>
   `${drawings.size > 1 ? `${drawings.get(drawingId)?.fileName ?? ""} · ` : ""}tr. ${page}`
+
+/** Nơi lấy số liệu: trang bản vẽ, hoặc ô Excel. */
+const sourceLabel = (drawings: ReadonlyMap<string, ReportDrawing>, source: FindingSource) =>
+  source.origin === "SL" ? `Excel ${source.sheet ?? ""}!${source.cell ?? ""}` : pageLabel(drawings, source.drawingId, source.page)
 
 function SectionReviewView({ body, review, drawings, canEdit, busy, onToggle }: {
   body: string
@@ -355,7 +366,8 @@ function SectionReviewView({ body, review, drawings, canEdit, busy, onToggle }: 
               finding.description,
               finding.note ?? "",
               finding.status === "fixed" ? `Mẫu: ${finding.before} → Bản vẽ: ${finding.after}` : "",
-              finding.source ? `Nguồn: ${pageLabel(drawings, finding.source.drawingId, finding.source.page)} — “${finding.source.quote}”` : "",
+              finding.source ? `Nguồn: ${sourceLabel(drawings, finding.source)} — “${finding.source.quote}”` : "",
+              finding.other ? `Nguồn phụ: ${sourceLabel(drawings, finding.other)} — “${finding.other.quote}”` : "",
             ].filter(Boolean).join("\n")}>
             {text}
           </span>
@@ -363,7 +375,7 @@ function SectionReviewView({ body, review, drawings, canEdit, busy, onToggle }: 
       </div>
       {review && (
         <p className="text-xs text-muted-foreground">
-          Đối chiếu {new Date(review.reviewedAt).toLocaleString("vi-VN")} · {review.factCount} số liệu bản vẽ · model {review.model}.
+          Đối chiếu {new Date(review.reviewedAt).toLocaleString("vi-VN")} · {review.factCount} số liệu nguồn · model {review.model}.
           Rê chuột lên số được đánh dấu để xem nguồn.
         </p>
       )}
@@ -373,7 +385,7 @@ function SectionReviewView({ body, review, drawings, canEdit, busy, onToggle }: 
             <TableRow>
               <TableHead className="w-48">Đại lượng</TableHead>
               <TableHead className="w-28">Theo mẫu</TableHead>
-              <TableHead className="w-28">Theo bản vẽ</TableHead>
+              <TableHead className="w-28">Theo nguồn</TableHead>
               <TableHead>Nguồn (chép nguyên văn)</TableHead>
               <TableHead className="w-40">Kết quả</TableHead>
             </TableRow>
@@ -385,10 +397,11 @@ function SectionReviewView({ body, review, drawings, canEdit, busy, onToggle }: 
                 <TableCell className="text-xs">{finding.before}</TableCell>
                 <TableCell className="text-xs font-medium">{finding.after ?? finding.source?.value ?? "—"}</TableCell>
                 <TableCell className="whitespace-normal text-xs text-muted-foreground">
-                  {finding.source ? `${pageLabel(drawings, finding.source.drawingId, finding.source.page)}: “${finding.source.quote}”` : "Không tìm thấy trong số liệu bản vẽ đã trích"}
+                  {finding.source ? `${sourceLabel(drawings, finding.source)}: “${finding.source.quote}”` : "Không tìm thấy ở nguồn chính"}
+                  {finding.other && <div className="mt-0.5">Nguồn phụ — {sourceLabel(drawings, finding.other)}: “{finding.other.quote}”</div>}
                 </TableCell>
                 <TableCell className="text-xs">
-                  <div>{finding.status === "fixed" ? (finding.applied ? "Đã sửa theo bản vẽ" : "Đã hoàn tác, giữ theo mẫu") : findingLabels[finding.status]}</div>
+                  <div>{finding.status === "fixed" ? (finding.applied ? "Đã sửa theo nguồn" : "Đã hoàn tác, giữ theo mẫu") : findingLabels[finding.status]}</div>
                   {finding.note && <div className="mt-0.5 text-muted-foreground">{finding.note}</div>}
                   {finding.status === "fixed" && canEdit && (
                     <Button size="xs" variant="ghost" className="mt-1 h-6 px-1.5" disabled={busy} onClick={() => onToggle(finding)}>

@@ -7,14 +7,15 @@ import { logTransaction, writeAudit } from "@/features/system/services/access-st
 import { getAppFirestore } from "@/lib/firestore-admin"
 import type { FirebaseProfile } from "@/lib/firebase-session"
 
+import { checkQuantityRange } from "../data/excel-quantities"
 import { canUseReports, reportPermissions } from "../data/report-access"
 import { pagesByCategory } from "../data/report-progress"
 import {
-  defaultResidentialCategories, reportLimits,
-  type DrawingFact, type PageFacts, type PageFactsSummary, type Report, type ReportCommand, type ReportDetail, type ReportDrawing,
-  type ReportList, type ReportSection, type SectionReview,
+  defaultResidentialCategories, quantityLimits, reportLimits,
+  type DrawingFact, type PageFacts, type PageFactsSummary, type QuantityRange, type QuantityRangeSummary, type Report, type ReportCommand,
+  type ReportDetail, type ReportDrawing, type ReportList, type ReportSection, type SectionReview,
 } from "../data/report-schema"
-import type { ReviewFact } from "../data/section-review"
+import { reviewSource, type ReviewFact } from "../data/section-review"
 
 export class ReportError extends Error {
   constructor(message: string, readonly status: number) {
@@ -43,6 +44,13 @@ function factDocs(reportRef: DocumentReference) {
 function reviewDocs(reportRef: DocumentReference) {
   return reportRef.collection("reviews")
 }
+
+/** Vùng ô Excel khối lượng (nguồn SL) người dùng đã chọn: `quantities/{rangeId}`. */
+function quantityDocs(reportRef: DocumentReference) {
+  return reportRef.collection("quantities")
+}
+
+const quantitySummaryFields = ["id", "fileName", "sheet", "range", "categoryId", "missingCells", "missingCount", "count", "savedAt"] as const
 
 const factDocId = (drawingId: string, page: number) => `${drawingId}_${page}`
 /** Độ dài tối đa của tiêu đề trang gửi kèm mỗi số liệu cho agent đối chiếu. */
@@ -99,18 +107,22 @@ export async function getReport(access: Access, reportId: string): Promise<Repor
   const drawingDocs = await drawings(ref).limit(reportLimits.drawings).get()
   const list = drawingDocs.docs.map((doc) => ({ ...doc.data(), id: doc.id }) as ReportDrawing)
   list.sort((a, b) => a.parsedAt.localeCompare(b.parsedAt) || a.id.localeCompare(b.id))
-  const [factSnapshot, reviewSnapshot] = await Promise.all([
+  const [factSnapshot, reviewSnapshot, quantitySnapshot] = await Promise.all([
     factDocs(ref).select("drawingId", "page", "count", "model", "readAt").get(),
     reviewDocs(ref).get(),
+    quantityDocs(ref).select(...quantitySummaryFields).get(),
   ])
   const factPages = factSnapshot.docs.map((doc) => doc.data() as PageFactsSummary)
   const reviews = reviewSnapshot.docs.map((doc) => doc.data() as SectionReview)
-  return { report: publicReport(report), drawings: list, factPages, reviews, ...reportPermissions(access) }
+  const quantities = quantitySnapshot.docs.map((doc) => doc.data() as QuantityRangeSummary)
+    .sort((a, b) => a.savedAt.localeCompare(b.savedAt) || a.id.localeCompare(b.id))
+  return { report: publicReport(report), drawings: list, factPages, reviews, quantities, ...reportPermissions(access) }
 }
 
 const commandPermission = (command: ReportCommand) =>
   command.action === "create-report" ? "create"
-    : command.action === "delete-report" || command.action === "delete-drawing" ? "delete" : "update"
+    : command.action === "delete-report" || command.action === "delete-drawing" || command.action === "delete-quantity-range" ? "delete"
+      : "update"
 
 /** Thực hiện lệnh và trả về mã hồ sơ cần tải lại (null khi hồ sơ đã bị xóa). */
 export async function changeReport(user: FirebaseProfile, access: Access, command: ReportCommand): Promise<string | null> {
@@ -177,7 +189,37 @@ export async function changeReport(user: FirebaseProfile, access: Access, comman
         // Bỏ liên kết hạng mục đã xóa khỏi đề cương thay vì để lại tham chiếu treo.
         const outline = report.outline.map((section) =>
           section.categoryId && !ids.has(section.categoryId) ? { ...section, categoryId: "" } : section)
+        const quantities = await transaction.get(quantityDocs(ref).select("categoryId"))
+        for (const doc of quantities.docs) {
+          const categoryId = doc.get("categoryId") as string
+          if (categoryId && !ids.has(categoryId)) transaction.update(doc.ref, { categoryId: "" })
+        }
         transaction.update(ref, { categories: command.categories, outline, updatedAt: now })
+        break
+      }
+      case "save-quantity-range": {
+        if (!report.categories.some(({ id }) => id === command.quantity.categoryId)) {
+          throw new ReportError("Vùng ô liên kết tới hạng mục không còn tồn tại.", 400)
+        }
+        const problem = checkQuantityRange(command.quantity)
+        if (problem) throw new ReportError(problem, 400)
+        const existing = await transaction.get(quantityDocs(ref).select())
+        if (existing.size >= quantityLimits.ranges) {
+          throw new ReportError(`Mỗi hồ sơ lưu tối đa ${quantityLimits.ranges} vùng ô Excel.`, 409)
+        }
+        const rangeRef = quantityDocs(ref).doc()
+        const stored: QuantityRange & { count: number } = {
+          ...command.quantity, id: rangeRef.id, count: command.quantity.items.length, savedAt: now,
+        }
+        transaction.create(rangeRef, stored)
+        transaction.update(ref, { updatedAt: now })
+        break
+      }
+      case "delete-quantity-range": {
+        const rangeRef = quantityDocs(ref).doc(command.rangeId)
+        if (!(await transaction.get(rangeRef)).exists) throw new ReportError("Không tìm thấy vùng ô Excel.", 404)
+        transaction.delete(rangeRef)
+        transaction.update(ref, { updatedAt: now })
         break
       }
       case "save-drawing": {
@@ -302,22 +344,39 @@ export async function listFacts(access: Access, reportId: string): Promise<PageF
   })
 }
 
-/** Dữ liệu cho agent đối chiếu một mục: nội dung mẫu và số liệu bản vẽ của hạng mục đã gắn. */
+/** Số liệu của một vùng ô Excel đã lưu (xem lại trên giao diện). */
+export async function getQuantityRange(access: Access, reportId: string, rangeId: string): Promise<QuantityRange> {
+  requirePermission(access, "read")
+  const ref = reports().doc(reportId)
+  ownReport((await ref.get()).data(), access)
+  const stored = (await quantityDocs(ref).doc(rangeId).get()).data() as QuantityRange | undefined
+  if (!stored) throw new ReportError("Không tìm thấy vùng ô Excel.", 404)
+  return stored
+}
+
+/**
+ * Dữ liệu cho agent đối chiếu một mục: nội dung mẫu, số liệu bản vẽ (KT) và số liệu Excel khối lượng (SL) của hạng mục
+ * đã gắn. Nguồn chính: bản vẽ với mục KT, Excel với mục SL; nguồn còn lại dùng để phát hiện hai nguồn lệch nhau.
+ */
 export async function loadReviewContext(access: Access, reportId: string, sectionId: string) {
   const { ref, report, drawings: list } = await loadOwned(access, reportId)
   const section = report.outline.find(({ id }) => id === sectionId)
   if (!section) throw new ReportError("Không tìm thấy mục đề cương.", 404)
-  if (!section.sources.includes("KT") || !section.categoryId) throw new ReportError("Mục này chưa gắn nguồn KT và hạng mục bản vẽ.", 400)
+  const primary = reviewSource(section)
+  if (!primary || !section.categoryId) throw new ReportError("Mục này chưa gắn nguồn KT hoặc SL và hạng mục.", 400)
   if (!section.body?.trim()) throw new ReportError("Mục này chưa có nội dung mẫu. Hãy nhập lại đề cương từ file Word mẫu.", 400)
   const pages = pagesByCategory(list, report.categories).get(section.categoryId) ?? []
   const category = report.categories.find(({ id }) => id === section.categoryId)
-  if (!pages.length) throw new ReportError(`Bộ bản vẽ không có trang nào của hạng mục “${category?.name ?? ""}”.`, 400)
+  if (primary === "KT" && !pages.length) throw new ReportError(`Bộ bản vẽ không có trang nào của hạng mục “${category?.name ?? ""}”.`, 400)
   const wanted = new Set(pages.map(({ drawingId, page }) => factDocId(drawingId, page)))
   // Tiêu đề trang cho agent đối chiếu biết đối tượng của số liệu (tuyến, nút giao, cấu kiện...).
   const sheets = new Map(list.flatMap((drawing) => drawing.pages.map((item) => [
     factDocId(drawing.id, item.page), (item.vision?.title || item.titleText).slice(0, sheetTitleLength),
   ] as const)))
-  const snapshot = await factDocs(ref).get()
+  const [snapshot, quantitySnapshot] = await Promise.all([
+    factDocs(ref).get(),
+    quantityDocs(ref).where("categoryId", "==", section.categoryId).get(),
+  ])
   const facts: ReviewFact[] = []
   for (const doc of snapshot.docs) {
     if (!wanted.has(doc.id)) continue
@@ -325,8 +384,18 @@ export async function loadReviewContext(access: Access, reportId: string, sectio
     const sheet = sheets.get(doc.id) ?? ""
     for (const fact of stored.facts) facts.push({ ...fact, id: `f${facts.length + 1}`, drawingId: stored.drawingId, page: stored.page, sheet })
   }
+  const quantities: ReviewFact[] = []
+  for (const doc of quantitySnapshot.docs) {
+    const stored = doc.data() as QuantityRange
+    for (const { cell, ...item } of stored.items) {
+      quantities.push({ ...item, id: `q${quantities.length + 1}`, drawingId: stored.id, page: 0, sheet: stored.sheet, cell, origin: "SL" })
+    }
+  }
+  if (primary === "SL" && !quantities.length) {
+    throw new ReportError(`Chưa có số liệu Excel khối lượng của hạng mục “${category?.name ?? ""}”. Hãy chọn vùng ô ở tab Khối lượng (Excel).`, 400)
+  }
   const readPages = snapshot.docs.filter((doc) => wanted.has(doc.id)).length
-  return { ref, section, facts, pageCount: pages.length, readPages, categoryName: category?.name ?? "" }
+  return { ref, section, primary, facts, quantities, pageCount: pages.length, readPages, categoryName: category?.name ?? "" }
 }
 
 /** Lưu kết quả đối chiếu (thay kết quả cũ) và ghi nhật ký các số đã tự sửa. */

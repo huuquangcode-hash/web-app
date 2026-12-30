@@ -1,6 +1,6 @@
 import { z } from "zod"
 
-import type { DrawingFact, ReviewFinding, SectionReview } from "./report-schema"
+import type { DrawingFact, FindingSource, ReviewFinding, SectionReview } from "./report-schema"
 
 /**
  * Agent đối chiếu (QA): so số liệu trong đoạn văn của thuyết minh mẫu với số liệu agent chuyên biệt trích từ bản vẽ.
@@ -13,6 +13,11 @@ const numberPattern = /\d(?:[\d.,]*\d)?/g
 
 export function numberCores(text: string) {
   return [...text.matchAll(numberPattern)].map((match) => ({ core: match[0], index: match.index }))
+}
+
+/** Các số mang giá trị trong chuỗi: bỏ số mũ của đơn vị diện tích/thể tích ("2" của m2, "3" của m3, cm2, km2…). */
+export function valueCores(text: string) {
+  return numberCores(text).filter(({ core, index }) => !(/^[23]$/.test(core) && /m$/i.test(text.slice(0, index))))
 }
 
 type ParsedNumber = { int: string; frac: string }
@@ -99,8 +104,9 @@ export function numberSignature(text: string, start: number, end: number) {
 
 export const reviewSystemPrompt = [
   "Bạn là agent đối chiếu (QA) thuyết minh thiết kế hạ tầng kỹ thuật khu dân cư của Việt Nam.",
-  "Đầu vào: một mục thuyết minh (title, body) và danh sách số liệu đã trích từ bản vẽ của hạng mục",
-  "(facts: id, page, sheet = tiêu đề trang bản vẽ cho biết đối tượng như tuyến, nút giao, cấu kiện; name, value, unit, quote).",
+  "Đầu vào: một mục thuyết minh (title, body), danh sách số liệu đã trích từ bản vẽ của hạng mục",
+  "(facts: id, page, sheet = tiêu đề trang bản vẽ cho biết đối tượng như tuyến, nút giao, cấu kiện; name, value, unit, quote)",
+  "và danh sách số liệu khối lượng từ Excel của hạng mục (quantities: id, sheet, cell, name, value, unit, quote = cả dòng Excel).",
   "Nhiệm vụ: liệt kê MỌI số liệu thiết kế trong body (chiều dài, chiều rộng, cao độ, độ dốc, đường kính, khẩu độ, chiều dày, mác bê tông,",
   "độ chặt, diện tích, khối lượng, số lượng, công suất...), và với mỗi số tìm fact cùng đại lượng, cùng đối tượng, cùng đơn vị.",
   "Xác định đối tượng của fact bằng cả name và sheet (vd. fact \"Chiều dài đoạn\" trên sheet \"TRẮC DỌC THIẾT KẾ TUYẾN T1\" là chiều dài tuyến T1).",
@@ -109,6 +115,7 @@ export const reviewSystemPrompt = [
   "- figure: phần chữ chép NGUYÊN VĂN từ context, chứa đúng MỘT số (vd. \"160,86\", \"M300\", \"D600\", \"20cm\"). Kích thước nhiều số như 30x15x100cm thì tách thành từng số.",
   "- factId: id của fact tương ứng; không có fact cùng đại lượng và cùng đối tượng thì để chuỗi rỗng.",
   "- drawingValue: chép NGUYÊN VĂN từ value hoặc quote của fact đó phần chứa đúng một số tương ứng (vd. \"160.86\", \"M250\"); không có fact thì để rỗng.",
+  "- quantityId, quantityValue: tương tự factId/drawingValue nhưng với quantities (Excel); tìm độc lập với facts, không có thì để rỗng.",
   "- description: tên đại lượng ngắn gọn (vd. \"Chiều dài tuyến T1\").",
   "Quy tắc bắt buộc: không tính toán, không quy đổi đơn vị, không làm tròn, không suy đoán; chỉ ghép cặp khi chắc chắn cùng đại lượng.",
   "Bỏ qua số hiệu văn bản, số hiệu tiêu chuẩn/quy chuẩn (vd. TCVN 4054-2005), năm, số thứ tự mục,",
@@ -127,22 +134,29 @@ export const reviewSchema = {
           figure: { type: "STRING" },
           factId: { type: "STRING" },
           drawingValue: { type: "STRING" },
+          quantityId: { type: "STRING" },
+          quantityValue: { type: "STRING" },
           description: { type: "STRING" },
         },
-        required: ["context", "figure", "factId", "drawingValue", "description"],
+        required: ["context", "figure", "factId", "drawingValue", "quantityId", "quantityValue", "description"],
       },
     },
   },
   required: ["findings"],
 } as const
 
-/** Số liệu bản vẽ gửi cho agent đối chiếu, kèm nguồn để máy chủ tra lại; `sheet` là tiêu đề trang bản vẽ. */
-export type ReviewFact = DrawingFact & { id: string; drawingId: string; page: number; sheet?: string }
+/**
+ * Số liệu gửi cho agent đối chiếu, kèm nguồn để máy chủ tra lại.
+ * Bản vẽ (KT): `drawingId`, `page`, `sheet` = tiêu đề trang. Excel (SL, `origin: "SL"`): `drawingId` = mã vùng ô,
+ * `page` = 0, `sheet` = tên sheet, `cell` = địa chỉ ô.
+ */
+export type ReviewFact = DrawingFact & { id: string; drawingId: string; page: number; sheet?: string; origin?: "KT" | "SL"; cell?: string }
 
-export function reviewPrompt(section: { title: string; body: string }, facts: readonly ReviewFact[]) {
+export function reviewPrompt(section: { title: string; body: string }, facts: readonly ReviewFact[], quantities: readonly ReviewFact[] = []) {
   return JSON.stringify({
     section,
     facts: facts.map(({ id, page, sheet, name, value, unit, quote }) => ({ id, page, sheet: sheet ?? "", name, value, unit, quote })),
+    quantities: quantities.map(({ id, sheet, cell, name, value, unit, quote }) => ({ id, sheet: sheet ?? "", cell: cell ?? "", name, value, unit, quote })),
   })
 }
 
@@ -165,6 +179,8 @@ const rawFinding = z.object({
   figure: z.string(),
   factId: z.string(),
   drawingValue: z.string(),
+  quantityId: z.string().optional().default(""),
+  quantityValue: z.string().optional().default(""),
   description: z.string(),
 })
 
@@ -181,70 +197,130 @@ function locate(body: string, context: string, figure: string, used: readonly [n
   return null
 }
 
+type Pair = { fact: ReviewFact; signed: SignedNumber }
+
+const sourceOf = (fact: ReviewFact): FindingSource => ({
+  drawingId: fact.drawingId, page: fact.page, name: fact.name, value: fact.value, unit: fact.unit, quote: fact.quote,
+  ...(fact.origin === "SL" && { origin: "SL" as const, sheet: fact.sheet ?? "", cell: fact.cell ?? "" }),
+})
+
+/** Nơi lấy số liệu, để ghi chú: "bản vẽ trang 21" hoặc "Excel KHỐI LƯỢNG TỔNG HỢP!K24". */
+const placeOf = (fact: ReviewFact) => fact.origin === "SL" ? `Excel ${fact.sheet ?? ""}!${fact.cell ?? ""}` : `bản vẽ trang ${fact.page}`
+const kindOf = (origin: "KT" | "SL") => origin === "SL" ? "Excel" : "bản vẽ"
+
+/** Cặp số liệu agent ghép: fact phải có trong danh sách và giá trị phải chép từ value/quote của nó, đúng một số. */
+function pairOf(byId: ReadonlyMap<string, ReviewFact>, id: string, value: string): Pair | null {
+  const fact = byId.get(id)
+  const copied = value.trim()
+  if (!fact || !copied || !(fact.value.includes(copied) || fact.quote.includes(copied))) return null
+  const signed = drawingNumber(fact, copied)
+  return signed && { fact, signed }
+}
+
 /**
  * Chuyển kết quả của agent thành phát hiện đã kiểm chứng:
  * - figure phải nằm đúng trong body và chứa đúng một số;
- * - drawingValue phải chép từ value/quote của fact được dẫn và chứa đúng một số;
- * - khớp/lệch do máy chủ so; lệch thì tự sửa bằng số bản vẽ viết theo kiểu Việt Nam (giữ nguyên tiền tố, đơn vị),
- *   trừ khi lệch ký hiệu/đơn vị hoặc giá trị trong văn cũng có trên bản vẽ (ghép cặp đáng ngờ) thì chỉ đánh dấu.
+ * - giá trị ghép phải chép từ value/quote của số liệu được dẫn và chứa đúng một số;
+ * - nguồn chính: bản vẽ với mục KT, Excel với mục SL (`primary`). Khớp/lệch do máy chủ so; lệch thì tự sửa theo nguồn
+ *   chính (viết kiểu Việt Nam, giữ nguyên tiền tố, đơn vị), trừ khi lệch ký hiệu/đơn vị, giá trị trong văn cũng có ở
+ *   nguồn chính (ghép cặp đáng ngờ), hoặc bản vẽ và Excel lệch nhau — các trường hợp này chỉ đánh dấu;
+ * - số chỉ có ở nguồn phụ vẫn là "chưa có nguồn", kèm ghi chú giá trị nguồn phụ để tham khảo.
  */
-export function resolveFindings(raw: unknown, body: string, facts: readonly ReviewFact[]): ReviewFinding[] {
+export function resolveFindings(
+  raw: unknown, body: string, facts: readonly ReviewFact[],
+  options: { quantities?: readonly ReviewFact[]; primary?: "KT" | "SL" } = {},
+): ReviewFinding[] {
   const parsed = z.object({ findings: z.array(rawFinding) }).safeParse(raw)
   if (!parsed.success) return []
-  const byId = new Map(facts.map((fact) => [fact.id, fact]))
+  const quantities = options.quantities ?? []
+  const primary = options.primary ?? "KT"
+  const secondary = primary === "KT" ? "SL" : "KT"
+  const drawingById = new Map(facts.map((fact) => [fact.id, fact]))
+  const excelById = new Map(quantities.map((fact) => [fact.id, fact]))
+  const pool = primary === "KT" ? facts : quantities
   const used: [number, number][] = []
   const findings: ReviewFinding[] = []
   for (const item of parsed.data.findings) {
     const figure = item.figure.trim()
-    const figureCores = numberCores(figure)
+    const figureCores = valueCores(figure)
     if (figureCores.length !== 1) continue
     const range = locate(body, item.context, figure, used)
     if (!range) continue
     used.push(range)
     const description = item.description.replace(/\s+/g, " ").trim().slice(0, 160)
     const base = { id: `r${findings.length + 1}`, start: range[0], end: range[1], before: figure, description }
-    const fact = byId.get(item.factId)
-    const drawingValue = item.drawingValue.trim()
-    const copied = fact && drawingValue && (fact.value.includes(drawingValue) || fact.quote.includes(drawingValue))
-    if (!fact || !copied || numberCores(drawingValue).length !== 1) {
-      findings.push({ ...base, status: "no-source" })
-      continue
-    }
-    const source = { drawingId: fact.drawingId, page: fact.page, name: fact.name, value: fact.value, unit: fact.unit, quote: fact.quote }
-    const theirs = drawingNumber(fact, drawingValue)!
-    // Ký hiệu/đơn vị đọc từ văn bản gốc quanh số (body và câu trích bản vẽ), không từ phần agent cắt ra:
+    // Ký hiệu/đơn vị đọc từ văn bản gốc quanh số (body và câu trích), không từ phần agent cắt ra:
     // "K98" không được so với "50cm", "40x40x5cm" không được sửa theo "KT400x400x50" (mm).
     const core = figureCores[0]
     const figureStart = range[0] + core.index
     const ours = { number: parseVietnameseNumber(core.core), ...numberSignature(body, figureStart, figureStart + core.core.length) }
-    const fit = compatible(ours, theirs)
-    const same = sameNumber(ours.number, theirs.number)
+    const drawing = pairOf(drawingById, item.factId, item.drawingValue)
+    const excel = pairOf(excelById, item.quantityId, item.quantityValue)
+    const main = primary === "KT" ? drawing : excel
+    const other = primary === "KT" ? excel : drawing
+    const otherFits = other && compatible(ours, other.signed) !== "different"
+
+    if (!main) {
+      const note = otherFits
+        ? `${primary === "KT" ? "Bản vẽ" : "Excel"} không có số này; ${kindOf(secondary)} ghi ${formatVietnameseNumber(other.signed.number)} (${placeOf(other.fact)}) — chỉ để tham khảo.`
+        : undefined
+      findings.push({ ...base, status: "no-source", ...(note && { note, other: sourceOf(other!.fact) }) })
+      continue
+    }
+    const source = sourceOf(main.fact)
+    const withOther = otherFits ? { other: sourceOf(other.fact) } : {}
+    const fit = compatible(ours, main.signed)
+    const same = sameNumber(ours.number, main.signed.number)
     if (fit === "different") {
-      findings.push({ ...base, status: "conflict", note: "Lệch ký hiệu/đơn vị giữa thuyết minh và bản vẽ.", source })
+      findings.push({ ...base, status: "conflict", note: `Lệch ký hiệu/đơn vị giữa thuyết minh và ${kindOf(primary)}.`, source, ...withOther })
       continue
     }
-    if (same) {
-      findings.push({ ...base, status: "match", source })
-      continue
-    }
-    if (fit === "one-sided") {
-      findings.push({ ...base, status: "conflict", note: "Chỉ một bên ghi đơn vị, không đủ căn cứ để sửa.", source })
-      continue
-    }
-    // Giá trị trong văn cũng có trên bản vẽ của hạng mục: có thể agent ghép nhầm đại lượng, không tự sửa.
-    const support = facts.find((other) => {
-      const candidate = drawingNumber(other, other.value)
-      return candidate && compatible(ours, candidate) === "same" && sameNumber(ours.number, candidate.number)
-    })
-    if (support) {
+    // Bản vẽ và Excel cùng đại lượng nhưng khác giá trị: không tự sửa theo bên nào.
+    if (otherFits && compatible(main.signed, other.signed) !== "different" && !sameNumber(main.signed.number, other.signed.number)) {
       findings.push({
-        ...base, status: "conflict", source,
-        note: `Bản vẽ cũng ghi giá trị này (trang ${support.page}: “${support.quote.slice(0, 80)}”), ghép cặp không chắc chắn.`,
+        ...base, status: "conflict", source, ...withOther,
+        note: `Hai nguồn lệch nhau: ${placeOf(main.fact)} ghi ${formatVietnameseNumber(main.signed.number)}, ` +
+          `${placeOf(other.fact)} ghi ${formatVietnameseNumber(other.signed.number)}.`,
       })
       continue
     }
-    const after = figure.slice(0, core.index) + formatVietnameseNumber(theirs.number) + figure.slice(core.index + core.core.length)
-    findings.push({ ...base, status: "fixed", after, applied: true, source })
+    if (same) {
+      findings.push({ ...base, status: "match", source, ...withOther })
+      continue
+    }
+    if (fit === "one-sided") {
+      findings.push({ ...base, status: "conflict", note: "Chỉ một bên ghi đơn vị, không đủ căn cứ để sửa.", source, ...withOther })
+      continue
+    }
+    // Giá trị trong văn cũng có ở nguồn chính của hạng mục: có thể agent ghép nhầm đại lượng, không tự sửa.
+    const support = pool.find((candidate) => {
+      const signed = drawingNumber(candidate, candidate.value)
+      return signed && compatible(ours, signed) === "same" && sameNumber(ours.number, signed.number)
+    })
+    if (support) {
+      findings.push({
+        ...base, status: "conflict", source, ...withOther,
+        note: `${placeOf(support)} cũng ghi giá trị này (“${support.quote.slice(0, 80)}”), ghép cặp không chắc chắn.`,
+      })
+      continue
+    }
+    // Giá trị nguồn đã có ở chỗ khác trong mục (cùng ký hiệu/đơn vị): số liệu nguồn nhiều khả năng thuộc chỗ đó,
+    // vd. "bó vỉa mác M250 … đệm móng bê tông mác M150 đá 2x4" ghép M250 với câu bản vẽ "Bê tông M150 đá 2x4".
+    const elsewhere = valueCores(body).find(({ core: other, index }) => {
+      if (index >= range[0] && index < range[1]) return false
+      const signed = { number: parseVietnameseNumber(other), ...numberSignature(body, index, index + other.length) }
+      return compatible(signed, main.signed) === "same" && sameNumber(signed.number, main.signed.number)
+    })
+    if (elsewhere) {
+      const around = body.slice(Math.max(0, elsewhere.index - 40), elsewhere.index + elsewhere.core.length + 20).replace(/\s+/g, " ").trim()
+      findings.push({
+        ...base, status: "conflict", source, ...withOther,
+        note: `Giá trị ${kindOf(primary)} (${formatVietnameseNumber(main.signed.number)}) đã có ở chỗ khác trong mục (“…${around}…”), ghép cặp không chắc chắn.`,
+      })
+      continue
+    }
+    const after = figure.slice(0, core.index) + formatVietnameseNumber(main.signed.number) + figure.slice(core.index + core.core.length)
+    findings.push({ ...base, status: "fixed", after, applied: true, source, ...withOther })
   }
   return findings.sort((a, b) => a.start - b.start)
 }
@@ -256,7 +332,7 @@ type SignedNumber = { number: ParsedNumber; prefix: string; suffix: string }
  * không ghi đơn vị trong câu thì lấy đơn vị của fact.
  */
 function drawingNumber(fact: ReviewFact, drawingValue: string): SignedNumber | null {
-  const cores = numberCores(drawingValue)
+  const cores = valueCores(drawingValue)
   if (cores.length !== 1) return null
   const [{ core, index }] = cores
   const valueAt = fact.value.indexOf(drawingValue)
@@ -295,31 +371,41 @@ export function reviewPieces(body: string, findings: readonly ReviewFinding[]): 
 export const reviewedText = (body: string, findings: readonly ReviewFinding[]) =>
   reviewPieces(body, findings).map(({ text }) => text).join("")
 
-export type SectionStatus = "not-applicable" | "no-category" | "missing-drawing" | "no-body" | "not-reviewed" | "stale" | "needs-input" | "matched"
+export type SectionStatus = "not-applicable" | "no-category" | "missing-drawing" | "missing-quantities" | "no-body" | "not-reviewed" | "stale"
+  | "needs-input" | "matched"
 
 export const sectionStatusLabels: Record<SectionStatus, string> = {
-  "not-applicable": "Không đối chiếu bản vẽ",
+  "not-applicable": "Không đối chiếu",
   "no-category": "✏️ Chưa gắn hạng mục",
   "missing-drawing": "🔴 Thiếu bản vẽ",
+  "missing-quantities": "✏️ Chưa có Excel khối lượng",
   "no-body": "✏️ Chưa có nội dung mẫu",
   "not-reviewed": "Chưa đối chiếu",
   stale: "Cần đối chiếu lại",
   "needs-input": "✏️ Cần bổ sung",
-  matched: "✅ Khớp bản vẽ",
+  matched: "✅ Khớp nguồn",
+}
+
+/** Nguồn chính để đối chiếu một mục: bản vẽ (KT) ưu tiên, rồi Excel khối lượng (SL); null = không đối chiếu. */
+export function reviewSource(section: { sources: readonly string[] }): "KT" | "SL" | null {
+  return section.sources.includes("KT") ? "KT" : section.sources.includes("SL") ? "SL" : null
 }
 
 /**
- * Trạng thái một mục thuyết minh có nguồn KT: thiếu bản vẽ (🔴), cần người dùng bổ sung (✏️) hoặc đã đối chiếu khớp
- * bản vẽ (✅, kể cả các số đã tự sửa theo bản vẽ và ghi nhật ký).
+ * Trạng thái một mục thuyết minh có nguồn KT hoặc SL: thiếu bản vẽ (🔴), chưa có Excel khối lượng (✏️), cần người dùng
+ * bổ sung (✏️) hoặc đã đối chiếu khớp nguồn chính (✅, kể cả các số đã tự sửa và ghi nhật ký).
  */
 export function sectionStatus(
   section: { sources: readonly string[]; categoryId: string; body?: string },
   review: Pick<SectionReview, "bodyHash" | "findings"> | undefined,
   categoryPageCount: number,
+  categoryQuantityCount = 0,
 ): SectionStatus {
-  if (!section.sources.includes("KT")) return "not-applicable"
+  const primary = reviewSource(section)
+  if (!primary) return "not-applicable"
   if (!section.categoryId) return "no-category"
-  if (categoryPageCount === 0) return "missing-drawing"
+  if (primary === "KT" && categoryPageCount === 0) return "missing-drawing"
+  if (primary === "SL" && categoryQuantityCount === 0) return "missing-quantities"
   const body = section.body?.trim() ?? ""
   if (!body) return "no-body"
   if (!review) return "not-reviewed"
