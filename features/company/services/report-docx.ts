@@ -3,6 +3,7 @@ import {
   type IBorderOptions, type IRunOptions,
 } from "docx"
 
+import { referenceLabel, referenceNumbers, referenceText, type PlaceSourceSummary } from "../data/place-sources"
 import { projectFields, type ProjectFieldKey, type ProjectInfo } from "../data/project-info"
 import type { Report } from "../data/report-schema"
 import { templateDraft, type DraftParagraph, type SectionDraft } from "../data/section-draft"
@@ -98,13 +99,33 @@ function headingParagraph(section: Report["outline"][number], missing: boolean) 
   })
 }
 
-function bodyParagraph({ runs }: DraftParagraph) {
+/** `label`: số trích dẫn của đoạn DD (vd. "[1, 2]"), ghi cuối đoạn. */
+function bodyParagraph({ runs }: DraftParagraph, label = "") {
   return new Paragraph({
     alignment: AlignmentType.JUSTIFIED,
     spacing: bodySpacing,
     indent: { firstLine: firstLineIndent },
-    children: runs.map(({ text, bold, italic, flag }) => (flag ? flagged : run)(text, { bold: Boolean(bold), italics: Boolean(italic) || Boolean(flag) })),
+    children: [
+      ...runs.map(({ text, bold, italic, flag }) => (flag ? flagged : run)(text, { bold: Boolean(bold), italics: Boolean(italic) || Boolean(flag) })),
+      ...(label ? [run(` ${label}`)] : []),
+    ],
   })
+}
+
+/** Danh mục tài liệu tham khảo cuối thuyết minh, theo thứ tự trích lần đầu. */
+function bibliography(numbers: ReadonlyMap<string, number>, sources: readonly PlaceSourceSummary[]) {
+  if (!numbers.size) return []
+  const byId = new Map(sources.map((source) => [source.id, source]))
+  const entries = [...numbers].sort((a, b) => a[1] - b[1]).flatMap(([id, number]) => byId.get(id) ? [[number, byId.get(id)!] as const] : [])
+  return [
+    new Paragraph({ keepNext: true, alignment: AlignmentType.CENTER, spacing: { ...bodySpacing, before: 240 }, children: [run("TÀI LIỆU THAM KHẢO", { bold: true })] }),
+    ...entries.map(([number, source]) => new Paragraph({
+      alignment: AlignmentType.JUSTIFIED,
+      spacing: bodySpacing,
+      indent: { left: firstLineIndent, hanging: firstLineIndent },
+      children: [run(`[${number}] ${referenceText(source)}`)],
+    })),
+  ]
 }
 
 /** Nội dung một mục: bản soạn đã lưu; mục chưa soạn mà có văn mẫu thì chép văn mẫu tô đỏ để không mất ý. */
@@ -113,15 +134,19 @@ function sectionContent(section: Report["outline"][number], draft: SectionDraft 
   return templateDraft("template-flagged", section.body ?? "")
 }
 
-export function buildReportDocument(report: Pick<Report, "outline" | "project">, drafts: ReadonlyMap<string, SectionDraft>) {
+export function buildReportDocument(
+  report: Pick<Report, "outline" | "project">, drafts: ReadonlyMap<string, SectionDraft>, sources: readonly PlaceSourceSummary[] = [],
+) {
   const project = report.project ?? {}
+  const numbers = referenceNumbers(report.outline, drafts, new Set(sources.map(({ id }) => id)))
   const body: (Paragraph | Table)[] = [...documentHeading(project)]
   for (const section of report.outline) {
     const draft = drafts.get(section.id)
     const missing = draft?.mode === "missing-drawing" || draft?.mode === "missing-quantities"
     body.push(headingParagraph(section, missing))
-    for (const paragraph of sectionContent(section, draft)) body.push(bodyParagraph(paragraph))
+    for (const paragraph of sectionContent(section, draft)) body.push(bodyParagraph(paragraph, referenceLabel(paragraph.refs, numbers)))
   }
+  body.push(...bibliography(numbers, sources))
   return new Document({
     creator: "Hữu Quang's Home",
     title: project.projectName?.value ? `Thuyết minh - ${project.projectName.value}` : "Thuyết minh",
@@ -141,9 +166,11 @@ export function buildReportDocument(report: Pick<Report, "outline" | "project">,
 }
 
 /** Tạo file Word trên trình duyệt và tải về. */
-export async function downloadReportDocx(report: Pick<Report, "name" | "outline" | "project">, drafts: ReadonlyMap<string, SectionDraft>) {
+export async function downloadReportDocx(
+  report: Pick<Report, "name" | "outline" | "project">, drafts: ReadonlyMap<string, SectionDraft>, sources: readonly PlaceSourceSummary[] = [],
+) {
   const { Packer } = await import("docx")
-  const blob = await Packer.toBlob(buildReportDocument(report, drafts))
+  const blob = await Packer.toBlob(buildReportDocument(report, drafts, sources))
   const url = URL.createObjectURL(blob)
   const link = document.createElement("a")
   link.href = url

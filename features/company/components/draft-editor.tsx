@@ -1,6 +1,6 @@
 "use client"
 
-import { Mark, mergeAttributes } from "@tiptap/core"
+import { Extension, Mark, mergeAttributes } from "@tiptap/core"
 import { EditorContent, useEditor, useEditorState } from "@tiptap/react"
 import StarterKit from "@tiptap/starter-kit"
 import { BoldIcon, EraserIcon, HighlighterIcon, ItalicIcon, Redo2Icon, Undo2Icon } from "lucide-react"
@@ -32,32 +32,59 @@ const Flag = Mark.create({
   },
 })
 
+/** Nguồn DD của đoạn (giữ khi sửa) và nhãn [n] chỉ để hiển thị. */
+const ParagraphRefs = Extension.create({
+  name: "paragraphRefs",
+  addGlobalAttributes() {
+    return [{
+      types: ["paragraph"],
+      attributes: {
+        refs: {
+          default: null,
+          parseHTML: (element) => element.getAttribute("data-refs")?.split(",").filter(Boolean) ?? null,
+          renderHTML: (attributes) => Array.isArray(attributes.refs) && attributes.refs.length ? { "data-refs": attributes.refs.join(",") } : {},
+        },
+        refLabel: {
+          default: null,
+          parseHTML: (element) => element.getAttribute("data-ref-label"),
+          renderHTML: (attributes) => attributes.refLabel ? { "data-ref-label": attributes.refLabel } : {},
+        },
+      },
+    }]
+  },
+})
+
 const extensions = [
   StarterKit.configure({
     heading: false, bulletList: false, orderedList: false, listItem: false, listKeymap: false, blockquote: false,
     codeBlock: false, code: false, horizontalRule: false, strike: false, link: false, underline: false,
   }),
   Flag,
+  ParagraphRefs,
 ]
 
 /**
  * Editor nội dung một mục (TipTap). Chỉ có đoạn văn, đậm, nghiêng và tô đỏ "cần bổ sung".
  * Cha đặt `key` theo mục và phiên bản bản soạn để nạp lại nội dung khi đổi mục hoặc soạn lại.
  */
-export function DraftEditor({ initial, editable, onChange }: {
+export function DraftEditor({ initial, editable, onChange, refLabel }: {
   initial: readonly DraftParagraph[]
   editable: boolean
   onChange: (paragraphs: DraftParagraph[]) => void
+  /** Nhãn trích dẫn của một đoạn DD, vd. "[1, 2]". */
+  refLabel?: (refs: readonly string[]) => string
 }) {
   const editor = useEditor({
     extensions,
-    content: draftToDoc(initial),
+    content: draftToDoc(initial, refLabel),
     editable,
     immediatelyRender: false,
     editorProps: {
       attributes: {
         class: "min-h-64 max-h-[70vh] overflow-y-auto rounded-md border bg-background px-4 py-3 text-[15px] leading-relaxed outline-none " +
-          "focus-visible:ring-2 focus-visible:ring-ring [&_p]:mb-2 [&_p]:text-justify [&_p]:indent-6",
+          "focus-visible:ring-2 focus-visible:ring-ring [&_p]:mb-2 [&_p]:text-justify [&_p]:indent-6 " +
+          "[&_p[data-ref-label]]:after:ml-1 [&_p[data-ref-label]]:after:text-xs [&_p[data-ref-label]]:after:text-sky-700 " +
+          "[&_p[data-ref-label]]:after:content-[attr(data-ref-label)] dark:[&_p[data-ref-label]]:after:text-sky-300",
       },
     },
     onUpdate: ({ editor: current }) => onChange(docToDraft(current.getJSON() as EditorNode)),

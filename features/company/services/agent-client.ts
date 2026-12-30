@@ -2,6 +2,7 @@ import { factBatchSize, factImageWidth } from "../data/drawing-facts"
 import { maxSourceImageBase64, sourceBatchSize, sourceImageWidth } from "../data/project-info"
 import type { SectionDraft } from "../data/section-draft"
 import type { ReportDetail } from "../data/report-schema"
+import { toUnicode } from "../data/vietnamese-encoding"
 import { checkAbort, openDrawing } from "./drawing-pdf"
 import { postJson, withRetry, type VisionProgress } from "./vision-client"
 
@@ -155,4 +156,26 @@ export function draftSection(reportId: string, sectionId: string, onWait: (secon
   return withRetry(
     () => postJson<{ draft: SectionDraft }>("/api/company/reports/draft", { reportId, sectionId }, "Không soạn được mục này.", signal),
     onWait, signal)
+}
+
+/** Lớp chữ của file PDF (nguồn địa danh) đọc trên trình duyệt, chuyển bảng mã cũ sang Unicode. Bản scan không có chữ thì trả về chuỗi rỗng. */
+export async function pdfPlainText(file: File, maxPages = 80) {
+  const document = await openDrawing(file)
+  try {
+    const pages: string[] = []
+    for (let number = 1; number <= Math.min(document.pageCount, maxPages); number++) {
+      const page = await document.pdf.getPage(number)
+      const content = await page.getTextContent()
+      let text = ""
+      for (const item of content.items) {
+        if (!("str" in item)) continue
+        text += item.str + (item.hasEOL ? "\n" : "")
+      }
+      page.cleanup()
+      pages.push(text)
+    }
+    return toUnicode(pages.join("\n\n").replace(/[ \t]+/g, " ").replace(/\n{3,}/g, "\n\n").trim()).text
+  } finally {
+    await document.close()
+  }
 }

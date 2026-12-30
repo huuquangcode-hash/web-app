@@ -1,5 +1,6 @@
 import { z } from "zod"
 
+import type { PlaceSourceSummary } from "./place-sources"
 import { projectInfoInput, type LegalDocSummary, type ProjectInfo, type TitleBlockReading } from "./project-info"
 
 /** Loại nguồn dữ liệu của một mục đề cương thuyết minh. */
@@ -298,4 +299,6 @@ export type ReportDetail = ReportPermissions & {
   legalDocs: LegalDocSummary[]
   /** Khung tên các trang bản vẽ đã đọc. */
   titleBlocks: TitleBlockReading[]
+  /** Nguồn DD (địa danh – tự nhiên), không kèm nội dung. */
+  placeSources: PlaceSourceSummary[]
 }

@@ -1,3 +1,4 @@
+import type { PlaceRequest } from "../data/place-sources"
 import type { LegalDoc, TitleBlockReading } from "../data/project-info"
 import type { QuantityRange, ReportCommand, ReportDetail, ReportList } from "../data/report-schema"
 import type { DraftParagraph, SectionDraft } from "../data/section-draft"
@@ -50,4 +51,24 @@ export async function saveDraftContent(reportId: string, sectionId: string, para
     headers: { "Content-Type": "application/json", "x-company-request": "1" },
     body: JSON.stringify({ reportId, sectionId, paragraphs }),
   })).draft
+}
+
+export type WikipediaHit = { title: string; snippet: string; url: string }
+
+/** Nguồn địa danh: tìm Wikipedia tiếng Việt. */
+export async function searchPlaceWikipedia(reportId: string, query: string) {
+  return (await reportFetch<{ results: WikipediaHit[] }>("/api/company/reports/places", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "x-company-request": "1" },
+    body: JSON.stringify({ action: "search-wikipedia", reportId, query }),
+  })).results
+}
+
+/** Nguồn địa danh: thêm, đánh dấu địa danh cũ, xóa; trả về chi tiết hồ sơ sau khi đổi. */
+export async function sendPlaceCommand(command: Exclude<PlaceRequest, { action: "search-wikipedia" }>) {
+  return (await reportFetch<{ detail: ReportDetail }>("/api/company/reports/places", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "x-company-request": "1" },
+    body: JSON.stringify(command),
+  })).detail
 }

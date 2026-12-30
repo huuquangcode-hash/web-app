@@ -12,6 +12,7 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 
+import { referenceLabel, referenceNumbers } from "../data/place-sources"
 import type { ReportDetail, ReportSection } from "../data/report-schema"
 import { draftModeLabels, flagCount, type DraftParagraph, type SectionDraft } from "../data/section-draft"
 import { draftSection } from "../services/agent-client"
@@ -47,6 +48,8 @@ export function ReportDraftPanel({ detail, canEdit }: { detail: ReportDetail; ca
   const draft = selected ? drafts?.get(selected.id) : undefined
   const undrafted = useMemo(() => report.outline.filter((section) => section.body?.trim() && !drafts?.has(section.id)), [report.outline, drafts])
   const flags = (edited ?? draft?.paragraphs ?? []).flatMap(({ runs }) => runs.filter(({ flag }) => flag))
+  const placeIds = useMemo(() => new Set(detail.placeSources.map(({ id }) => id)), [detail.placeSources])
+  const numbers = useMemo(() => referenceNumbers(report.outline, drafts ?? new Map(), placeIds), [report.outline, drafts, placeIds])
 
   function select(section: ReportSection) {
     if (edited) return toast.warning("Hãy lưu hoặc bỏ thay đổi của mục đang sửa trước.")
@@ -96,7 +99,7 @@ export function ReportDraftPanel({ detail, canEdit }: { detail: ReportDetail; ca
     setExporting(true)
     try {
       const { downloadReportDocx } = await import("../services/report-docx")
-      await downloadReportDocx(report, drafts ?? new Map())
+      await downloadReportDocx(report, drafts ?? new Map(), detail.placeSources)
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Không tạo được file Word.")
     } finally {
@@ -117,7 +120,7 @@ export function ReportDraftPanel({ detail, canEdit }: { detail: ReportDetail; ca
         <p className="max-w-3xl text-xs text-muted-foreground">
           Thuyết minh mẫu chỉ là khuôn câu chữ; agent chỉ lấy số liệu từ bản vẽ, Excel, văn bản pháp lý và thông tin dự án đã xác nhận.
           Số, tên không có nguồn được tô <span className="italic text-[#FF0000]">đỏ nghiêng</span> (rê chuột để xem lý do).
-          Mục CH giữ nguyên văn mẫu; mục DD, PL chưa có văn bản giữ văn mẫu tô đỏ.
+          Mục CH giữ nguyên văn mẫu; mục PL chưa có văn bản, mục DD chưa có nguồn địa danh giữ văn mẫu tô đỏ. Đoạn DD ghi số [n] của danh mục tài liệu tham khảo cuối file Word.
         </p>
         <div className="flex flex-wrap gap-2">
           {canEdit && undrafted.length > 0 && (
@@ -213,7 +216,7 @@ export function ReportDraftPanel({ detail, canEdit }: { detail: ReportDetail; ca
               </div>
             ) : (
               <DraftEditor key={`${selected.id}:${draft?.generatedAt}:${draft?.editedAt}:${reset}`} initial={draft?.paragraphs ?? []}
-                editable={canEdit && !working} onChange={setEdited} />
+                editable={canEdit && !working} onChange={setEdited} refLabel={(refs) => referenceLabel(refs, numbers)} />
             )}
 
             {flags.length > 0 && (

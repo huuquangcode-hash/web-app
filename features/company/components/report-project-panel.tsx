@@ -21,6 +21,7 @@ import type { ReportDetail, ReportDrawing } from "../data/report-schema"
 import { pdfPageCount, readLegalDocument, readTitleBlocks } from "../services/agent-client"
 import { loadSources } from "../services/report-client"
 import { AgentProgress, useAgentTask } from "./agent-progress"
+import { ReportPlacePanel } from "./report-place-panel"
 import type { RunReportCommand } from "./report-workspace"
 
 type PendingLegal = { file: File; pageCount: number; pages: string }
@@ -280,6 +281,8 @@ export function ReportProjectPanel({ detail, canEdit, canDelete, busy, run, onDe
           ))}
         </div>
       </section>
+
+      <ReportPlacePanel detail={detail} canEdit={canEdit} canDelete={canDelete} busy={working} onDetail={onDetail} />
     </div>
   )
 }

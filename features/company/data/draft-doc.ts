@@ -8,8 +8,9 @@ import type { DraftParagraph, DraftRun } from "./section-draft"
 type Mark = { type: string; attrs?: Record<string, unknown> }
 export type EditorNode = { type: string; text?: string; marks?: Mark[]; content?: EditorNode[]; attrs?: Record<string, unknown> }
 
-export function draftToDoc(paragraphs: readonly DraftParagraph[]): EditorNode {
-  const content = paragraphs.map(({ runs }) => {
+/** `label` cho biết nhãn trích dẫn của đoạn (vd. "[1, 2]") để editor hiển thị; nhãn không được lưu lại. */
+export function draftToDoc(paragraphs: readonly DraftParagraph[], label: (refs: readonly string[]) => string = () => ""): EditorNode {
+  const content = paragraphs.map(({ runs, refs }) => {
     const nodes = runs.filter(({ text }) => text).map((run) => {
       const marks: Mark[] = []
       if (run.bold) marks.push({ type: "bold" })
@@ -17,7 +18,8 @@ export function draftToDoc(paragraphs: readonly DraftParagraph[]): EditorNode {
       if (run.flag) marks.push({ type: "flag", attrs: { note: run.note ?? null } })
       return { type: "text", text: run.text, ...(marks.length && { marks }) }
     })
-    return { type: "paragraph", ...(nodes.length && { content: nodes }) }
+    const attrs = refs?.length ? { attrs: { refs: [...refs], refLabel: label(refs) || null } } : {}
+    return { type: "paragraph", ...attrs, ...(nodes.length && { content: nodes }) }
   })
   return { type: "doc", content: content.length ? content : [{ type: "paragraph" }] }
 }
@@ -34,9 +36,10 @@ export function docToDraft(doc: EditorNode): DraftParagraph[] {
       return
     }
     let runs: DraftRun[] = []
+    const refs = Array.isArray(node.attrs?.refs) ? (node.attrs.refs as unknown[]).filter((ref): ref is string => typeof ref === "string") : []
     const flush = () => {
       const trimmed = trimRuns(runs)
-      if (trimmed.length) paragraphs.push({ runs: trimmed })
+      if (trimmed.length) paragraphs.push({ runs: trimmed, ...(refs.length && { refs }) })
       runs = []
     }
     for (const child of node.content ?? []) {
