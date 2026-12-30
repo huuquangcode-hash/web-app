@@ -4,6 +4,32 @@ Tài liệu tổng hợp các đợt tối ưu, sửa đổi kỹ thuật và k�
 
 ---
 
+## 2026-12-30 — Nhóm 6: THIẾT KẾ → Khu dân cư - Thuyết minh (giai đoạn 4: địa danh – điều kiện tự nhiên)
+
+### Kiểm tra trước
+- Google Search grounding với khóa Gemini gói miễn phí: **không dùng được**. Mọi model khóa gọi được (`gemini-3.5-flash-lite`, `gemini-3.1-flash-lite`, `gemini-flash-latest`, `gemini-3.5-flash`) trả 429 khi bật công cụ tìm kiếm, cùng lúc gọi thường trả 200; các model `gemini-2.5-*` trả 404 với khóa này.
+
+### Quyết định của người dùng
+- Nguồn DD: Wikipedia tiếng Việt (app tự lấy) + nguồn người dùng thêm (trang web, PDF, văn bản dán); agent chỉ viết từ nội dung đã lưu.
+- Ghi nguồn: số [n] trong đoạn + danh mục **TÀI LIỆU THAM KHẢO** cuối thuyết minh.
+- Nguồn ghi địa danh trước sắp xếp đơn vị hành chính (01/7/2025): vẫn dùng, tô đỏ kèm ghi chú.
+
+### Thay đổi chính
+1. `data/place-sources.ts`: kiểu nguồn, yêu cầu API, chuyển HTML → chữ, dòng tài liệu tham khảo, đánh số theo thứ tự trích lần đầu.
+2. `services/place-fetch.ts`: tìm/lấy trang Wikipedia; tải trang web với chặn địa chỉ nội bộ (kể cả sau DNS và chuyển hướng), giới hạn thời gian, dung lượng, loại nội dung.
+3. Route `app/api/company/reports/places`; `report-store.ts`: subcollection `placeSources`, kiểm tra quyền sở hữu hồ sơ trước khi tải trang ngoài; `ReportDetail.placeSources`.
+4. `data/section-draft.ts`: mục DD có nguồn → agent soạn (`placeDraftSystemPrompt`, `buildPlaceParagraphs`); kiểm tra số theo nguồn được trích, **kiểm tra độ khớp câu với nguồn** (≥ 80% cặp âm tiết), tô đỏ toàn đoạn khi không có nguồn hoặc địa danh cũ; `paragraphs[].refs`.
+5. Editor giữ nguồn của đoạn và hiện nhãn [n]; xuất Word thêm số trích dẫn và danh mục tài liệu tham khảo.
+6. Giao diện mục **4. Nguồn địa danh – điều kiện tự nhiên** (`components/report-place-panel.tsx`); đọc chữ PDF trên trình duyệt (`pdfPlainText`).
+
+### Kết quả kiểm chứng
+- `npm test`: Pass (**16/16 file, 105/105 test**); `npm run lint`: Pass; `npm run build`: Pass.
+- Chạy thật với 2 trang Wikipedia ("Yên Trung, Nghệ An" 2.799 ký tự, "Nghệ An" 27.501 ký tự) và 4 mục DD của thuyết minh mẫu (cùng xã Yên Trung): các câu được giữ (ranh giới xã, diện tích 37,74 km², khí hậu nhiệt đới gió mùa, gió phơn tây nam tháng 4–8, gió mùa đông bắc, kênh Nhà Lê) khớp nguyên văn nguồn; số liệu sáp nhập 3 xã cũ, địa hình, mùa mưa, thủy văn (nguồn không có) tô đỏ.
+- Lần chạy đầu phát hiện agent chép câu mẫu mục Thủy văn ("chịu tác động mạnh bởi mạng lưới sông, rạch chằng chịt…") rồi gắn nguồn Wikipedia. Đo độ khớp cặp âm tiết: câu đúng nguồn 0,94–1,00, câu chép mẫu 0,11–0,55 → thêm kiểm tra ngưỡng 0,8; chạy lại, các câu đó đều bị tô đỏ.
+- **Hạn chế:** câu diễn đạt lại khác nhiều so với nguồn cũng bị tô đỏ (vd. "chia làm hai mùa" so với nguồn "có 2 mùa rõ rệt" đạt 0,33) — người dùng kiểm tra rồi bỏ tô đỏ. Kiểm tra độ khớp không xác nhận câu đúng ngữ cảnh. Chưa thử giao diện trên trình duyệt; chưa thử trang web ngoài Wikipedia.
+
+---
+
 ## 2026-12-30 — Nhóm 6: THIẾT KẾ → Khu dân cư - Thuyết minh (giai đoạn 3: thông tin dự án, soạn thảo, xuất Word)
 
 ### Quyết định của người dùng

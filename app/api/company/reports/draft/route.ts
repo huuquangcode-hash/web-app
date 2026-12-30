@@ -2,7 +2,8 @@ import { connection, type NextRequest } from "next/server"
 import { z } from "zod"
 
 import {
-  buildDraftParagraphs, draftChecker, draftParagraphs, draftPrompt, draftSchema, draftSystemPrompt, templateDraft, type SectionDraft,
+  buildDraftParagraphs, buildPlaceParagraphs, draftChecker, draftParagraphs, draftPrompt, draftSchema, draftSystemPrompt,
+  placeDraftPrompt, placeDraftSchema, placeDraftSystemPrompt, placePromptSources, templateDraft, type SectionDraft,
 } from "@/features/company/data/section-draft"
 import { dedupeFacts, rankFacts } from "@/features/company/data/section-review"
 import { generateJson, GeminiError } from "@/features/company/services/gemini"
@@ -64,6 +65,15 @@ export async function POST(request: NextRequest) {
     let draft: SectionDraft
     if (mode !== "ai") {
       draft = { sectionId: section.id, mode, paragraphs: templateDraft(mode, section.body ?? ""), sourceCount: 0, generatedAt }
+    } else if (!section.sources.includes("KT") && !section.sources.includes("SL") && !section.sources.includes("PL")) {
+      // Mục DD: viết từ nguồn địa danh đã tải về, mỗi đoạn ghi nguồn.
+      const sources = placePromptSources(context.places)
+      const { result, model } = await generateJson<unknown>({
+        system: placeDraftSystemPrompt, parts: [{ text: placeDraftPrompt(section, context.project, sources) }], schema: placeDraftSchema,
+      })
+      const paragraphs = buildPlaceParagraphs(result, section.body ?? "", context.project, sources)
+      if (!paragraphs.length) return json({ error: "Agent không trả về nội dung. Hãy thử lại." }, 502)
+      draft = { sectionId: section.id, mode, paragraphs, model, generatedAt, sourceCount: sources.length }
     } else {
       const usesDrawing = section.sources.includes("KT")
       if (usesDrawing && !context.facts.length) {

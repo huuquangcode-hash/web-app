@@ -8,6 +8,7 @@ import { getAppFirestore } from "@/lib/firestore-admin"
 import type { FirebaseProfile } from "@/lib/firebase-session"
 
 import { checkQuantityRange } from "../data/excel-quantities"
+import { placeLimits, type PlaceSource, type PlaceSourceSummary } from "../data/place-sources"
 import {
   checkProjectInfo, projectCandidates, sourceLimits,
   type LegalDoc, type LegalDocSummary, type LegalPage, type TitleBlockReading,
@@ -69,6 +70,13 @@ function titleBlockDocs(reportRef: DocumentReference) {
 function draftDocs(reportRef: DocumentReference) {
   return reportRef.collection("drafts")
 }
+
+/** Nguồn DD (địa danh – tự nhiên): `placeSources/{sourceId}`. */
+function placeSourceDocs(reportRef: DocumentReference) {
+  return reportRef.collection("placeSources")
+}
+
+const placeSummaryFields = ["id", "kind", "title", "url", "note", "accessedAt", "legacy", "chars"] as const
 
 function legalSummary(doc: LegalDoc): LegalDocSummary {
   const { pages, ...rest } = doc
@@ -135,12 +143,13 @@ export async function getReport(access: Access, reportId: string): Promise<Repor
   const drawingDocs = await drawings(ref).limit(reportLimits.drawings).get()
   const list = drawingDocs.docs.map((doc) => ({ ...doc.data(), id: doc.id }) as ReportDrawing)
   list.sort((a, b) => a.parsedAt.localeCompare(b.parsedAt) || a.id.localeCompare(b.id))
-  const [factSnapshot, reviewSnapshot, quantitySnapshot, legalSnapshot, titleSnapshot] = await Promise.all([
+  const [factSnapshot, reviewSnapshot, quantitySnapshot, legalSnapshot, titleSnapshot, placeSnapshot] = await Promise.all([
     factDocs(ref).select("drawingId", "page", "count", "model", "readAt").get(),
     reviewDocs(ref).get(),
     quantityDocs(ref).select(...quantitySummaryFields).get(),
     legalDocs(ref).get(),
     titleBlockDocs(ref).get(),
+    placeSourceDocs(ref).select(...placeSummaryFields).get(),
   ])
   const factPages = factSnapshot.docs.map((doc) => doc.data() as PageFactsSummary)
   const reviews = reviewSnapshot.docs.map((doc) => doc.data() as SectionReview)
@@ -150,8 +159,11 @@ export async function getReport(access: Access, reportId: string): Promise<Repor
     .sort((a, b) => a.readAt.localeCompare(b.readAt) || a.id.localeCompare(b.id))
   const titleBlocks = titleSnapshot.docs.map((doc) => doc.data() as TitleBlockReading)
     .sort((a, b) => a.drawingId.localeCompare(b.drawingId) || a.page - b.page)
+  const placeSources = placeSnapshot.docs.map((doc) => doc.data() as PlaceSourceSummary)
+    .sort((a, b) => a.accessedAt.localeCompare(b.accessedAt) || a.id.localeCompare(b.id))
   return {
-    report: publicReport(report), drawings: list, factPages, reviews, quantities, legalDocs: legal, titleBlocks, ...reportPermissions(access),
+    report: publicReport(report), drawings: list, factPages, reviews, quantities, legalDocs: legal, titleBlocks, placeSources,
+    ...reportPermissions(access),
   }
 }
 
@@ -557,14 +569,19 @@ export async function loadDraftContext(access: Access, reportId: string, section
   const section = report.outline.find(({ id }) => id === sectionId)
   if (!section) throw new ReportError("Không tìm thấy mục đề cương.", 404)
   const usesData = section.sources.includes("KT") || section.sources.includes("SL")
-  const [sources, legalSnapshot] = await Promise.all([
+  const [sources, legalSnapshot, placeSnapshot] = await Promise.all([
     categorySources(ref, report, usesData ? list : [], usesData ? section.categoryId : ""),
     legalDocs(ref).get(),
+    section.sources.includes("DD") ? placeSourceDocs(ref).get() : Promise.resolve(null),
   ])
   const legal = legalSnapshot.docs.map((doc) => doc.data() as LegalDoc)
-  const mode: DraftMode = draftMode(section, { drawingPages: sources.pageCount, quantities: sources.quantities.length, legalDocs: legal.length })
+  const places = (placeSnapshot?.docs ?? []).map((doc) => doc.data() as PlaceSource)
+    .sort((a, b) => a.accessedAt.localeCompare(b.accessedAt) || a.id.localeCompare(b.id))
+  const mode: DraftMode = draftMode(section, {
+    drawingPages: sources.pageCount, quantities: sources.quantities.length, legalDocs: legal.length, placeSources: places.length,
+  })
   const category = report.categories.find(({ id }) => id === section.categoryId)
-  return { ref, section, mode, ...sources, legal, project: report.project ?? {}, categoryName: category?.name ?? "" }
+  return { ref, section, mode, ...sources, legal, places, project: report.project ?? {}, categoryName: category?.name ?? "" }
 }
 
 export async function saveDraft(user: FirebaseProfile, ref: DocumentReference, draft: SectionDraft, action: "draft" | "save-draft") {
@@ -605,5 +622,44 @@ export async function saveReview(user: FirebaseProfile, ref: DocumentReference, 
     transaction.set(reviewDocs(ref).doc(review.sectionId), { ...review, updatedAt: now })
     transaction.update(ref, { updatedAt: now })
     logTransaction(transaction, user.uid, "company.report.review", ref.id, reportTarget(ref.id), "success")
+  })
+}
+
+/** Kiểm tra trước khi tải trang ngoài: hồ sơ của người dùng, có quyền sửa và còn chỗ thêm nguồn. */
+export async function checkPlaceSourceRoom(access: Access, reportId: string) {
+  const { ref } = await loadOwned(access, reportId)
+  const count = (await placeSourceDocs(ref).count().get()).data().count
+  if (count >= placeLimits.sources) throw new ReportError(`Mỗi hồ sơ lưu tối đa ${placeLimits.sources} nguồn địa danh.`, 409)
+}
+
+/** Thêm một nguồn DD (đã tải về/đã đọc ở máy chủ hoặc trình duyệt). */
+export async function addPlaceSource(user: FirebaseProfile, access: Access, reportId: string, source: Omit<PlaceSource, "id" | "legacy">) {
+  const { ref } = await loadOwned(access, reportId)
+  const sourceRef = placeSourceDocs(ref).doc()
+  await ref.firestore.runTransaction(async (transaction) => {
+    const existing = await transaction.get(placeSourceDocs(ref).select("url"))
+    if (existing.size >= placeLimits.sources) throw new ReportError(`Mỗi hồ sơ lưu tối đa ${placeLimits.sources} nguồn địa danh.`, 409)
+    if (source.url && existing.docs.some((doc) => doc.get("url") === source.url)) throw new ReportError("Nguồn này đã có trong hồ sơ.", 409)
+    const stored: PlaceSource & { chars: number } = {
+      ...source, id: sourceRef.id, legacy: false, text: source.text.slice(0, placeLimits.text), chars: Math.min(source.text.length, placeLimits.text),
+    }
+    transaction.create(sourceRef, stored)
+    transaction.update(ref, { updatedAt: new Date().toISOString() })
+    logTransaction(transaction, user.uid, "company.report.add-place-source", ref.id, reportTarget(ref.id), "success")
+  })
+}
+
+export async function changePlaceSource(
+  user: FirebaseProfile, access: Access, reportId: string, sourceId: string, change: { legacy: boolean } | "delete",
+) {
+  const { ref } = await loadOwned(access, reportId)
+  if (change === "delete") requirePermission(access, "delete")
+  const sourceRef = placeSourceDocs(ref).doc(sourceId)
+  await ref.firestore.runTransaction(async (transaction) => {
+    if (!(await transaction.get(sourceRef)).exists) throw new ReportError("Không tìm thấy nguồn địa danh.", 404)
+    if (change === "delete") transaction.delete(sourceRef)
+    else transaction.update(sourceRef, { legacy: change.legacy })
+    transaction.update(ref, { updatedAt: new Date().toISOString() })
+    logTransaction(transaction, user.uid, `company.report.${change === "delete" ? "delete" : "update"}-place-source`, ref.id, reportTarget(ref.id), "success")
   })
 }

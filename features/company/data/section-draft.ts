@@ -1,5 +1,6 @@
 import { z } from "zod"
 
+import { placeLimits, type PlaceSource } from "./place-sources"
 import { legalLabel, projectFieldKeys, projectFields, type LegalDoc, type ProjectInfo } from "./project-info"
 import type { ReportSection } from "./report-schema"
 import {
@@ -21,7 +22,11 @@ export const draftRun = z.object({
   flag: z.boolean().optional(),
   note: z.string().max(300).optional(),
 })
-export const draftParagraph = z.object({ runs: z.array(draftRun).max(400) })
+export const draftParagraph = z.object({
+  runs: z.array(draftRun).max(400),
+  /** Nguồn DD của đoạn (mã nguồn địa danh); xuất Word thành số [n] của danh mục tài liệu tham khảo. */
+  refs: z.array(z.string().regex(/^[a-zA-Z0-9_-]{1,64}$/)).max(20).optional(),
+})
 export const draftLimits = { paragraphs: 800, chars: 60_000 } as const
 export const draftParagraphs = z.array(draftParagraph).max(draftLimits.paragraphs, `Mỗi mục tối đa ${draftLimits.paragraphs} đoạn.`)
   .refine((paragraphs) => paragraphs.reduce((total, { runs }) => total + runs.reduce((sum, { text }) => sum + text.length, 0), 0) <= draftLimits.chars,
@@ -63,13 +68,14 @@ const templateNote = "Nội dung của thuyết minh mẫu (dự án khác): c�
 /** Cách soạn một mục theo nguồn đã gắn và dữ liệu đang có. Thứ tự ưu tiên nguồn: KT, SL, PL, CH. */
 export function draftMode(
   section: Pick<ReportSection, "sources" | "body">,
-  available: { drawingPages: number; quantities: number; legalDocs: number },
+  available: { drawingPages: number; quantities: number; legalDocs: number; placeSources?: number },
 ): DraftMode {
   if (!section.body?.trim()) return "empty"
   const sources = section.sources
   if (sources.includes("KT")) return available.drawingPages ? "ai" : "missing-drawing"
   if (sources.includes("SL")) return available.quantities ? "ai" : "missing-quantities"
   if (sources.includes("PL")) return available.legalDocs ? "ai" : "template-flagged"
+  if (sources.includes("DD")) return available.placeSources ? "ai" : "template-flagged"
   if (sources.includes("CH") && !sources.includes("DD")) return "template"
   return "template-flagged"
 }
@@ -191,52 +197,193 @@ const normalize = (text: string) => text.normalize("NFC").replace(/\s+/g, " ").t
 /** Cụm từ hai chữ viết hoa trở lên (tên riêng: địa danh, tên cơ quan…). */
 const namePattern = /\p{Lu}[\p{L}]*(?:[ \t]+\p{Lu}[\p{L}]*)+/gu
 
+const templateNamesOf = (template: string) => new Set([...template.matchAll(namePattern)].map(([name]) => normalize(name)))
+
 /**
- * Đoạn văn agent viết → các run. Phần trong [[ ]] tô đỏ; số không có trong nguồn tô đỏ (cả cụm ký hiệu/đơn vị);
- * tên riêng chép từ template mà nguồn không nhắc tới cũng tô đỏ.
+ * Một đoạn agent viết → các run. Phần trong [[ ]] tô đỏ; số không có trong nguồn tô đỏ (cả cụm ký hiệu/đơn vị);
+ * tên riêng chép từ template mà nguồn không nhắc tới cũng tô đỏ. Trả về null khi đoạn rỗng.
  */
+function paragraphRuns(
+  source: string, templateNames: ReadonlySet<string>, check: ReturnType<typeof draftChecker>,
+  extra?: (text: string, flaggedRanges: readonly Range[]) => Range[],
+): DraftRun[] | null {
+  // Chuẩn hóa khoảng trắng trước khi tính vị trí; dấu [[ hoặc ]] lẻ bị bỏ.
+  const normalized = source.replace(/\s+/g, " ").trim()
+  const plainPart = (part: string) => part.replace(/\[\[|\]\]/g, "")
+  let text = ""
+  const ranges: Range[] = []
+  let last = 0
+  for (const match of normalized.matchAll(/\[\[([\s\S]*?)\]\]/g)) {
+    text += plainPart(normalized.slice(last, match.index))
+    const inner = plainPart(match[1]).trim() || "…"
+    ranges.push({ start: text.length, end: text.length + inner.length, note: "Cần bổ sung: nguồn không có thông tin này." })
+    text += inner
+    last = match.index + match[0].length
+  }
+  text += plainPart(normalized.slice(last))
+  if (!text.trim()) return null
+  const flagged = (start: number, end: number) => ranges.some((range) => start < range.end && end > range.start)
+  for (const { core, index } of valueCores(text)) {
+    if (flagged(index, index + core.length)) continue
+    const signed = { number: parseVietnameseNumber(core), ...numberSignature(text, index, index + core.length) }
+    if (check.supports(signed)) continue
+    let start = index
+    let end = index + core.length
+    while (start > 0 && tokenChar.test(text[start - 1])) start--
+    while (end < text.length && tokenChar.test(text[end])) end++
+    while (end > index + core.length && /[.,/]/.test(text[end - 1])) end--
+    ranges.push({ start, end, note: "Số không có trong nguồn (bản vẽ, Excel, văn bản pháp lý, thông tin dự án)." })
+  }
+  for (const match of text.matchAll(namePattern)) {
+    const start = match.index
+    const end = start + match[0].length
+    if (flagged(start, end) || !templateNames.has(normalize(match[0])) || check.mentions(match[0])) continue
+    ranges.push({ start, end, note: "Tên lấy từ thuyết minh mẫu (dự án khác), nguồn không có." })
+  }
+  if (extra) ranges.push(...extra(text, [...ranges]))
+  return runsOf(text, ranges)
+}
+
+/** Kết quả agent tổng hợp (mục KT/SL/PL) → các đoạn đã kiểm tra nguồn. */
 export function buildDraftParagraphs(raw: unknown, template: string, check: ReturnType<typeof draftChecker>): DraftParagraph[] {
   const parsed = z.object({ paragraphs: z.array(z.string()) }).safeParse(raw)
   if (!parsed.success) return []
-  const templateNames = new Set([...template.matchAll(namePattern)].map(([name]) => normalize(name)))
-  const paragraphs: DraftParagraph[] = []
-  for (const source of parsed.data.paragraphs.slice(0, draftLimits.paragraphs)) {
-    // Chuẩn hóa khoảng trắng trước khi tính vị trí; dấu [[ hoặc ]] lẻ bị bỏ.
-    const normalized = source.replace(/\s+/g, " ").trim()
-    const plainPart = (part: string) => part.replace(/\[\[|\]\]/g, "")
-    let text = ""
+  const templateNames = templateNamesOf(template)
+  return parsed.data.paragraphs.slice(0, draftLimits.paragraphs).flatMap((text) => {
+    const runs = paragraphRuns(text, templateNames, check)
+    return runs ? [{ runs }] : []
+  })
+}
+
+export const placeDraftSystemPrompt = [
+  "Bạn là agent tổng hợp, soạn MỘT mục về địa danh, vị trí, điều kiện tự nhiên (địa hình, khí hậu, thủy văn, địa chất…) của",
+  "thuyết minh thiết kế hạ tầng kỹ thuật khu dân cư tại Việt Nam cho dự án đang làm.",
+  "Đầu vào (JSON): section (số, tiêu đề); template: nội dung cùng mục của thuyết minh MẪU thuộc DỰ ÁN KHÁC, chỉ dùng làm khuôn bố cục,",
+  "văn phong; MỌI địa danh, số liệu trong template KHÔNG thuộc dự án này. project: thông tin dự án đã xác nhận (tên, địa điểm…).",
+  "sources: các nguồn đã tải về (id, title, text). Nhiệm vụ: viết lại mục cho địa điểm của dự án này theo khuôn của template.",
+  "Trả về paragraphs; mỗi phần tử gồm:",
+  "- text: một đoạn văn, không có tiêu đề mục, không Markdown, không ghi số trích dẫn.",
+  "- sources: id các nguồn chứa nội dung của đoạn (ít nhất một). Đoạn không có nguồn nào thì để mảng rỗng và đặt cả đoạn trong [[ ]].",
+  "- legacy: true nếu nội dung đoạn mô tả theo đơn vị hành chính trước sắp xếp ngày 01/7/2025 (có cấp huyện, tên xã/huyện cũ",
+  "  trước sáp nhập), hoặc nguồn ghi rõ thời điểm trước ngày đó; ngược lại false.",
+  "Quy tắc bắt buộc:",
+  "1. Chỉ dùng thông tin có trong sources và project; không dùng hiểu biết riêng, không suy đoán, không bổ sung số liệu.",
+  "   Viết sát câu chữ của nguồn (máy chủ so từng câu với nguồn được ghi; câu không có trong nguồn bị tô đỏ). KHÔNG chép câu của",
+  "   template rồi ghi nguồn: câu template mà nguồn không nói thì đặt cả câu trong [[ ]].",
+  "2. Chép đúng mọi chữ số của nguồn (không làm tròn, không quy đổi, không tính toán).",
+  "3. Ý nào của template mà nguồn không có: vẫn viết câu đó nhưng đặt phần thiếu trong [[ ]] mô tả ngắn điều cần bổ sung.",
+  "4. Nguồn về tỉnh (không riêng địa điểm dự án) thì nói rõ là của tỉnh, không gán cho xã/khu vực dự án.",
+].join("\n")
+
+export const placeDraftSchema = {
+  type: "OBJECT",
+  properties: {
+    paragraphs: {
+      type: "ARRAY",
+      items: {
+        type: "OBJECT",
+        properties: { text: { type: "STRING" }, sources: { type: "ARRAY", items: { type: "STRING" } }, legacy: { type: "BOOLEAN" } },
+        required: ["text", "sources", "legacy"],
+      },
+    },
+  },
+  required: ["paragraphs"],
+} as const
+
+/** Nguồn gửi cho agent: mã ngắn S1, S2…; cắt chữ từng nguồn và tổng theo giới hạn. */
+export function placePromptSources(sources: readonly PlaceSource[]) {
+  let total = 0
+  return sources.flatMap((source, index) => {
+    const room = Math.min(placeLimits.promptText, placeLimits.promptTotal - total)
+    if (room <= 0) return []
+    const text = source.text.slice(0, room)
+    total += text.length
+    return [{ key: `S${index + 1}`, source, text }]
+  })
+}
+
+export function placeDraftPrompt(section: Pick<ReportSection, "number" | "title" | "body">, project: ProjectInfo, sources: ReturnType<typeof placePromptSources>) {
+  return JSON.stringify({
+    section: { number: section.number, title: section.title },
+    template: section.body ?? "",
+    project: Object.fromEntries(projectFieldKeys.flatMap((key) => project[key] ? [[projectFields[key], project[key]!.value]] : [])),
+    sources: sources.map(({ key, source, text }) => ({ id: key, title: source.title, text })),
+  })
+}
+
+/** Cặp âm tiết liền nhau (chữ thường, NFC) — đơn vị so khớp câu với nguồn. */
+function syllablePairs(text: string) {
+  const syllables = text.normalize("NFC").toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []
+  return syllables.slice(1).map((syllable, index) => `${syllables[index]} ${syllable}`)
+}
+
+/** Tỉ lệ cặp âm tiết của câu phải có trong nguồn đoạn đó trích; thấp hơn thì câu bị tô đỏ (đã đo: câu chép nguồn 0,94–1,00; câu chép mẫu 0,11–0,55). */
+export const placeCoverage = 0.8
+
+/**
+ * Câu (ngoài phần đã tô đỏ) mà phần lớn cặp âm tiết không có trong các nguồn được trích → tô đỏ: agent có thể chép câu của thuyết minh
+ * mẫu rồi gắn nguồn. Câu quá ngắn (dưới 3 cặp) bỏ qua.
+ */
+function unsupportedSentences(corpus: ReadonlySet<string>) {
+  return (text: string, flaggedRanges: readonly Range[]): Range[] => {
+    // Phần đã tô đỏ (số thiếu nguồn, [[ ]]) không tính vào tỉ lệ khớp.
+    const visible = text.split("").map((char, index) => flaggedRanges.some((range) => index >= range.start && index < range.end) ? "\u0000" : char)
     const ranges: Range[] = []
-    let last = 0
-    for (const match of normalized.matchAll(/\[\[([\s\S]*?)\]\]/g)) {
-      text += plainPart(normalized.slice(last, match.index))
-      const inner = plainPart(match[1]).trim() || "…"
-      ranges.push({ start: text.length, end: text.length + inner.length, note: "Cần bổ sung: nguồn không có thông tin này." })
-      text += inner
-      last = match.index + match[0].length
+    // Ranh giới câu: . ; ! ? đứng trước khoảng trắng hoặc cuối đoạn (dấu chấm trong số như 1.800 không tách câu).
+    const ends = [...text.matchAll(/[.;!?](?=\s|$)/g)].map(({ index }) => index + 1)
+    if (!ends.length || ends.at(-1)! < text.length) ends.push(text.length)
+    let cursor = 0
+    for (const boundary of ends) {
+      const piece = text.slice(cursor, boundary)
+      const start = cursor + (piece.length - piece.trimStart().length)
+      const end = cursor + piece.trimEnd().length
+      cursor = boundary
+      if (end <= start) continue
+      // Cặp âm tiết chỉ lấy trong từng phần chưa tô đỏ, không nối qua phần đã tô.
+      const pairs = visible.slice(start, end).join("").split("\u0000").flatMap(syllablePairs)
+      if (pairs.length < 3) continue
+      if (pairs.filter((pair) => corpus.has(pair)).length / pairs.length >= placeCoverage) continue
+      ranges.push({ start, end, note: "Câu không khớp nội dung nguồn đã trích: kiểm tra lại hoặc viết theo đúng nguồn." })
     }
-    text += plainPart(normalized.slice(last))
-    if (!text.trim()) continue
-    const flagged = (start: number, end: number) => ranges.some((range) => start < range.end && end > range.start)
-    for (const { core, index } of valueCores(text)) {
-      if (flagged(index, index + core.length)) continue
-      const signed = { number: parseVietnameseNumber(core), ...numberSignature(text, index, index + core.length) }
-      if (check.supports(signed)) continue
-      let start = index
-      let end = index + core.length
-      while (start > 0 && tokenChar.test(text[start - 1])) start--
-      while (end < text.length && tokenChar.test(text[end])) end++
-      while (end > index + core.length && /[.,/]/.test(text[end - 1])) end--
-      ranges.push({ start, end, note: "Số không có trong nguồn (bản vẽ, Excel, văn bản pháp lý, thông tin dự án)." })
-    }
-    for (const match of text.matchAll(namePattern)) {
-      const start = match.index
-      const end = start + match[0].length
-      if (flagged(start, end) || !templateNames.has(normalize(match[0])) || check.mentions(match[0])) continue
-      ranges.push({ start, end, note: "Tên lấy từ thuyết minh mẫu (dự án khác), nguồn không có." })
-    }
-    paragraphs.push({ runs: runsOf(text, ranges) })
+    return ranges
   }
-  return paragraphs
+}
+
+const legacyNote = "Nguồn mô tả theo đơn vị hành chính trước sắp xếp ngày 01/7/2025: kiểm tra lại địa danh."
+
+/**
+ * Kết quả agent cho mục DD → các đoạn kèm nguồn. Đoạn không ghi nguồn hợp lệ, hoặc dùng nguồn ghi địa danh cũ, tô đỏ toàn bộ;
+ * số trong đoạn chỉ được chấp nhận khi có trong chính các nguồn đoạn đó trích (hoặc thông tin dự án).
+ */
+export function buildPlaceParagraphs(raw: unknown, template: string, project: ProjectInfo, sources: ReturnType<typeof placePromptSources>): DraftParagraph[] {
+  const parsed = z.object({
+    paragraphs: z.array(z.object({ text: z.string(), sources: z.array(z.string()).default([]), legacy: z.boolean().default(false) })),
+  }).safeParse(raw)
+  if (!parsed.success) return []
+  const byKey = new Map(sources.map((item) => [item.key, item]))
+  const templateNames = templateNamesOf(template)
+  return parsed.data.paragraphs.slice(0, draftLimits.paragraphs).flatMap((paragraph) => {
+    const cited = [...new Set(paragraph.sources)].flatMap((key) => byKey.get(key) ? [byKey.get(key)!] : [])
+    const check = draftChecker({
+      project, facts: [], quantities: [],
+      legal: [{
+        id: "", fileName: "", pageCount: 0, model: "", readAt: "", updatedAt: "",
+        pages: [{ page: 1, header: null, items: cited.map(({ source, text }) => ({ field: "other" as const, name: source.title, value: source.title, quote: text })) }],
+      }],
+    })
+    const corpus = new Set([
+      ...cited.flatMap(({ text }) => syllablePairs(text)),
+      ...projectFieldKeys.flatMap((key) => project[key] ? syllablePairs(project[key]!.value) : []),
+    ])
+    const runs = paragraphRuns(paragraph.text, templateNames, check, unsupportedSentences(corpus))
+    if (!runs) return []
+    const refs = cited.map(({ source }) => source.id)
+    const whole = !cited.length ? "Đoạn không ghi nguồn." : paragraph.legacy || cited.some(({ source }) => source.legacy) ? legacyNote : ""
+    const finalRuns = whole
+      ? [{ text: runs.map(({ text }) => text).join(""), flag: true, note: whole }]
+      : runs
+    return [{ runs: finalRuns, ...(refs.length && { refs }) }]
+  })
 }
 
 /** Gộp các vùng tô đỏ chồng nhau rồi cắt đoạn văn thành run. */
