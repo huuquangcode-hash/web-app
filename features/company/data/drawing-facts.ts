@@ -38,6 +38,8 @@ export function factSystemPrompt(categoryName: string) {
     "không suy đoán giá trị bị che hoặc mờ. Bỏ qua khung tên (tên công ty, người ký, ngày, số bản vẽ), lưới tọa độ và tỷ lệ bản vẽ.",
     `Mỗi trang tối đa ${reportLimits.factsPerPage} số liệu, ưu tiên số liệu tổng hợp (bảng thống kê, ghi chú, mặt cắt điển hình).`,
     "Bảng tính chi tiết theo từng cọc, từng cột lưới hoặc từng ô: chỉ lấy dòng/cột TỔNG, không chép từng ô; bỏ các ô bằng 0.",
+    "Đọc HẾT các dòng chú thích vật liệu/lớp kết cấu (dòng chữ có đường dẫn chỉ vào cấu kiện, vd. \"Bó vỉa KT30x15cm\",",
+    "\"Bê tông đệm M100 đá 2x4\", \"Lớp VXM M75 dày 2cm\"): mỗi số trong các dòng này là một số liệu, name ghi rõ cấu kiện/lớp.",
   ].join("\n")
 }
 
@@ -74,8 +76,37 @@ export const factSchema = {
 const squash = (text: string) => text.replace(/\s+/g, " ").trim()
 
 /**
- * Nhận số liệu cho đúng các trang đã gửi. Giá trị phải có chữ số và phải nằm nguyên văn trong câu trích
- * (để agent đối chiếu tra ngược được); trùng lặp bị bỏ. Trang được gửi mà không có số liệu vẫn có kết quả rỗng.
+ * `value` nằm trong `quote` như một số độc lập: không là phần của số lớn hơn ("50" trong "150", "5" trong "2.5") và
+ * không bị cắt khỏi ký hiệu một chữ cái ("150" trong "M150", "98" trong "K98", "1" trong "T1").
+ */
+export function quotedAsNumber(quote: string, value: string) {
+  for (let at = quote.indexOf(value); at >= 0; at = quote.indexOf(value, at + 1)) {
+    const before = quote.slice(0, at)
+    const after = quote.slice(at + value.length)
+    if (/^\d/.test(value) && (/\d[.,]?$/.test(before) || /(^|[^\p{L}])\p{L}$/u.test(before))) continue
+    if (/\d$/.test(value) && /^[.,]?\d/.test(after)) continue
+    return true
+  }
+  return false
+}
+
+/**
+ * Giá trị chép nguyên văn từ câu trích. Agent cắt mất ký hiệu một chữ cái đứng liền trước thì lấy lại từ câu trích
+ * ("6.00" trong "R6.00" → "R6.00", "150" trong "M150" → "M150"); không nằm trong câu trích như một số độc lập thì bỏ.
+ */
+export function quotedValue(quote: string, value: string) {
+  if (quotedAsNumber(quote, value)) return value
+  if (!/^\d/.test(value)) return null
+  for (let at = quote.indexOf(value); at >= 0; at = quote.indexOf(value, at + 1)) {
+    const symbol = quote.slice(0, at).match(/(?:^|[^\p{L}])(\p{L})$/u)?.[1]
+    if (symbol && quotedAsNumber(quote, symbol + value)) return symbol + value
+  }
+  return null
+}
+
+/**
+ * Nhận số liệu cho đúng các trang đã gửi. Giá trị phải có chữ số và phải nằm nguyên văn trong câu trích như một số
+ * độc lập (để agent đối chiếu tra ngược được, xem `quotedValue`); trùng lặp bị bỏ. Trang được gửi mà không có số liệu vẫn có kết quả rỗng.
  */
 export function cleanFacts(raw: unknown, requested: readonly number[]): { page: number; facts: DrawingFact[] }[] {
   const parsed = z.object({
@@ -91,8 +122,10 @@ export function cleanFacts(raw: unknown, requested: readonly number[]): { page: 
     if (!list) continue
     const seen = new Set(list.map(({ name, value }) => `${name}|${value}`))
     for (const fact of facts) {
-      const candidate = { name: squash(fact.name), value: squash(fact.value), unit: squash(fact.unit), quote: squash(fact.quote) }
-      if (!/\d/.test(candidate.value) || !candidate.quote.includes(candidate.value)) continue
+      const quote = squash(fact.quote)
+      const value = quotedValue(quote, squash(fact.value))
+      if (!value || !/\d/.test(value)) continue
+      const candidate = { name: squash(fact.name), value, unit: squash(fact.unit), quote }
       const checked = drawingFact.safeParse(candidate)
       const key = `${candidate.name}|${candidate.value}`
       if (!checked.success || seen.has(key) || list.length >= reportLimits.factsPerPage) continue

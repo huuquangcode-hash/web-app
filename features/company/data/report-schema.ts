@@ -209,7 +209,8 @@ export type PageFactsSummary = Omit<PageFacts, "facts"> & { count: number }
 /**
  * Kết quả đối chiếu một số liệu trong đoạn văn mẫu:
  * match = khớp bản vẽ; fixed = lệch, đã tự sửa theo bản vẽ (ghi nhật ký, hoàn tác được);
- * conflict = lệch ký hiệu/đơn vị, không tự sửa; no-source = không có số liệu bản vẽ tương ứng.
+ * conflict = lệch nhưng không tự sửa (lệch ký hiệu/đơn vị, hoặc giá trị mẫu cũng có trên bản vẽ nên ghép cặp không chắc chắn),
+ * lý do ở `note`; no-source = không có số liệu bản vẽ tương ứng.
  */
 export type ReviewFinding = {
   id: string
@@ -218,6 +219,8 @@ export type ReviewFinding = {
   before: string
   description: string
   status: "match" | "fixed" | "conflict" | "no-source"
+  /** Lý do máy chủ không tự sửa (chỉ với conflict). */
+  note?: string
   after?: string
   applied?: boolean
   source?: { drawingId: string; page: number; name: string; value: string; unit: string; quote: string }

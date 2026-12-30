@@ -45,6 +45,8 @@ function reviewDocs(reportRef: DocumentReference) {
 }
 
 const factDocId = (drawingId: string, page: number) => `${drawingId}_${page}`
+/** Độ dài tối đa của tiêu đề trang gửi kèm mỗi số liệu cho agent đối chiếu. */
+const sheetTitleLength = 160
 
 function requirePermission(access: Access, permission: "read" | "create" | "update" | "delete") {
   if (!canUseReports(access, permission)) throw new ReportError("Bạn chưa được cấp quyền cho thao tác này.", 403)
@@ -311,12 +313,17 @@ export async function loadReviewContext(access: Access, reportId: string, sectio
   const category = report.categories.find(({ id }) => id === section.categoryId)
   if (!pages.length) throw new ReportError(`Bộ bản vẽ không có trang nào của hạng mục “${category?.name ?? ""}”.`, 400)
   const wanted = new Set(pages.map(({ drawingId, page }) => factDocId(drawingId, page)))
+  // Tiêu đề trang cho agent đối chiếu biết đối tượng của số liệu (tuyến, nút giao, cấu kiện...).
+  const sheets = new Map(list.flatMap((drawing) => drawing.pages.map((item) => [
+    factDocId(drawing.id, item.page), (item.vision?.title || item.titleText).slice(0, sheetTitleLength),
+  ] as const)))
   const snapshot = await factDocs(ref).get()
   const facts: ReviewFact[] = []
   for (const doc of snapshot.docs) {
     if (!wanted.has(doc.id)) continue
     const stored = doc.data() as PageFacts
-    for (const fact of stored.facts) facts.push({ ...fact, id: `f${facts.length + 1}`, drawingId: stored.drawingId, page: stored.page })
+    const sheet = sheets.get(doc.id) ?? ""
+    for (const fact of stored.facts) facts.push({ ...fact, id: `f${facts.length + 1}`, drawingId: stored.drawingId, page: stored.page, sheet })
   }
   const readPages = snapshot.docs.filter((doc) => wanted.has(doc.id)).length
   return { ref, section, facts, pageCount: pages.length, readPages, categoryName: category?.name ?? "" }

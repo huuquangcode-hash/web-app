@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest"
 
-import { cleanFacts } from "@/features/company/data/drawing-facts"
+import { cleanFacts, quotedAsNumber, quotedValue } from "@/features/company/data/drawing-facts"
 import {
-  formatVietnameseNumber, parseDrawingNumber, parseVietnameseNumber, rankFacts, resolveFindings, reviewedText, sameNumber,
-  sectionStatus, textHash, type ReviewFact,
+  dedupeFacts, formatVietnameseNumber, numberSignature, parseDrawingNumber, parseVietnameseNumber, rankFacts, resolveFindings,
+  reviewedText, reviewPrompt, sameNumber, sectionStatus, textHash, type ReviewFact,
 } from "@/features/company/data/section-review"
 
 const fact = (id: string, value: string, quote: string, extra: Partial<ReviewFact> = {}): ReviewFact => ({
@@ -73,6 +73,69 @@ describe("resolveFindings", () => {
     expect(reviewedText(body, undone)).toBe(body)
   })
 
+  it("reads symbols and units around the number from the original text, never auto-fixing across them", () => {
+    // Trường hợp thật (bộ Đập Côi tr. 12–13): agent cắt "98" khỏi "K98" và ghép với "dày 50cm"; ghép "40x40x5cm" với gạch mm.
+    const text = "khuôn đường (50cm) K ≥ 0,98; lớp đất đầm chặt K98 dày 50cm. Gạch Terazzo kích thước 40x40x5cm; " +
+      "vữa xi măng mác M75 dày 2cm; Bvh=2x2,0m; 32 vị trí; Rtk=(8-12)m."
+    const drawing = [
+      fact("k", "50", "- Lớp đất đầm chặt K98 dày 50cm.", { name: "Chiều dày Lớp đất đầm chặt K98", unit: "cm" }),
+      fact("g", "400x400x50", "Gạch Tezzaro KT400x400x50", { name: "Kích thước gạch Tezzaro", unit: "mm" }),
+      fact("v", "M75", "Vữa XM M75 dày 2cm", { name: "Mác vữa", unit: "" }),
+      fact("h", "2000", "2000", { name: "Chiều rộng vỉa hè", unit: "mm" }),
+      fact("n", "32", "32 VỊ TRÍ ĐÈN", { name: "Số vị trí đèn", unit: "vị trí" }),
+      fact("r", "R=10m", "R=10m", { name: "Bán kính vuốt nối", unit: "m" }),
+    ]
+    const findings = resolveFindings({
+      findings: [
+        { context: "đầm chặt K98 dày 50cm", figure: "98", factId: "k", drawingValue: "50", description: "Độ chặt" },
+        { context: "kích thước 40x40x5cm", figure: "40", factId: "g", drawingValue: "400", description: "Gạch dài" },
+        { context: "kích thước 40x40x5cm", figure: "5", factId: "g", drawingValue: "50", description: "Gạch dày" },
+        { context: "mác M75 dày 2cm", figure: "75", factId: "v", drawingValue: "M75", description: "Mác vữa" },
+        { context: "Bvh=2x2,0m", figure: "2,0", factId: "h", drawingValue: "2000", description: "Vỉa hè" },
+        { context: "32 vị trí", figure: "32", factId: "n", drawingValue: "32", description: "Số vị trí" },
+        { context: "Rtk=(8-12)m", figure: "12", factId: "r", drawingValue: "10", description: "Bán kính" },
+      ],
+    }, text, drawing)
+    expect(findings.map(({ before, status }) => [before, status])).toEqual([
+      ["98", "conflict"], ["40", "conflict"], ["5", "conflict"], ["75", "match"], ["2,0", "conflict"], ["32", "match"], ["12", "conflict"],
+    ])
+    expect(reviewedText(text, findings)).toBe(text)
+  })
+
+  it("does not auto-fix when the report value also appears on the drawings (doubtful pairing)", () => {
+    // Trường hợp thật (mục e): "mặt đường BTXM dốc 5%" bị ghép với độ dốc ngang 2.0%, trong khi bản vẽ có "5.0%".
+    const text = "Đan rãnh: vuốt dốc đan rãnh 5% bằng mặt đường BTXM dốc 5%."
+    const drawing = [
+      fact("i", "2.0%", "2.0%", { page: 7, name: "Độ dốc mặt đường", unit: "%" }),
+      fact("j", "5.0", "5.0%", { page: 13, name: "Độ dốc kết cấu mặt đường", unit: "%" }),
+    ]
+    const [finding] = resolveFindings({
+      findings: [{ context: "mặt đường BTXM dốc 5%", figure: "5%", factId: "i", drawingValue: "2.0%", description: "Độ dốc" }],
+    }, text, drawing)
+    expect(finding).toMatchObject({ before: "5%", status: "conflict", source: { page: 7 } })
+    expect(finding.note).toContain("trang 13")
+    expect(finding.after).toBeUndefined()
+  })
+
+  it("reads number signatures of dimension groups and plain numbers", () => {
+    const at = (text: string, core: string) => numberSignature(text, text.indexOf(core), text.indexOf(core) + core.length)
+    expect(at("bó vỉa KT30x15cm,", "15")).toEqual({ prefix: "", suffix: "cm" })
+    expect(at("diện tích 23.348,57m2.", "23.348,57")).toEqual({ prefix: "", suffix: "m2" })
+    expect(at("ống D600 dài", "600")).toEqual({ prefix: "d", suffix: "" })
+    expect(at("L=1.176,50m,", "1.176,50")).toEqual({ prefix: "", suffix: "m" })
+    expect(at("taluy 1/1,5.", "1,5")).toEqual({ prefix: "", suffix: "" })
+  })
+
+  it("drops facts repeated on pages of the same sheet", () => {
+    const repeated = [
+      fact("a", "5.50", "Bề rộng mặt đường: 5.50 m", { page: 22, sheet: "TRẮC NGANG CHI TIẾT TUYẾN T1", name: "Cọc 1" }),
+      fact("b", "5.50", "Bề rộng mặt đường: 5.50 m", { page: 23, sheet: "TRẮC NGANG CHI TIẾT TUYẾN T1", name: "Cọc 9" }),
+      fact("c", "5.50", "Bề rộng mặt đường: 5.50 m", { page: 27, sheet: "TRẮC NGANG CHI TIẾT TUYẾN T2", name: "Cọc 1" }),
+    ]
+    expect(dedupeFacts(repeated).map(({ id }) => id)).toEqual(["a", "c"])
+    expect(reviewPrompt({ title: "t", body: "b" }, repeated.slice(0, 1))).toContain("\"sheet\":\"TRẮC NGANG CHI TIẾT TUYẾN T1\"")
+  })
+
   it("locates repeated figures by context without reusing a position", () => {
     const text = "BxH=(0,6x0,6)m"
     const findings = resolveFindings({
@@ -128,5 +191,26 @@ describe("cleanFacts", () => {
       ] },
       { page: 22, facts: [] },
     ])
+  })
+
+  it("requires the value to stand as a whole number in the quote", () => {
+    // Trường hợp thật (tr. 13): value "150" với câu trích "Bê tông M150 đá 2x4".
+    expect(quotedAsNumber("Bê tông M150 đá 2x4", "150")).toBe(false)
+    expect(quotedAsNumber("Bê tông M150 đá 2x4", "M150")).toBe(true)
+    expect(quotedAsNumber("Lớp đất đầm chặt K98 dày 50cm", "98")).toBe(false)
+    expect(quotedAsNumber("cọc 150", "50")).toBe(false)
+    expect(quotedAsNumber("L=2.50m", "50")).toBe(false)
+    expect(quotedAsNumber("L=150.5m", "150")).toBe(false)
+    expect(quotedAsNumber("Bó vỉa KT30x15cm", "30")).toBe(true)
+    expect(quotedAsNumber("Gạch Tezzaro KT400x400x50", "400x400x50")).toBe(true)
+    expect(quotedAsNumber("Đắp nền K>=0.95", "0.95")).toBe(true)
+    expect(quotedAsNumber("Mặt đường BTXM M300 dày 20cm", "20")).toBe(true)
+    expect(quotedAsNumber("Bề rộng mặt đường: 5.50 m2", "5.50")).toBe(true)
+    // Ký hiệu bị cắt được lấy lại nguyên văn từ câu trích (tr. 59: "R6.00").
+    expect(quotedValue("R6.00", "6.00")).toBe("R6.00")
+    expect(quotedValue("Bê tông M150 đá 2x4", "150")).toBe("M150")
+    expect(quotedValue("cọc 150", "50")).toBeNull()
+    expect(cleanFacts({ pages: [{ page: 59, facts: [{ name: "Bán kính", value: "6.00", unit: "m", quote: "R6.00" }] }] }, [59]))
+      .toEqual([{ page: 59, facts: [{ name: "Bán kính", value: "R6.00", unit: "m", quote: "R6.00" }] }])
   })
 })

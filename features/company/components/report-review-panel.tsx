@@ -21,7 +21,7 @@ type Progress = VisionProgress & { label: string }
 const findingLabels: Record<ReviewFinding["status"], string> = {
   match: "Khớp bản vẽ",
   fixed: "Đã sửa theo bản vẽ",
-  conflict: "Lệch ký hiệu/đơn vị — cần xem",
+  conflict: "Lệch, không tự sửa — cần xem",
   "no-source": "Chưa có nguồn đối chiếu",
 }
 
@@ -298,7 +298,7 @@ export function ReportReviewPanel({ detail, canEdit, busy, run, onDetail, onRelo
                       <TableCell className="text-xs">
                         {sectionReview ? (
                           <span>{counts.match} khớp · {counts.fixed} đã sửa · <span className={cn(counts["no-source"] && "text-red-600")}>
-                            {counts["no-source"]} chưa có nguồn</span>{counts.conflict > 0 && ` · ${counts.conflict} lệch ký hiệu`}</span>
+                            {counts["no-source"]} chưa có nguồn</span>{counts.conflict > 0 && ` · ${counts.conflict} lệch cần xem`}</span>
                         ) : "—"}
                       </TableCell>
                       <TableCell className="text-right">
@@ -353,6 +353,7 @@ function SectionReviewView({ body, review, drawings, canEdit, busy, onToggle }: 
             title={[
               findingLabels[finding.status],
               finding.description,
+              finding.note ?? "",
               finding.status === "fixed" ? `Mẫu: ${finding.before} → Bản vẽ: ${finding.after}` : "",
               finding.source ? `Nguồn: ${pageLabel(drawings, finding.source.drawingId, finding.source.page)} — “${finding.source.quote}”` : "",
             ].filter(Boolean).join("\n")}>
@@ -388,6 +389,7 @@ function SectionReviewView({ body, review, drawings, canEdit, busy, onToggle }: 
                 </TableCell>
                 <TableCell className="text-xs">
                   <div>{finding.status === "fixed" ? (finding.applied ? "Đã sửa theo bản vẽ" : "Đã hoàn tác, giữ theo mẫu") : findingLabels[finding.status]}</div>
+                  {finding.note && <div className="mt-0.5 text-muted-foreground">{finding.note}</div>}
                   {finding.status === "fixed" && canEdit && (
                     <Button size="xs" variant="ghost" className="mt-1 h-6 px-1.5" disabled={busy} onClick={() => onToggle(finding)}>
                       {finding.applied ? "Hoàn tác" : "Áp dụng lại"}

@@ -4,6 +4,24 @@ Tài liệu tổng hợp các đợt tối ưu, sửa đổi kỹ thuật và k�
 
 ---
 
+## 2026-12-30 — Nhóm 6: THIẾT KẾ → Khu dân cư - Thuyết minh (giai đoạn 2, bổ sung: chặn tự sửa sai khi đối chiếu)
+
+### Thay đổi chính
+1. **Ký hiệu/đơn vị do máy chủ tự đọc** (`numberSignature` trong `data/section-review.ts`): lấy ký hiệu đứng trước (M, K, D…) và đơn vị của cả cụm số (vd. `40x40x5cm` → cm) từ nội dung mẫu và từ câu trích bản vẽ, không dựa vào phần agent cắt ra. Lệch ký hiệu/đơn vị, hoặc chỉ một bên ghi đơn vị mà giá trị khác nhau → không tự sửa.
+2. **Ghép cặp đáng ngờ không tự sửa:** giá trị trong văn cũng có ở số liệu bản vẽ của hạng mục (cùng ký hiệu/đơn vị) thì chỉ đánh dấu cần xem. Kết quả `conflict` có thêm `note` ghi lý do, hiển thị ở tab **Đối chiếu**.
+3. **Ngữ cảnh cho agent đối chiếu:** mỗi số liệu gửi kèm tiêu đề trang bản vẽ (`sheet`); gộp số liệu trùng (cùng tiêu đề trang, giá trị, đơn vị, câu trích) trước khi gửi; `rankFacts` tính cả từ của tiêu đề trang; prompt bỏ qua số trong ký hiệu đối tượng (T1, N3, số hiệu cọc…).
+4. **Agent trích số liệu** (`data/drawing-facts.ts`): prompt yêu cầu đọc hết các dòng chú thích vật liệu/lớp kết cấu. Giá trị phải nằm trong câu trích như một số độc lập (`quotedAsNumber`); ký hiệu một chữ cái bị cắt được lấy lại nguyên văn (`quotedValue`: "6.00" trong "R6.00" → "R6.00").
+
+### Kết quả kiểm chứng
+- `npm test`: Pass (**12/12 file, 68/68 test**, thêm các ca thật bên dưới); `npm run lint`: Pass; `npm run build`: Pass.
+- Trích đủ 61 trang San nền + Giao thông bộ Đập Côi (920 số liệu, gộp trùng còn khoảng 500). Đối chiếu mục 5.2 với thuyết minh TĐC Yên Trung (`gemini-3.5-flash-lite`):
+  - **Trước sửa:** 4 lần tự sửa sai: "K98" → 50 (ghép với "dày 50cm"); "40x40x5cm" → 400, 400, 50 (gạch ghi mm). Một lần chạy sau đó còn sửa sai "dốc 5%" → 2,0 (ghép nhầm với độ dốc ngang mặt đường, trong khi bản vẽ có "5.0%").
+  - **Sau sửa:** 3 lần chạy, không còn lần tự sửa sai nào. Lần tự sửa duy nhất là chiều dài tuyến T1 160,86 → 160,84: bản vẽ tr. 21 ghi `L=160.84m`, lớp chữ tr. 24 ghi cọc cuối `Km: 0+160.84`, nguồn được lưu kèm.
+  - Bề rộng nền/mặt/vỉa hè 9,5m, 5,5m, 2,0m được đánh dấu cần xem vì mặt cắt ngang điển hình ghi 9500, 5500, 2000 (mm).
+- **Hạn chế còn lại:** agent đối chiếu dao động giữa các lần chạy dù số liệu không đổi. Ví dụ chiều dài T2–T7 ghép đủ 6/6 ở 2 lần chạy, 0/6 ở 1 lần (khi đó báo "chưa có nguồn", không sửa sai). Prompt trích mới bắt được "Bó vỉa KT30x15cm", "Bê tông đệm M100" ở tr. 13 (2/2 lần), nhưng số lượng số liệu mỗi trang vẫn dao động.
+
+---
+
 ## 2026-12-30 — Nhóm 6: THIẾT KẾ → Khu dân cư - Thuyết minh (giai đoạn 2: trích số liệu bản vẽ, đối chiếu thuyết minh mẫu)
 
 ### Thay đổi chính

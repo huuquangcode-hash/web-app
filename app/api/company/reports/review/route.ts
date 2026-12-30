@@ -1,7 +1,7 @@
 import type { NextRequest } from "next/server"
 import { z } from "zod"
 
-import { rankFacts, resolveFindings, reviewPrompt, reviewSchema, reviewSystemPrompt, textHash } from "@/features/company/data/section-review"
+import { dedupeFacts, rankFacts, resolveFindings, reviewPrompt, reviewSchema, reviewSystemPrompt, textHash } from "@/features/company/data/section-review"
 import { generateJson, GeminiError } from "@/features/company/services/gemini"
 import { getReport, loadReviewContext, ReportError, saveReview } from "@/features/company/services/report-store"
 import { getAccess } from "@/features/system/services/access-store"
@@ -39,7 +39,8 @@ export async function POST(request: NextRequest) {
       return json({ error: `Chưa có số liệu bản vẽ của hạng mục “${context.categoryName}”. Hãy chạy agent trích số liệu trước.` }, 409)
     }
     const body = context.section.body ?? ""
-    const facts = rankFacts({ title: context.section.title, body }, context.facts, maxFacts)
+    const distinct = dedupeFacts(context.facts)
+    const facts = rankFacts({ title: context.section.title, body }, distinct, maxFacts)
     const { result, model } = await generateJson<unknown>({
       system: reviewSystemPrompt,
       parts: [{ text: reviewPrompt({ title: context.section.title, body }, facts) }],
@@ -51,7 +52,7 @@ export async function POST(request: NextRequest) {
     })
     return json({
       detail: await getReport(access, reportId),
-      truncated: context.facts.length > maxFacts,
+      truncated: distinct.length > maxFacts,
       unreadPages: context.pageCount - context.readPages,
     })
   } catch (error) {
